@@ -328,7 +328,7 @@ class App(tk.Tk):
                 w.writerow(vals+[six,left,total])
         messagebox.showinfo("Export complete","CSV exported.")
     def build_resume_page(self):
-        f=ttk.Frame(self.nb); self.nb.add(f,text="RESUME LIBRARY")
+        f=ttk.Frame(self.nb); self.nb.add(f,text="RESUME LIBRARY"); self.pages["RESUME LIBRARY"]=f
         top=ttk.Frame(f); top.pack(fill="x",padx=8,pady=8)
         self.resume_q=tk.StringVar(); ttk.Label(top,text="Search passport / name / badge / nationality:").pack(side="left")
         e=ttk.Entry(top,textvariable=self.resume_q,width=45); e.pack(side="left",padx=8); e.bind("<KeyRelease>",lambda e:self.search_resumes())
@@ -404,7 +404,7 @@ class App(tk.Tk):
         if r and messagebox.askyesno("Archive resume","Archive this resume? Its local PDF will be retained."):
             self.c.execute("UPDATE resumes SET archived=1 WHERE id=?",(r["id"],)); self.c.commit(); self.search_resumes()
     def build_countdown_page(self):
-        f=ttk.Frame(self.nb); self.nb.add(f,text="SIX-MONTH COUNTDOWN")
+        f=ttk.Frame(self.nb); self.nb.add(f,text="SIX-MONTH COUNTDOWN"); self.pages["SIX-MONTH COUNTDOWN"]=f
         ttk.Label(f,text="Workers approaching or completing six months from their company joining date.",font=("Segoe UI",12)).pack(anchor="w",padx=12,pady=10)
         self.count_tree=ttk.Treeview(f,columns=("name","badge","company","join","target","left","total"),show="headings")
         for k,v in [("name","NAME"),("badge","BADGE"),("company","COMPANY"),("join","JOINING DATE"),("target","SIX-MONTH DATE"),("left","DAYS LEFT"),("total","TOTAL DAYS")]:
@@ -420,7 +420,7 @@ class App(tk.Tk):
             vals=[getv(self.c,wid,byname.get(n,-1)) for n in ("NAME","BADGE","COMPANY")]
             t.insert("","end",values=vals+[join,six,left,total])
     def build_admin_page(self):
-        f=ttk.Frame(self.nb); self.nb.add(f,text="ADMIN SETTINGS")
+        f=ttk.Frame(self.nb); self.nb.add(f,text="ADMIN SETTINGS"); self.pages["ADMIN SETTINGS"]=f
         self.admin_frame=f
         ttk.Label(f,text="Administrator sign-in is required to customize the ledger.",font=("Segoe UI",12)).pack(anchor="w",padx=12,pady=12)
         self.admin_status=ttk.Label(f,text="Locked"); self.admin_status.pack(anchor="w",padx=12)
