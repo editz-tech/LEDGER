@@ -67,21 +67,21 @@ def verify_password(pw,stored):
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
-        self.configure(bg="#F3F5F8"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None
-        self.colors={"navy":"#14243A","navy2":"#1D3552","teal":"#168C83","bg":"#F3F5F8","panel":"#FFFFFF","ink":"#1E293B","muted":"#64748B","line":"#DCE3EA","soft":"#E8F3F1"}
+        self.configure(bg="#000000"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None
+        self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
         self.style.configure(".",font=("Segoe UI",10),background=self.colors["bg"],foreground=self.colors["ink"])
         self.style.configure("TFrame",background=self.colors["bg"])
         self.style.configure("TLabel",background=self.colors["bg"],foreground=self.colors["ink"],font=("Segoe UI",10))
-        self.style.configure("TButton",font=("Segoe UI Semibold",9),padding=(12,8),background="#E8EDF3",foreground=self.colors["navy"],borderwidth=0)
-        self.style.map("TButton",background=[("active","#DDE6EF"),("pressed","#D1DCE8")])
-        self.style.configure("Accent.TButton",background=self.colors["teal"],foreground="white")
-        self.style.map("Accent.TButton",background=[("active","#11776F"),("pressed","#0F6C65")],foreground=[("active","white")])
-        self.style.configure("Treeview",background="white",foreground=self.colors["ink"],fieldbackground="white",rowheight=34,font=("Segoe UI",10),borderwidth=0)
-        self.style.configure("Treeview.Heading",background="#EAF0F5",foreground=self.colors["navy"],font=("Segoe UI Semibold",9),padding=(9,11),relief="flat")
-        self.style.map("Treeview",background=[("selected","#D9EFEC")],foreground=[("selected",self.colors["navy"])])
+        self.style.configure("TButton",font=("Segoe UI Semibold",9),padding=(12,8),background="#242424",foreground="#FFFFFF",borderwidth=0)
+        self.style.map("TButton",background=[("active","#3A3A3A"),("pressed","#505050")],foreground=[("active","#FFFFFF"),("pressed","#FFFFFF")])
+        self.style.configure("Accent.TButton",background="#242424",foreground="#FFFFFF")
+        self.style.map("Accent.TButton",background=[("active","#3A3A3A"),("pressed","#505050")],foreground=[("active","#FFFFFF"),("pressed","#FFFFFF")])
+        self.style.configure("Treeview",background="#000000",foreground="#FFFFFF",fieldbackground="#000000",rowheight=34,font=("Segoe UI",10),borderwidth=0)
+        self.style.configure("Treeview.Heading",background="#202020",foreground="#FFFFFF",font=("Segoe UI Semibold",9),padding=(9,11),relief="flat")
+        self.style.map("Treeview",background=[("selected","#444444")],foreground=[("selected","#FFFFFF")])
         self.style.configure("TNotebook",background=self.colors["bg"],borderwidth=0,tabmargins=(0,8,0,0))
-        self.style.configure("TNotebook.Tab",padding=(16,10),background="#E7ECF2",foreground=self.colors["muted"],font=("Segoe UI Semibold",9),borderwidth=0)
+        self.style.configure("TNotebook.Tab",padding=(16,10),background="#242424",foreground="#FFFFFF",font=("Segoe UI Semibold",9),borderwidth=0)
         self.style.map("TNotebook.Tab",background=[("selected",self.colors["navy"])],foreground=[("selected","white")])
         self.protocol("WM_DELETE_WINDOW",self.destroy)
         self.header=tk.Frame(self,bg=self.colors["navy"],height=76); self.header.pack(fill="x"); self.header.pack_propagate(False)
@@ -90,7 +90,7 @@ class App(tk.Tk):
         titles=tk.Frame(brand,bg=self.colors["navy"]); titles.pack(side="left")
         tk.Label(titles,text=APP_NAME,bg=self.colors["navy"],fg="white",font=("Segoe UI",17,"bold")).pack(anchor="w",pady=(13,0))
         tk.Label(titles,text="WORKFORCE MANAGEMENT  /  RECRUITMENT OPERATIONS",bg=self.colors["navy"],fg="#B7C6D7",font=("Segoe UI",8)).pack(anchor="w")
-        tk.Button(self.header,text="ADMIN SETTINGS",command=self.admin_login,bg="#29425F",fg="white",activebackground="#365777",activeforeground="white",relief="flat",font=("Segoe UI Semibold",9),padx=16,pady=9,cursor="hand2").pack(side="right",padx=24,pady=17)
+        tk.Button(self.header,text="ADMIN SETTINGS",command=self.admin_login,bg="#242424",fg="white",activebackground="#444444",activeforeground="white",relief="flat",font=("Segoe UI Semibold",9),padx=16,pady=9,cursor="hand2").pack(side="right",padx=24,pady=17)
         self.nb=ttk.Notebook(self); self.nb.pack(fill="both",expand=True,padx=24,pady=(12,20))
         self.pages={}
         self.build_ledger_page("ALL")
@@ -150,9 +150,9 @@ class App(tk.Tk):
         for i,(label,value,note) in enumerate(metrics):
             card=tk.Frame(cards,bg=self.colors["panel"],highlightbackground=self.colors["line"],highlightthickness=1)
             card.pack(side="left",fill="both",expand=True,padx=(0,10 if i<2 else 0))
-            tk.Label(card,text=label,bg="white",fg=self.colors["muted"],font=("Segoe UI Semibold",8)).pack(anchor="w",padx=15,pady=(11,2))
-            tk.Label(card,text=value,bg="white",fg=self.colors["navy"],font=("Segoe UI",21,"bold")).pack(anchor="w",padx=15)
-            tk.Label(card,text=note,bg="white",fg=self.colors["muted"],font=("Segoe UI",8)).pack(anchor="w",padx=15,pady=(0,11))
+            tk.Label(card,text=label,bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",8)).pack(anchor="w",padx=15,pady=(11,2))
+            tk.Label(card,text=value,bg="#000000",fg="#FFFFFF",font=("Segoe UI",21,"bold")).pack(anchor="w",padx=15)
+            tk.Label(card,text=note,bg="#000000",fg="#FFFFFF",font=("Segoe UI",8)).pack(anchor="w",padx=15,pady=(0,11))
     def tab_changed(self,_=None):
         page=self.nb.nametowidget(self.nb.select())
         for n,p in self.pages.items():
@@ -198,12 +198,12 @@ class App(tk.Tk):
     def active_fields(self): return field_rows(self.c,False)
     def worker_form(self,wid=None):
         fields=self.active_fields(); win=tk.Toplevel(self); win.title("Worker Details"); win.geometry("540x760"); win.transient(self); win.grab_set()
-        canvas=tk.Canvas(win,bg="#171717",highlightthickness=0); sb=ttk.Scrollbar(win,orient="vertical",command=canvas.yview); body=tk.Frame(canvas,bg="#171717")
+        canvas=tk.Canvas(win,bg="#000000",highlightthickness=0); sb=ttk.Scrollbar(win,orient="vertical",command=canvas.yview); body=tk.Frame(canvas,bg="#000000")
         body.bind("<Configure>",lambda e:canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.create_window((0,0),window=body,anchor="nw"); canvas.configure(yscrollcommand=sb.set); canvas.pack(side="left",fill="both",expand=True); sb.pack(side="right",fill="y")
         vars={}
         for f in fields:
-            tk.Label(body,text=f["name"],bg="#171717",fg="white").pack(anchor="w",padx=18,pady=(10,2))
+            tk.Label(body,text=f["name"],bg="#000000",fg="white").pack(anchor="w",padx=18,pady=(10,2))
             v=tk.StringVar(value=getv(self.c,wid,f["id"]) if wid else "")
             choices=[x for x in (f["choices"] or "").split("|") if x]
             if f["kind"]=="dropdown" and choices:
