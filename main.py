@@ -67,18 +67,31 @@ def verify_password(pw,stored):
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
-        self.configure(bg="#111111"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None
+        self.configure(bg="#F3F5F8"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None
+        self.colors={"navy":"#14243A","navy2":"#1D3552","teal":"#168C83","bg":"#F3F5F8","panel":"#FFFFFF","ink":"#1E293B","muted":"#64748B","line":"#DCE3EA","soft":"#E8F3F1"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
-        self.style.configure(".",font=("Segoe UI",10))
-        self.style.configure("Treeview",background="#202020",foreground="white",fieldbackground="#202020",rowheight=29)
-        self.style.configure("Treeview.Heading",background="#303030",foreground="white",font=("Segoe UI",10,"bold"))
-        self.style.map("Treeview",background=[("selected","#555555")])
-        self.style.configure("TNotebook",background="#111111"); self.style.configure("TNotebook.Tab",padding=(14,8),background="#292929",foreground="white")
+        self.style.configure(".",font=("Segoe UI",10),background=self.colors["bg"],foreground=self.colors["ink"])
+        self.style.configure("TFrame",background=self.colors["bg"])
+        self.style.configure("TLabel",background=self.colors["bg"],foreground=self.colors["ink"],font=("Segoe UI",10))
+        self.style.configure("TButton",font=("Segoe UI Semibold",9),padding=(12,8),background="#E8EDF3",foreground=self.colors["navy"],borderwidth=0)
+        self.style.map("TButton",background=[("active","#DDE6EF"),("pressed","#D1DCE8")])
+        self.style.configure("Accent.TButton",background=self.colors["teal"],foreground="white")
+        self.style.map("Accent.TButton",background=[("active","#11776F"),("pressed","#0F6C65")],foreground=[("active","white")])
+        self.style.configure("Treeview",background="white",foreground=self.colors["ink"],fieldbackground="white",rowheight=34,font=("Segoe UI",10),borderwidth=0)
+        self.style.configure("Treeview.Heading",background="#EAF0F5",foreground=self.colors["navy"],font=("Segoe UI Semibold",9),padding=(9,11),relief="flat")
+        self.style.map("Treeview",background=[("selected","#D9EFEC")],foreground=[("selected",self.colors["navy"])])
+        self.style.configure("TNotebook",background=self.colors["bg"],borderwidth=0,tabmargins=(0,8,0,0))
+        self.style.configure("TNotebook.Tab",padding=(16,10),background="#E7ECF2",foreground=self.colors["muted"],font=("Segoe UI Semibold",9),borderwidth=0)
+        self.style.map("TNotebook.Tab",background=[("selected",self.colors["navy"])],foreground=[("selected","white")])
         self.protocol("WM_DELETE_WINDOW",self.destroy)
-        self.header= tk.Frame(self,bg="#080808",height=66); self.header.pack(fill="x")
-        tk.Label(self.header,text=APP_NAME,bg="#080808",fg="white",font=("Segoe UI",20,"bold")).pack(side="left",padx=22,pady=12)
-        tk.Button(self.header,text="ADMIN SIGN IN",command=self.admin_login,bg="#333",fg="white",relief="flat").pack(side="right",padx=20,pady=16)
-        self.nb=ttk.Notebook(self); self.nb.pack(fill="both",expand=True,padx=12,pady=12)
+        self.header=tk.Frame(self,bg=self.colors["navy"],height=76); self.header.pack(fill="x"); self.header.pack_propagate(False)
+        brand=tk.Frame(self.header,bg=self.colors["navy"]); brand.pack(side="left",padx=26)
+        tk.Label(brand,text="HL",bg=self.colors["teal"],fg="white",font=("Segoe UI",15,"bold"),width=3,height=1).pack(side="left",padx=(0,13),pady=15)
+        titles=tk.Frame(brand,bg=self.colors["navy"]); titles.pack(side="left")
+        tk.Label(titles,text=APP_NAME,bg=self.colors["navy"],fg="white",font=("Segoe UI",17,"bold")).pack(anchor="w",pady=(13,0))
+        tk.Label(titles,text="WORKFORCE MANAGEMENT  /  RECRUITMENT OPERATIONS",bg=self.colors["navy"],fg="#B7C6D7",font=("Segoe UI",8)).pack(anchor="w")
+        tk.Button(self.header,text="ADMIN SETTINGS",command=self.admin_login,bg="#29425F",fg="white",activebackground="#365777",activeforeground="white",relief="flat",font=("Segoe UI Semibold",9),padx=16,pady=9,cursor="hand2").pack(side="right",padx=24,pady=17)
+        self.nb=ttk.Notebook(self); self.nb.pack(fill="both",expand=True,padx=24,pady=(12,20))
         self.pages={}
         self.build_ledger_page("ALL")
         for a in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall(): self.build_ledger_page(a["name"])
@@ -87,23 +100,59 @@ class App(tk.Tk):
         self.refresh_all()
     def build_ledger_page(self,name):
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
-        bar=ttk.Frame(f); bar.pack(fill="x",padx=8,pady=8)
-        ttk.Button(bar,text="ADD WORKER",command=self.add_worker).pack(side="left",padx=3)
-        ttk.Button(bar,text="EDIT",command=self.edit_worker).pack(side="left",padx=3)
-        ttk.Button(bar,text="ARCHIVE",command=self.archive_worker).pack(side="left",padx=3)
-        ttk.Button(bar,text="COPY DETAILS",command=lambda:self.copy_details(False)).pack(side="left",padx=3)
-        ttk.Button(bar,text="COPY FOR EXCEL",command=lambda:self.copy_details(True)).pack(side="left",padx=3)
-        ttk.Button(bar,text="ADD / REPLACE PHOTO",command=self.attach_photo).pack(side="left",padx=3)
-        ttk.Button(bar,text="COPY PHOTO",command=self.copy_photo).pack(side="left",padx=3)
-        ttk.Button(bar,text="IMPORT EXCEL",command=self.import_excel).pack(side="right",padx=3)
-        ttk.Button(bar,text="EXPORT CSV",command=self.export_csv).pack(side="right",padx=3)
-        search=ttk.Frame(f); search.pack(fill="x",padx=8,pady=(0,6))
-        ttk.Label(search,text="Search:").pack(side="left")
-        var=tk.StringVar(); ent=ttk.Entry(search,textvariable=var,width=45); ent.pack(side="left",padx=6)
+        # Page heading and clear action hierarchy
+        heading=tk.Frame(f,bg=self.colors["bg"]); heading.pack(fill="x",padx=6,pady=(10,13))
+        tk.Label(heading,text="Worker Directory" if name=="ALL" else name+"  /  WORKERS",bg=self.colors["bg"],fg=self.colors["navy"],font=("Segoe UI",20,"bold")).pack(anchor="w")
+        tk.Label(heading,text="Manage worker records, assignments and service information",bg=self.colors["bg"],fg=self.colors["muted"],font=("Segoe UI",9)).pack(anchor="w",pady=(3,0))
+        cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",padx=6,pady=(0,13))
+        self.pages[name+"_cards"]=cards
+        # Main actions grouped separately from secondary utilities
+        action=tk.Frame(f,bg=self.colors["panel"],highlightbackground=self.colors["line"],highlightthickness=1); action.pack(fill="x",padx=6,pady=(0,10))
+        left=tk.Frame(action,bg=self.colors["panel"]); left.pack(side="left",padx=12,pady=10)
+        ttk.Button(left,text="+  ADD WORKER",style="Accent.TButton",command=self.add_worker).pack(side="left",padx=(0,7))
+        ttk.Button(left,text="EDIT",command=self.edit_worker).pack(side="left",padx=4)
+        ttk.Button(left,text="ARCHIVE",command=self.archive_worker).pack(side="left",padx=4)
+        right=tk.Frame(action,bg=self.colors["panel"]); right.pack(side="right",padx=12,pady=10)
+        ttk.Button(right,text="IMPORT EXCEL",command=self.import_excel).pack(side="left",padx=4)
+        ttk.Button(right,text="EXPORT CSV",command=self.export_csv).pack(side="left",padx=4)
+        tools=tk.Frame(f,bg=self.colors["bg"]); tools.pack(fill="x",padx=6,pady=(0,9))
+        ttk.Label(tools,text="SEARCH WORKERS",font=("Segoe UI Semibold",8),foreground=self.colors["muted"]).pack(side="left",padx=(2,10))
+        var=tk.StringVar(); ent=ttk.Entry(tools,textvariable=var,width=42); ent.pack(side="left",ipady=5)
+        ttk.Button(tools,text="COPY DETAILS",command=lambda:self.copy_details(False)).pack(side="left",padx=(12,4))
+        ttk.Button(tools,text="COPY FOR EXCEL",command=lambda:self.copy_details(True)).pack(side="left",padx=4)
+        ttk.Button(tools,text="ADD PHOTO",command=self.attach_photo).pack(side="left",padx=4)
+        ttk.Button(tools,text="COPY PHOTO",command=self.copy_photo).pack(side="left",padx=4)
         var.trace_add("write",lambda *_args,n=name:self.refresh_page(n))
-        cols=("id",); tree=ttk.Treeview(f,show="headings",selectmode="browse")
-        tree.pack(fill="both",expand=True,padx=8,pady=8); tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
+        tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground=self.colors["line"],highlightthickness=1); tablewrap.pack(fill="both",expand=True,padx=6,pady=(0,6))
+        tree=ttk.Treeview(tablewrap,show="headings",selectmode="browse")
+        y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview); x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
+        tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
+        tree.grid(row=0,column=0,sticky="nsew",padx=(8,0),pady=(8,0)); y.grid(row=0,column=1,sticky="ns",pady=(8,0)); x.grid(row=1,column=0,sticky="ew",padx=(8,0),pady=(0,8))
+        tablewrap.grid_rowconfigure(0,weight=1); tablewrap.grid_columnconfigure(0,weight=1)
+        tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
         self.pages[name+"_tree"]=tree; self.pages[name+"_search"]=var
+        self.refresh_summary_cards(name)
+    def refresh_summary_cards(self,name):
+        cards=self.pages.get(name+"_cards")
+        if not cards:return
+        for w in cards.winfo_children():w.destroy()
+        fs=field_rows(self.c); by={f["name"]:f["id"] for f in fs}
+        total=0; active=0; approaching=0
+        for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
+            wid=r["id"]; agent=getv(self.c,wid,by.get("AGENT",-1))
+            if name!="ALL" and agent.casefold()!=name.casefold():continue
+            total+=1
+            left=counters(getv(self.c,wid,by.get("JOINING DATE",-1)))[1]
+            if left!="":
+                if int(left)>0:active+=1
+                if 0<int(left)<=30:approaching+=1
+        metrics=[("TOTAL WORKERS",str(total),"All active records"),("IN SERVICE",str(active),"Joining-date tracked"),("6-MONTH MILESTONE",str(approaching),"Due within 30 days")]
+        for i,(label,value,note) in enumerate(metrics):
+            card=tk.Frame(cards,bg=self.colors["panel"],highlightbackground=self.colors["line"],highlightthickness=1)
+            card.pack(side="left",fill="both",expand=True,padx=(0,10 if i<2 else 0))
+            tk.Label(card,text=label,bg="white",fg=self.colors["muted"],font=("Segoe UI Semibold",8)).pack(anchor="w",padx=15,pady=(11,2))
+            tk.Label(card,text=value,bg="white",fg=self.colors["navy"],font=("Segoe UI",21,"bold")).pack(anchor="w",padx=15)
+            tk.Label(card,text=note,bg="white",fg=self.colors["muted"],font=("Segoe UI",8)).pack(anchor="w",padx=15,pady=(0,11))
     def tab_changed(self,_=None):
         page=self.nb.nametowidget(self.nb.select())
         for n,p in self.pages.items():
