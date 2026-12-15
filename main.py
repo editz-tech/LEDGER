@@ -163,7 +163,7 @@ class App(tk.Tk):
         extra=["SIX-MONTH DATE","DAYS LEFT","TOTAL DAYS"]
         cols=["id"]+[str(f["id"]) for f in fields]+["six","left","total"]
         tree["columns"]=cols
-        tree.tag_configure("duplicate", background="#5A2525", foreground="#FFFFFF")
+        tree.tag_configure("duplicate", background="#C85A5A", foreground="#FFFFFF")
         tree.heading("id",text="ID"); tree.column("id",width=55,anchor="center")
         for f in fields:
             tree.heading(str(f["id"]),text=f["name"]); tree.column(str(f["id"]),width=max(105,min(210,len(f["name"])*10+35)))
