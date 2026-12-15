@@ -163,6 +163,7 @@ class App(tk.Tk):
         extra=["SIX-MONTH DATE","DAYS LEFT","TOTAL DAYS"]
         cols=["id"]+[str(f["id"]) for f in fields]+["six","left","total"]
         tree["columns"]=cols
+        tree.tag_configure("duplicate", background="#5A2525", foreground="#FFFFFF")
         tree.heading("id",text="ID"); tree.column("id",width=55,anchor="center")
         for f in fields:
             tree.heading(str(f["id"]),text=f["name"]); tree.column(str(f["id"]),width=max(105,min(210,len(f["name"])*10+35)))
@@ -171,14 +172,28 @@ class App(tk.Tk):
         tree.delete(*tree.get_children())
         term=self.pages[name+"_search"].get().strip().casefold()
         sql="SELECT id FROM workers WHERE archived=0 ORDER BY id"
-        for r in self.c.execute(sql):
-            wid=r["id"]; vals=[getv(self.c,wid,f["id"]) for f in fields]
+        all_ids=[row["id"] for row in self.c.execute(sql).fetchall()]
+        # Flag duplicate records when a non-empty passport number OR badge
+        # number is shared by more than one active worker.
+        key_counts={"PASSPORT":{},"BADGE":{}}
+        key_ids={}
+        for candidate in all_ids:
+            for key_name in ("PASSPORT","BADGE"):
+                field=next((f for f in fields if f["name"]==key_name),None)
+                value=getv(self.c,candidate,field["id"]).strip().casefold() if field else ""
+                if value:
+                    key_counts[key_name][value]=key_counts[key_name].get(value,0)+1
+                    key_ids.setdefault(candidate,set()).add((key_name,value))
+        for wid in all_ids:
+            vals=[getv(self.c,wid,f["id"]) for f in fields]
             agent=next((v for f,v in zip(fields,vals) if f["name"]=="AGENT"),"")
             if name!="ALL" and agent.casefold()!=name.casefold(): continue
             if term and term not in " ".join(vals).casefold(): continue
             join=next((v for f,v in zip(fields,vals) if f["name"]=="JOINING DATE"),"")
             six,left,total=counters(join)
-            tree.insert("", "end", iid=str(wid), values=[wid]+vals+[six,left,total])
+            is_duplicate=any(key_counts[k].get(v,0)>1 for k,v in key_ids.get(wid,set()))
+            tree.insert("", "end", iid=str(wid), values=[wid]+vals+[six,left,total],
+                        tags=("duplicate",) if is_duplicate else ())
         self.refresh_summary_cards(name)
     def refresh_all(self):
         # self.pages also stores auxiliary widgets such as *_cards, *_tree and
