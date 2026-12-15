@@ -219,6 +219,9 @@ class App(tk.Tk):
             is_duplicate=any(key_counts[k].get(v,0)>1 for k,v in key_ids.get(wid,set()))
             tree.insert("", "end", iid=str(wid), values=[wid]+vals+[six,left,total],
                         tags=("duplicate",) if is_duplicate else ())
+        count_label=self.pages.get(name+"_record_count")
+        if count_label:
+            count_label.configure(text=f"{len(tree.get_children())} RECORDS")
         self.refresh_summary_cards(name)
     def refresh_all(self):
         # self.pages also stores auxiliary widgets such as *_cards, *_tree and
