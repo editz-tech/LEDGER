@@ -38,3 +38,16 @@ Repository initialized for development. The initial runnable prototype was prepa
 - Support an optional locally stored worker image, with add/replace/preview/remove and a Windows clipboard action that copies actual image data (not only a path).
 - Clipboard actions are explicit, protect worker privacy, and must report success or errors.
 - Full behavior and acceptance checks: [Worker clipboard feature](docs/WORKER_CLIPBOARD_FEATURE.md).
+
+
+## Resume Library
+- Dedicated local PDF resume library searchable by passport number, worker name, badge number, and nationality.
+- Link PDFs to worker records; support unlinked resumes, viewing, replacing, version history, and safe removal.
+- Keep resume PDFs in local application storage and include them in backup/restore; never commit personal resumes or worker data to GitHub.
+- Full requirements and acceptance checks: [Resume Library and Admin Customization](docs/RESUME_LIBRARY_AND_ADMIN_CUSTOMIZATION.md).
+
+## Admin customization
+- Protected administrator-only settings for adding, renaming, reordering, hiding/showing, and safely archiving ledger headings and columns.
+- Admin-defined custom fields and dropdown choices must flow through worker forms, ALL and agent views, search, clipboard copy, and Excel import/export.
+- Preserve existing data through schema changes; require confirmation and backup before destructive actions.
+- Role-based access, secure first-run admin setup, password hashing, and an audit log for administrative changes.
