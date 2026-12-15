@@ -1,0 +1,426 @@
+"""HIRING LEDGER PRO - offline-first Windows desktop application."""
+from __future__ import annotations
+import os, sys, sqlite3, shutil, hashlib, hmac, secrets, calendar, csv, json, subprocess, platform
+from pathlib import Path
+from datetime import date, datetime
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox, simpledialog
+
+APP_NAME = "HIRING LEDGER PRO"
+BASE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "HiringLedgerPro"
+FILES = BASE / "files"
+RESUMES = FILES / "resumes"
+PHOTOS = FILES / "photos"
+DB = BASE / "hiring_ledger.db"
+BASE.mkdir(parents=True, exist_ok=True); RESUMES.mkdir(parents=True, exist_ok=True); PHOTOS.mkdir(parents=True, exist_ok=True)
+
+STANDARD = [
+ ("NO","number"),("BADGE","text"),("NAME","text"),("PASSPORT","text"),
+ ("NAT","text"),("AGENT","text"),("COMPANY","text"),("E-VISA STATUS","text"),
+ ("STATUS","text"),("PAYMENT","number"),("COMP","number"),("WORK STATUS","text"),
+ ("JOINING DATE","date")
+]
+DEFAULT_AGENTS = ["RAMEES","BASIL","MOHSIN","KALAMUDHEEN","HAROON","UPENDRA","EG","ASAD BHAI DOCS"]
+def connect():
+    c=sqlite3.connect(DB); c.row_factory=sqlite3.Row
+    c.execute("PRAGMA foreign_keys=ON")
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS workers(id INTEGER PRIMARY KEY, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS fields(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, visible INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL, standard INTEGER NOT NULL DEFAULT 0, choices TEXT DEFAULT '', archived INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS values_store(worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE, field_id INTEGER NOT NULL REFERENCES fields(id), value TEXT, PRIMARY KEY(worker_id,field_id));
+    CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, worker_id INTEGER REFERENCES workers(id), filename TEXT NOT NULL, stored_path TEXT NOT NULL, passport TEXT, name TEXT, badge TEXT, nationality TEXT, uploaded_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS photos(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, path TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+    """)
+    if not c.execute("SELECT 1 FROM fields LIMIT 1").fetchone():
+        for i,(n,k) in enumerate(STANDARD): c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
+    for a in DEFAULT_AGENTS: c.execute("INSERT OR IGNORE INTO agents(name) VALUES(?)",(a,))
+    c.commit(); return c
+def field_rows(c, visible=False):
+    q="SELECT * FROM fields WHERE archived=0"+(" AND visible=1" if visible else "")+" ORDER BY position,id"
+    return c.execute(q).fetchall()
+def getv(c,wid,fid):
+    r=c.execute("SELECT value FROM values_store WHERE worker_id=? AND field_id=?",(wid,fid)).fetchone()
+    return r["value"] if r else ""
+def setv(c,wid,fid,val):
+    c.execute("INSERT INTO values_store(worker_id,field_id,value) VALUES(?,?,?) ON CONFLICT(worker_id,field_id) DO UPDATE SET value=excluded.value",(wid,fid,str(val)))
+def add_audit(c,action,detail):
+    c.execute("INSERT INTO audit(at,action,detail) VALUES(?,?,?)",(datetime.now().isoformat(timespec="seconds"),action,detail))
+def plus_months(d,months=6):
+    m=d.month-1+months; y=d.year+m//12; m=m%12+1
+    return date(y,m,min(d.day,calendar.monthrange(y,m)[1]))
+def counters(join):
+    try:
+        d=date.fromisoformat(join.strip()); target=plus_months(d); today=date.today()
+        return target.isoformat(),str(max(0,(target-today).days)),str((today-d).days)
+    except Exception: return "","",""
+def password_hash(pw,salt=None):
+    salt=salt or secrets.token_bytes(16)
+    return salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",pw.encode(),salt,310000).hex()
+def verify_password(pw,stored):
+    try:
+        s,h=stored.split(":"); return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256",pw.encode(),bytes.fromhex(s),310000).hex(),h)
+    except Exception: return False
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
+        self.configure(bg="#111111"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None
+        self.style=ttk.Style(self); self.style.theme_use("clam")
+        self.style.configure(".",font=("Segoe UI",10))
+        self.style.configure("Treeview",background="#202020",foreground="white",fieldbackground="#202020",rowheight=29)
+        self.style.configure("Treeview.Heading",background="#303030",foreground="white",font=("Segoe UI",10,"bold"))
+        self.style.map("Treeview",background=[("selected","#555555")])
+        self.style.configure("TNotebook",background="#111111"); self.style.configure("TNotebook.Tab",padding=(14,8),background="#292929",foreground="white")
+        self.protocol("WM_DELETE_WINDOW",self.destroy)
+        self.header= tk.Frame(self,bg="#080808",height=66); self.header.pack(fill="x")
+        tk.Label(self.header,text=APP_NAME,bg="#080808",fg="white",font=("Segoe UI",20,"bold")).pack(side="left",padx=22,pady=12)
+        tk.Button(self.header,text="ADMIN SIGN IN",command=self.admin_login,bg="#333",fg="white",relief="flat").pack(side="right",padx=20,pady=16)
+        self.nb=ttk.Notebook(self); self.nb.pack(fill="both",expand=True,padx=12,pady=12)
+        self.pages={}
+        self.build_ledger_page("ALL")
+        for a in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall(): self.build_ledger_page(a["name"])
+        self.build_resume_page(); self.build_countdown_page(); self.build_admin_page()
+        self.nb.bind("<<NotebookTabChanged>>",self.tab_changed)
+        self.refresh_all()
+    def build_ledger_page(self,name):
+        f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
+        bar=ttk.Frame(f); bar.pack(fill="x",padx=8,pady=8)
+        ttk.Button(bar,text="ADD WORKER",command=self.add_worker).pack(side="left",padx=3)
+        ttk.Button(bar,text="EDIT",command=self.edit_worker).pack(side="left",padx=3)
+        ttk.Button(bar,text="ARCHIVE",command=self.archive_worker).pack(side="left",padx=3)
+        ttk.Button(bar,text="COPY DETAILS",command=lambda:self.copy_details(False)).pack(side="left",padx=3)
+        ttk.Button(bar,text="COPY FOR EXCEL",command=lambda:self.copy_details(True)).pack(side="left",padx=3)
+        ttk.Button(bar,text="ADD / REPLACE PHOTO",command=self.attach_photo).pack(side="left",padx=3)
+        ttk.Button(bar,text="COPY PHOTO",command=self.copy_photo).pack(side="left",padx=3)
+        ttk.Button(bar,text="IMPORT EXCEL",command=self.import_excel).pack(side="right",padx=3)
+        ttk.Button(bar,text="EXPORT CSV",command=self.export_csv).pack(side="right",padx=3)
+        search=ttk.Frame(f); search.pack(fill="x",padx=8,pady=(0,6))
+        ttk.Label(search,text="Search:").pack(side="left")
+        var=tk.StringVar(); ent=ttk.Entry(search,textvariable=var,width=45); ent.pack(side="left",padx=6)
+        var.trace_add("write",lambda *_args,n=name:self.refresh_page(n))
+        cols=("id",); tree=ttk.Treeview(f,show="headings",selectmode="browse")
+        tree.pack(fill="both",expand=True,padx=8,pady=8); tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
+        self.pages[name+"_tree"]=tree; self.pages[name+"_search"]=var
+    def tab_changed(self,_=None):
+        page=self.nb.nametowidget(self.nb.select())
+        for n,p in self.pages.items():
+            if p==page and isinstance(n,str) and not n.endswith(("_tree","_search")): self.current_view=n; break
+    def refresh_page(self,name):
+        tree=self.pages[name+"_tree"]; fields=field_rows(self.c,True)
+        headings=[f["name"] for f in fields]
+        extra=["SIX-MONTH DATE","DAYS LEFT","TOTAL DAYS"]
+        cols=["id"]+[str(f["id"]) for f in fields]+["six","left","total"]
+        tree["columns"]=cols
+        tree.heading("id",text="ID"); tree.column("id",width=55,anchor="center")
+        for f in fields:
+            tree.heading(str(f["id"]),text=f["name"]); tree.column(str(f["id"]),width=max(105,min(210,len(f["name"])*10+35)))
+        for key,label in zip(["six","left","total"],extra):
+            tree.heading(key,text=label); tree.column(key,width=125,anchor="center")
+        tree.delete(*tree.get_children())
+        term=self.pages[name+"_search"].get().strip().casefold()
+        sql="SELECT id FROM workers WHERE archived=0 ORDER BY id"
+        for r in self.c.execute(sql):
+            wid=r["id"]; vals=[getv(self.c,wid,f["id"]) for f in fields]
+            agent=next((v for f,v in zip(fields,vals) if f["name"]=="AGENT"),"")
+            if name!="ALL" and agent.casefold()!=name.casefold(): continue
+            if term and term not in " ".join(vals).casefold(): continue
+            join=next((v for f,v in zip(fields,vals) if f["name"]=="JOINING DATE"),"")
+            six,left,total=counters(join)
+            tree.insert("", "end", iid=str(wid), values=[wid]+vals+[six,left,total])
+    def refresh_all(self):
+        for n in list(self.pages):
+            if isinstance(n,str) and not n.endswith(("_tree","_search")): self.refresh_page(n)
+        if hasattr(self,"resume_tree"): self.search_resumes()
+        if hasattr(self,"count_tree"): self.refresh_countdown()
+    def select_worker(self,name):
+        t=self.pages[name+"_tree"]; s=t.selection(); self.selected_id=int(s[0]) if s else None
+    def active_fields(self): return field_rows(self.c,False)
+    def worker_form(self,wid=None):
+        fields=self.active_fields(); win=tk.Toplevel(self); win.title("Worker Details"); win.geometry("540x760"); win.transient(self); win.grab_set()
+        canvas=tk.Canvas(win,bg="#171717",highlightthickness=0); sb=ttk.Scrollbar(win,orient="vertical",command=canvas.yview); body=tk.Frame(canvas,bg="#171717")
+        body.bind("<Configure>",lambda e:canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0,0),window=body,anchor="nw"); canvas.configure(yscrollcommand=sb.set); canvas.pack(side="left",fill="both",expand=True); sb.pack(side="right",fill="y")
+        vars={}
+        for f in fields:
+            tk.Label(body,text=f["name"],bg="#171717",fg="white").pack(anchor="w",padx=18,pady=(10,2))
+            v=tk.StringVar(value=getv(self.c,wid,f["id"]) if wid else "")
+            choices=[x for x in (f["choices"] or "").split("|") if x]
+            if f["kind"]=="dropdown" and choices:
+                w=ttk.Combobox(body,textvariable=v,values=choices,state="readonly",width=48)
+            elif f["kind"]=="checkbox":
+                w=ttk.Checkbutton(body,text="Yes",variable=v,onvalue="Yes",offvalue="")
+            else: w=ttk.Entry(body,textvariable=v,width=52)
+            w.pack(anchor="w",padx=18); vars[f["id"]]=v
+        def save():
+            vals={f["id"]:vars[f["id"]].get().strip() for f in fields}
+            for f in fields:
+                if f["name"]=="JOINING DATE" and vals[f["id"]]:
+                    try: date.fromisoformat(vals[f["id"]])
+                    except ValueError: messagebox.showerror("Invalid date","JOINING DATE must use YYYY-MM-DD."); return
+            if wid is None:
+                cur=self.c.execute("INSERT INTO workers(created_at) VALUES(?)",(datetime.now().isoformat(),)); worker=cur.lastrowid
+            else: worker=wid
+            for fid,val in vals.items(): setv(self.c,worker,fid,val)
+            self.c.commit(); win.destroy(); self.refresh_all()
+        ttk.Button(body,text="SAVE WORKER",command=save).pack(pady=20)
+    def add_worker(self): self.worker_form()
+    def edit_worker(self):
+        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
+        self.worker_form(self.selected_id)
+    def archive_worker(self):
+        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
+        if messagebox.askyesno("Archive","Archive selected worker?"):
+            self.c.execute("UPDATE workers SET archived=1 WHERE id=?",(self.selected_id,)); self.c.commit(); self.selected_id=None; self.refresh_all()
+    def copy_details(self,excel):
+        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
+        fs=field_rows(self.c,True); pairs=[(f["name"],getv(self.c,self.selected_id,f["id"])) for f in fs]
+        joining=next((v for k,v in pairs if k=="JOINING DATE"),""); six,left,total=counters(joining)
+        pairs += [("SIX-MONTH DATE",six),("DAYS LEFT",left),("TOTAL DAYS",total)]
+        text=("\t".join(v for _,v in pairs) if excel else "\n".join(f"{k}: {v}" for k,v in pairs))
+        self.clipboard_clear(); self.clipboard_append(text); self.update(); messagebox.showinfo("Copied","Worker details copied.")
+    def attach_photo(self):
+        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker first."); return
+        p=filedialog.askopenfilename(filetypes=[("Images","*.png *.jpg *.jpeg *.bmp")])
+        if not p:return
+        ext=Path(p).suffix.lower(); dest=PHOTOS/f"worker_{self.selected_id}{ext}"
+        shutil.copy2(p,dest); self.c.execute("INSERT INTO photos(worker_id,path) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET path=excluded.path",(self.selected_id,str(dest))); self.c.commit()
+        messagebox.showinfo("Photo saved","Worker photo stored locally.")
+    def copy_photo(self):
+        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker first."); return
+        r=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(self.selected_id,)).fetchone()
+        if not r or not Path(r["path"]).exists(): messagebox.showwarning("No photo","No photo attached to this worker."); return
+        if platform.system()!="Windows": messagebox.showerror("Unavailable","Image clipboard is currently supported on Windows only."); return
+        try:
+            from PIL import Image
+            import win32clipboard
+            im=Image.open(r["path"]).convert("RGB")
+            import io
+            b=io.BytesIO(); im.save(b,"BMP"); data=b.getvalue()[14:]
+            win32clipboard.OpenClipboard(); win32clipboard.EmptyClipboard(); win32clipboard.SetClipboardData(win32clipboard.CF_DIB,data); win32clipboard.CloseClipboard()
+            messagebox.showinfo("Copied","Worker image copied to Windows clipboard.")
+        except Exception as e: messagebox.showerror("Clipboard error",str(e))
+    def import_excel(self):
+        p=filedialog.askopenfilename(filetypes=[("Excel workbook","*.xlsx")])
+        if not p:return
+        try:
+            from openpyxl import load_workbook
+            wb=load_workbook(p,read_only=True,data_only=True); ws=wb.active
+            headers=[str(x.value or "").strip().upper() for x in next(ws.iter_rows(min_row=1,max_row=1))]
+            fields={f["name"]:f["id"] for f in field_rows(self.c)}
+            count=0
+            for row in ws.iter_rows(min_row=2,values_only=True):
+                if not any(v is not None for v in row): continue
+                cur=self.c.execute("INSERT INTO workers(created_at) VALUES(?)",(datetime.now().isoformat(),)); wid=cur.lastrowid
+                for h,v in zip(headers,row):
+                    if h in fields and v is not None: setv(self.c,wid,fields[h],v.isoformat() if hasattr(v,"isoformat") else v)
+                count+=1
+            self.c.commit(); self.refresh_all(); messagebox.showinfo("Import complete",f"Imported {count} rows. Original workbook was not changed.")
+        except Exception as e: messagebox.showerror("Import failed",str(e))
+    def export_csv(self):
+        p=filedialog.asksaveasfilename(defaultextension=".csv",filetypes=[("CSV","*.csv")])
+        if not p:return
+        fs=field_rows(self.c,True)
+        with open(p,"w",newline="",encoding="utf-8-sig") as out:
+            w=csv.writer(out); w.writerow([f["name"] for f in fs]+["SIX-MONTH DATE","DAYS LEFT","TOTAL DAYS"])
+            for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
+                vals=[getv(self.c,r["id"],f["id"]) for f in fs]; six,left,total=counters(next((v for f,v in zip(fs,vals) if f["name"]=="JOINING DATE"),""))
+                w.writerow(vals+[six,left,total])
+        messagebox.showinfo("Export complete","CSV exported.")
+    def build_resume_page(self):
+        f=ttk.Frame(self.nb); self.nb.add(f,text="RESUME LIBRARY")
+        top=ttk.Frame(f); top.pack(fill="x",padx=8,pady=8)
+        self.resume_q=tk.StringVar(); ttk.Label(top,text="Search passport / name / badge / nationality:").pack(side="left")
+        e=ttk.Entry(top,textvariable=self.resume_q,width=45); e.pack(side="left",padx=8); e.bind("<KeyRelease>",lambda e:self.search_resumes())
+        ttk.Button(top,text="ADD PDF",command=self.add_resume).pack(side="left",padx=4)
+        ttk.Button(top,text="OPEN",command=self.open_resume).pack(side="left",padx=4)
+        ttk.Button(top,text="EXPORT COPY",command=self.export_resume).pack(side="left",padx=4)
+        ttk.Button(top,text="REPLACE",command=self.replace_resume).pack(side="left",padx=4)
+        ttk.Button(top,text="REMOVE",command=self.remove_resume).pack(side="left",padx=4)
+        self.resume_tree=ttk.Treeview(f,columns=("id","name","badge","passport","nat","file","date"),show="headings")
+        for k,v in [("id","ID"),("name","NAME"),("badge","BADGE"),("passport","PASSPORT"),("nat","NATIONALITY"),("file","PDF FILE"),("date","UPLOADED")]:
+            self.resume_tree.heading(k,text=v); self.resume_tree.column(k,width=145)
+        self.resume_tree.pack(fill="both",expand=True,padx=8,pady=8); self.search_resumes()
+    def search_resumes(self):
+        if not hasattr(self,"resume_tree"):return
+        q=self.resume_q.get().strip().casefold(); t=self.resume_tree; t.delete(*t.get_children())
+        for r in self.c.execute("SELECT * FROM resumes WHERE archived=0 ORDER BY uploaded_at DESC"):
+            hay=" ".join(str(r[k] or "") for k in ("passport","name","badge","nationality","filename")).casefold()
+            if q and q not in hay:continue
+            t.insert("","end",iid=str(r["id"]),values=(r["id"],r["name"],r["badge"],r["passport"],r["nationality"],r["filename"],r["uploaded_at"][:10]))
+    def resume_selected(self):
+        s=self.resume_tree.selection()
+        if not s: messagebox.showinfo("Select resume","Select a resume first."); return None
+        return self.c.execute("SELECT * FROM resumes WHERE id=?",(int(s[0]),)).fetchone()
+    def resume_meta(self,path):
+        wid=self.selected_id
+        vals={}
+        if wid:
+            for f in field_rows(self.c): vals[f["name"]]=getv(self.c,wid,f["id"])
+        else:
+            for key in ("NAME","BADGE","PASSPORT","NAT"):
+                vals[key]=simpledialog.askstring("Resume details",f"{key} (leave blank if unknown):",parent=self) or ""
+        return vals,wid
+    def add_resume(self):
+        p=filedialog.askopenfilename(filetypes=[("PDF documents","*.pdf")])
+        if not p:return
+        if Path(p).suffix.lower()!=".pdf":
+            messagebox.showerror("Invalid file","Only PDF files are accepted."); return
+        try:
+            with open(p,"rb") as f:
+                if f.read(5)!=b"%PDF-": raise ValueError("This file does not contain a valid PDF header.")
+            vals,wid=self.resume_meta(p); stamp=datetime.now().strftime("%Y%m%d_%H%M%S"); dest=RESUMES/f"{stamp}_{secrets.token_hex(3)}.pdf"; shutil.copy2(p,dest)
+            self.c.execute("INSERT INTO resumes(worker_id,filename,stored_path,passport,name,badge,nationality,uploaded_at) VALUES(?,?,?,?,?,?,?,?)",(wid,Path(p).name,str(dest),vals.get("PASSPORT",""),vals.get("NAME",""),vals.get("BADGE",""),vals.get("NAT",""),datetime.now().isoformat(timespec="seconds")))
+            self.c.commit(); self.search_resumes()
+        except Exception as e: messagebox.showerror("Resume upload failed",str(e))
+    def open_resume(self):
+        r=self.resume_selected()
+        if not r:return
+        try:
+            p=Path(r["stored_path"])
+            if not p.exists(): raise FileNotFoundError(p)
+            if sys.platform=="win32": os.startfile(str(p))
+            elif sys.platform=="darwin": subprocess.Popen(["open",str(p)])
+            else: subprocess.Popen(["xdg-open",str(p)])
+        except Exception as e: messagebox.showerror("Cannot open PDF",str(e))
+    def export_resume(self):
+        r=self.resume_selected()
+        if not r:return
+        dest=filedialog.asksaveasfilename(initialfile=r["filename"],defaultextension=".pdf",filetypes=[("PDF","*.pdf")])
+        if dest: shutil.copy2(r["stored_path"],dest)
+    def replace_resume(self):
+        r=self.resume_selected()
+        if not r:return
+        p=filedialog.askopenfilename(filetypes=[("PDF documents","*.pdf")])
+        if not p:return
+        try:
+            with open(p,"rb") as f:
+                if Path(p).suffix.lower()!=".pdf" or f.read(5)!=b"%PDF-": raise ValueError("Please select a valid PDF.")
+            dest=RESUMES/f"{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}.pdf"; shutil.copy2(p,dest)
+            self.c.execute("UPDATE resumes SET stored_path=?,filename=?,uploaded_at=? WHERE id=?",(str(dest),Path(p).name,datetime.now().isoformat(timespec="seconds"),r["id"])); self.c.commit(); self.search_resumes()
+        except Exception as e: messagebox.showerror("Replace failed",str(e))
+    def remove_resume(self):
+        r=self.resume_selected()
+        if r and messagebox.askyesno("Archive resume","Archive this resume? Its local PDF will be retained."):
+            self.c.execute("UPDATE resumes SET archived=1 WHERE id=?",(r["id"],)); self.c.commit(); self.search_resumes()
+    def build_countdown_page(self):
+        f=ttk.Frame(self.nb); self.nb.add(f,text="SIX-MONTH COUNTDOWN")
+        ttk.Label(f,text="Workers approaching or completing six months from their company joining date.",font=("Segoe UI",12)).pack(anchor="w",padx=12,pady=10)
+        self.count_tree=ttk.Treeview(f,columns=("name","badge","company","join","target","left","total"),show="headings")
+        for k,v in [("name","NAME"),("badge","BADGE"),("company","COMPANY"),("join","JOINING DATE"),("target","SIX-MONTH DATE"),("left","DAYS LEFT"),("total","TOTAL DAYS")]:
+            self.count_tree.heading(k,text=v); self.count_tree.column(k,width=150)
+        self.count_tree.pack(fill="both",expand=True,padx=10,pady=10); self.refresh_countdown()
+    def refresh_countdown(self):
+        if not hasattr(self,"count_tree"):return
+        t=self.count_tree;t.delete(*t.get_children())
+        fs=field_rows(self.c); byname={f["name"]:f["id"] for f in fs}
+        for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
+            wid=r["id"]; join=getv(self.c,wid,byname.get("JOINING DATE",-1)); six,left,total=counters(join)
+            if not six:continue
+            vals=[getv(self.c,wid,byname.get(n,-1)) for n in ("NAME","BADGE","COMPANY")]
+            t.insert("","end",values=vals+[join,six,left,total])
+    def build_admin_page(self):
+        f=ttk.Frame(self.nb); self.nb.add(f,text="ADMIN SETTINGS")
+        self.admin_frame=f
+        ttk.Label(f,text="Administrator sign-in is required to customize the ledger.",font=("Segoe UI",12)).pack(anchor="w",padx=12,pady=12)
+        self.admin_status=ttk.Label(f,text="Locked"); self.admin_status.pack(anchor="w",padx=12)
+        self.admin_controls=ttk.Frame(f); self.admin_controls.pack(fill="both",expand=True,padx=12,pady=12)
+    def admin_login(self):
+        row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
+        if not row:
+            messagebox.showinfo("First-time setup","Create the administrator password now.")
+            pw=simpledialog.askstring("Create admin password","New administrator password (minimum 12 characters):",show="*",parent=self)
+            if not pw:return
+            if len(pw)<12: messagebox.showerror("Weak password","Use at least 12 characters."); return
+            self.c.execute("INSERT INTO settings(key,value) VALUES('admin_hash',?)",(password_hash(pw),)); self.c.commit()
+            self.admin=True
+        else:
+            pw=simpledialog.askstring("Admin sign in","Administrator password:",show="*",parent=self)
+            if pw is None:return
+            if not verify_password(pw,row["value"]): messagebox.showerror("Sign in failed","Incorrect password."); return
+            self.admin=True
+        self.admin_status.configure(text="Administrator signed in")
+        self.show_admin_controls()
+    def show_admin_controls(self):
+        for w in self.admin_controls.winfo_children():w.destroy()
+        top=ttk.Frame(self.admin_controls);top.pack(fill="x",pady=6)
+        ttk.Button(top,text="ADD COLUMN / FIELD",command=self.add_field).pack(side="left",padx=3)
+        ttk.Button(top,text="RENAME SELECTED",command=lambda:self.change_field("rename")).pack(side="left",padx=3)
+        ttk.Button(top,text="HIDE / SHOW",command=self.toggle_field).pack(side="left",padx=3)
+        ttk.Button(top,text="MOVE UP",command=lambda:self.move_field(-1)).pack(side="left",padx=3)
+        ttk.Button(top,text="MOVE DOWN",command=lambda:self.move_field(1)).pack(side="left",padx=3)
+        ttk.Button(top,text="ARCHIVE FIELD",command=self.archive_field).pack(side="left",padx=3)
+        ttk.Button(top,text="ADD AGENT TAB",command=self.add_agent).pack(side="left",padx=3)
+        ttk.Button(top,text="CHANGE ADMIN PASSWORD",command=self.change_password).pack(side="left",padx=3)
+        self.field_tree=ttk.Treeview(self.admin_controls,columns=("id","name","kind","visible","standard","choices"),show="headings")
+        for k,v in [("id","ID"),("name","FIELD NAME"),("kind","TYPE"),("visible","VISIBLE"),("standard","STANDARD"),("choices","DROPDOWN CHOICES (| separated)")]:
+            self.field_tree.heading(k,text=v); self.field_tree.column(k,width=170)
+        self.field_tree.pack(fill="both",expand=True,pady=8); self.refresh_field_tree()
+    def refresh_field_tree(self):
+        if not hasattr(self,"field_tree"):return
+        self.field_tree.delete(*self.field_tree.get_children())
+        for f in field_rows(self.c): self.field_tree.insert("","end",iid=str(f["id"]),values=(f["id"],f["name"],f["kind"],"YES" if f["visible"] else "NO","YES" if f["standard"] else "NO",f["choices"]))
+    def field_selected(self):
+        s=self.field_tree.selection()
+        if not s: messagebox.showinfo("Select field","Select a field first."); return None
+        return self.c.execute("SELECT * FROM fields WHERE id=?",(int(s[0]),)).fetchone()
+    def add_field(self):
+        if not self.admin:return
+        name=simpledialog.askstring("New field","Heading / column name:",parent=self)
+        if not name:return
+        kind=simpledialog.askstring("Field type","Type: text, number, date, dropdown, checkbox, multiline",initialvalue="text",parent=self) or "text"
+        kind=kind.lower().strip()
+        if kind not in ("text","number","date","dropdown","checkbox","multiline"): messagebox.showerror("Invalid type","Unsupported field type."); return
+        choices=simpledialog.askstring("Dropdown choices","Enter choices separated by | (only for dropdown):",parent=self) or ""
+        try:
+            pos=len(field_rows(self.c)); self.c.execute("INSERT INTO fields(name,kind,position,standard,choices) VALUES(?,?,?,0,?)",(name.strip().upper(),kind,pos,choices)); add_audit(self.c,"ADD FIELD",name); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
+        except sqlite3.IntegrityError: messagebox.showerror("Duplicate field","That field name already exists.")
+    def change_field(self,mode):
+        f=self.field_selected()
+        if not f:return
+        name=simpledialog.askstring("Rename field","New heading:",initialvalue=f["name"],parent=self)
+        if name:
+            try:
+                self.c.execute("UPDATE fields SET name=? WHERE id=?",(name.strip().upper(),f["id"])); add_audit(self.c,"RENAME FIELD",f"{f['name']} -> {name}"); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
+            except sqlite3.IntegrityError: messagebox.showerror("Duplicate","A field with that name already exists.")
+    def toggle_field(self):
+        f=self.field_selected()
+        if f:self.c.execute("UPDATE fields SET visible=? WHERE id=?",(0 if f["visible"] else 1,f["id"])); add_audit(self.c,"TOGGLE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
+    def move_field(self,step):
+        f=self.field_selected()
+        if not f:return
+        rows=field_rows(self.c); idx=next(i for i,x in enumerate(rows) if x["id"]==f["id"]); other=idx+step
+        if 0<=other<len(rows):
+            self.c.execute("UPDATE fields SET position=? WHERE id=?",(rows[other]["position"],f["id"])); self.c.execute("UPDATE fields SET position=? WHERE id=?",(f["position"],rows[other]["id"])); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
+    def archive_field(self):
+        f=self.field_selected()
+        if not f:return
+        if f["standard"]: messagebox.showwarning("Protected field","Standard fields cannot be archived. Hide them instead."); return
+        if messagebox.askyesno("Archive field","Archive this field? Existing values are retained in the database."):
+            self.c.execute("UPDATE fields SET archived=1,visible=0 WHERE id=?",(f["id"],)); add_audit(self.c,"ARCHIVE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
+    def add_agent(self):
+        name=simpledialog.askstring("New agent","Agent tab name:",parent=self)
+        if not name:return
+        try:
+            self.c.execute("INSERT INTO agents(name) VALUES(?)",(name.strip().upper(),)); add_audit(self.c,"ADD AGENT",name); self.c.commit()
+            self.build_ledger_page(name.strip().upper()); self.refresh_all()
+        except sqlite3.IntegrityError: messagebox.showerror("Exists","That agent already exists.")
+    def change_password(self):
+        old=simpledialog.askstring("Current password","Current password:",show="*",parent=self)
+        row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
+        if not row or not verify_password(old or "",row["value"]): messagebox.showerror("Error","Current password is incorrect."); return
+        new=simpledialog.askstring("New password","New password (minimum 12 characters):",show="*",parent=self)
+        if not new:return
+        if len(new)<12:messagebox.showerror("Weak password","Use at least 12 characters.");return
+        self.c.execute("UPDATE settings SET value=? WHERE key='admin_hash'",(password_hash(new),)); add_audit(self.c,"CHANGE ADMIN PASSWORD","Password changed"); self.c.commit()
+    def backup(self):
+        dest=filedialog.askdirectory(title="Choose backup folder")
+        if not dest:return
+        target=Path(dest)/f"HiringLedgerBackup_{datetime.now():%Y%m%d_%H%M%S}"
+        try: shutil.copytree(BASE,target); messagebox.showinfo("Backup complete",f"Backup saved to {target}")
+        except Exception as e:messagebox.showerror("Backup failed",str(e))
+
+if __name__=="__main__":
+    App().mainloop()
