@@ -179,6 +179,7 @@ class App(tk.Tk):
             join=next((v for f,v in zip(fields,vals) if f["name"]=="JOINING DATE"),"")
             six,left,total=counters(join)
             tree.insert("", "end", iid=str(wid), values=[wid]+vals+[six,left,total])
+        self.refresh_summary_cards(name)
     def refresh_all(self):
         for n in list(self.pages):
             if isinstance(n,str) and not n.endswith(("_tree","_search")): self.refresh_page(n)
