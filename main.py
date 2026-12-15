@@ -181,8 +181,16 @@ class App(tk.Tk):
             tree.insert("", "end", iid=str(wid), values=[wid]+vals+[six,left,total])
         self.refresh_summary_cards(name)
     def refresh_all(self):
-        for n in list(self.pages):
-            if isinstance(n,str) and not n.endswith(("_tree","_search")): self.refresh_page(n)
+        # self.pages also stores auxiliary widgets such as *_cards, *_tree and
+        # *_search. Refresh only actual ledger pages with their paired widgets.
+        ledger_pages = [
+            n for n, page in self.pages.items()
+            if not n.endswith(("_cards", "_tree", "_search"))
+            and n + "_tree" in self.pages
+            and n + "_search" in self.pages
+        ]
+        for name in ledger_pages:
+            self.refresh_page(name)
         if hasattr(self,"resume_tree"): self.search_resumes()
         if hasattr(self,"count_tree"): self.refresh_countdown()
     def select_worker(self,name):
