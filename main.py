@@ -89,7 +89,7 @@ class App(tk.Tk):
         tk.Label(brand,text="HL",bg=self.colors["teal"],fg="white",font=("Segoe UI",15,"bold"),width=3,height=1).pack(side="left",padx=(0,13),pady=15)
         titles=tk.Frame(brand,bg=self.colors["navy"]); titles.pack(side="left")
         tk.Label(titles,text=APP_NAME,bg=self.colors["navy"],fg="white",font=("Segoe UI",17,"bold")).pack(anchor="w",pady=(13,0))
-        tk.Label(titles,text="WORKFORCE MANAGEMENT  /  RECRUITMENT OPERATIONS",bg=self.colors["navy"],fg="#B7C6D7",font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(titles,text="WORKFORCE MANAGEMENT  /  RECRUITMENT OPERATIONS",bg=self.colors["navy"],fg="#FFFFFF",font=("Segoe UI",8)).pack(anchor="w")
         tk.Button(self.header,text="ADMIN SETTINGS",command=self.admin_login,bg="#242424",fg="white",activebackground="#444444",activeforeground="white",relief="flat",font=("Segoe UI Semibold",9),padx=16,pady=9,cursor="hand2").pack(side="right",padx=24,pady=17)
         self.nb=ttk.Notebook(self); self.nb.pack(fill="both",expand=True,padx=24,pady=(12,20))
         self.pages={}
@@ -102,7 +102,7 @@ class App(tk.Tk):
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
         # Page heading and clear action hierarchy
         heading=tk.Frame(f,bg=self.colors["bg"]); heading.pack(fill="x",padx=6,pady=(10,13))
-        tk.Label(heading,text="Worker Directory" if name=="ALL" else name+"  /  WORKERS",bg=self.colors["bg"],fg=self.colors["navy"],font=("Segoe UI",20,"bold")).pack(anchor="w")
+        tk.Label(heading,text="Worker Directory" if name=="ALL" else name+"  /  WORKERS",bg=self.colors["bg"],fg="#FFFFFF",font=("Segoe UI",20,"bold")).pack(anchor="w")
         tk.Label(heading,text="Manage worker records, assignments and service information",bg=self.colors["bg"],fg=self.colors["muted"],font=("Segoe UI",9)).pack(anchor="w",pady=(3,0))
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",padx=6,pady=(0,13))
         self.pages[name+"_cards"]=cards
