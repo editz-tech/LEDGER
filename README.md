@@ -29,3 +29,12 @@ Replace the current multi-sheet Excel hiring ledger with a reliable desktop appl
 
 ## Current status
 Repository initialized for development. The initial runnable prototype was prepared separately; this repository is the sole source of truth for future development.
+
+
+## Worker clipboard tools
+- From the main ALL ledger or any agent-specific ledger, copy a selected worker's details without opening the edit form.
+- Support readable plain text and tab-delimited text for direct pasting into notes/chat and Excel.
+- Include the worker's joining date, six-month completion date, days remaining, and total days in company; calculate counters at copy time.
+- Support an optional locally stored worker image, with add/replace/preview/remove and a Windows clipboard action that copies actual image data (not only a path).
+- Clipboard actions are explicit, protect worker privacy, and must report success or errors.
+- Full behavior and acceptance checks: [Worker clipboard feature](docs/WORKER_CLIPBOARD_FEATURE.md).
