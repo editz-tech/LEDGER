@@ -128,6 +128,11 @@ class App(tk.Tk):
         tk.Label(heading,text="WORKER DIRECTORY" if name=="ALL" else name+" / WORKERS",bg=self.colors["bg"],fg="#FFFFFF",font=("Segoe UI",16,"bold")).pack(anchor="w")
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,16))
         self.pages[name+"_cards"]=cards
+        tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
+        records_head=tk.Frame(f,bg=self.colors["bg"]); records_head.pack(fill="x",pady=(0,10))
+        tk.Label(records_head,text="WORKER RECORDS",bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",11)).pack(side="left")
+        count_badge=tk.Label(records_head,text="0 RECORDS",bg="#202020",fg="#FFFFFF",font=("Segoe UI Semibold",9),padx=9,pady=3)
+        count_badge.pack(side="right"); self.pages[name+"_record_count"]=count_badge
         action=tk.Frame(f,bg=self.colors["bg"]); action.pack(fill="x",pady=(0,10))
         for text,cmd in (("+ ADD",self.add_worker),("EDIT",self.edit_worker),("ARCHIVE",self.archive_worker),("IMPORT",self.import_excel),("EXPORT",self.export_csv)):
             ttk.Button(action,text=text,style="Accent.TButton" if text=="+ ADD" else "TButton",command=cmd).pack(side="left",padx=(0,6))
@@ -149,6 +154,7 @@ class App(tk.Tk):
         tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
         tree.pack(fill="both",expand=True,padx=(10,0),pady=(0,8),side="left")
         y.pack(side="right",fill="y",pady=(0,8))
+        x.pack(side="bottom",fill="x",padx=10,pady=(0,8))
         tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
         self.pages[name+"_tree"]=tree; self.pages[name+"_search"]=var
         self.refresh_summary_cards(name)
