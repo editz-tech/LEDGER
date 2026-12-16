@@ -384,8 +384,7 @@ class App(tk.Tk):
             ("BADGE", "BADGE"),
             ("COMPANY", "COMPANY"),
             ("WORK STATUS", "WORK STATUS"),
-            ("$ AGENT", "$ AGENT"),
-            ("$ COMPANY", "$ COMPANY"),
+            ("JOINING DATE", "JOINING DATE"),
         ]
         existing = {f["name"]: f for f in field_rows(self.c)}
         for label, db_name in requested:
@@ -403,31 +402,31 @@ class App(tk.Tk):
 
         win = tk.Toplevel(self)
         win.title("Worker Details")
-        win.configure(bg="#FFFFFF")
+        win.configure(bg="#000000")
         win.transient(self)
         win.grab_set()
         win.resizable(False, False)
 
-        outer = tk.Frame(win, bg="#FFFFFF", padx=24, pady=20)
+        outer = tk.Frame(win, bg="#000000", padx=24, pady=20)
         outer.pack(fill="both", expand=True)
         tk.Label(
-            outer, text="WORKER DETAILS", bg="#FFFFFF", fg="#000000",
+            outer, text="WORKER DETAILS", bg="#000000", fg="#FFFFFF",
             font=("Segoe UI", 17, "bold")
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 14))
 
         vars = {}
         for index, (label, field) in enumerate(fields):
             row, col = divmod(index, 2)
-            cell = tk.Frame(outer, bg="#FFFFFF")
+            cell = tk.Frame(outer, bg="#000000")
             cell.grid(row=row + 1, column=col, sticky="ew",
                       padx=(0, 14) if col == 0 else (14, 0), pady=7)
             tk.Label(
-                cell, text=label, bg="#FFFFFF", fg="#000000",
+                cell, text=label, bg="#000000", fg="#FFFFFF",
                 font=("Segoe UI Semibold", 9)
             ).pack(anchor="w", pady=(0, 4))
             value = tk.StringVar(value=getv(self.c, wid, field["id"]) if wid else "")
             entry = tk.Entry(
-                cell, textvariable=value, bg="#FFFFFF", fg="#000000",
+                cell, textvariable=value, bg="#000000", fg="#000000",
                 insertbackground="#000000", relief="solid", bd=1,
                 highlightthickness=1, highlightbackground="#BDBDBD",
                 font=("Segoe UI", 10), width=27
@@ -448,6 +447,13 @@ class App(tk.Tk):
                 worker = cur.lastrowid
             else:
                 worker = wid
+            for label, field in fields:
+                if label == "JOINING DATE" and vals[field["id"]]:
+                    try:
+                        date.fromisoformat(vals[field["id"]])
+                    except ValueError:
+                        messagebox.showerror("Invalid date", "JOINING DATE must use YYYY-MM-DD.", parent=win)
+                        return
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
             self.c.commit()
@@ -456,8 +462,8 @@ class App(tk.Tk):
 
         tk.Button(
             outer, text="SAVE WORKER", command=save,
-            bg="#222222", fg="#FFFFFF", activebackground="#444444",
-            activeforeground="#FFFFFF", relief="flat",
+            bg="#222222", fg="#000000", activebackground="#444444",
+            activeforeground="#000000", relief="flat",
             font=("Segoe UI Semibold", 10), padx=22, pady=10,
             cursor="hand2"
         ).grid(row=(len(fields) + 1) // 2 + 1, column=0,
