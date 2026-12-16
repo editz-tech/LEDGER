@@ -454,20 +454,37 @@ class App(tk.Tk):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
         targets=self._selection_targets(name)
-        cols=targets["columns"]
-        if not cols:
-            current=sheet.get_currently_selected()
-            if current:cols=[current.column]
-        if not cols:
-            messagebox.showinfo("Alignment","Select a column or click a cell in the column first.",parent=self);return
         row_ids=self.ledger_row_ids.get(name,[])
         keys=("sl","badge","name","ppt_no","nat","cat","agent")
-        for idx in cols:
-            if idx>=len(keys):continue
-            col=keys[idx]
-            self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET anchor=excluded.anchor",(name,col,anchor,"{}"))
-        self.c.commit()
-        sheet.align_columns(columns=cols,align=anchor)
+        if targets["rows"]:
+            for idx in targets["rows"]:
+                if idx>=len(row_ids):continue
+                wid=row_ids[idx]
+                row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["align"]=anchor
+                self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",(wid,json.dumps(style)))
+            self.c.commit()
+        elif targets["columns"]:
+            for idx in targets["columns"]:
+                if idx>=len(keys):continue
+                col=keys[idx]
+                row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET anchor=excluded.anchor,style_json=excluded.style_json",(name,col,anchor,json.dumps(style)))
+            self.c.commit()
+        elif targets["cells"]:
+            for ridx,cidx in targets["cells"]:
+                if ridx>=len(row_ids) or cidx>=len(keys):continue
+                wid=row_ids[ridx];col=keys[cidx]
+                row=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["align"]=anchor
+                self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(style)))
+            self.c.commit()
+        else:
+            messagebox.showinfo("Alignment","Select a cell, row or column first.",parent=self);return
+        self.refresh_page(name)
 
     def refresh_summary_cards(self,name):
         cards=self.pages.get(name+"_cards")
@@ -543,6 +560,8 @@ class App(tk.Tk):
             style=json.loads(saved["style_json"]) if saved else {}
             if style.get("fill") or style.get("foreground"):
                 sheet.highlight_rows([ridx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+            if style.get("align"):
+                sheet.align_rows(rows=[ridx],align=style["align"],redraw=False)
         key_to_idx={"sl":0,"badge":1,"name":2,"ppt_no":3,"nat":4,"cat":5,"agent":6}
         for col,anchor,style_json in self.c.execute("SELECT column_key,anchor,style_json FROM column_styles WHERE view_name=?",(name,)).fetchall():
             idx=key_to_idx.get(col)
@@ -557,6 +576,8 @@ class App(tk.Tk):
             if style.get("fill") or style.get("foreground"):
                 sheet.highlight_cells(cells=[(row_ids.index(wid),key_to_idx[col])],
                                       bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+            if style.get("align"):
+                sheet.align_cells(cells=[(row_ids.index(wid),key_to_idx[col])],align=style["align"],redraw=False)
         sheet.refresh()
         self.refresh_summary_cards(name)
     def refresh_all(self):
