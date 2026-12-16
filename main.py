@@ -42,7 +42,7 @@ def connect():
         PRIMARY KEY(view_name,column_key)
     );
     CREATE TABLE IF NOT EXISTS cell_styles(
-        view_name TEXT NOT NULL, worker_id INTEGER NOT NULL, column_key TEXT NOT NULL,
+        view_name TEXT NOT NULL, worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE, column_key TEXT NOT NULL,
         style_json TEXT NOT NULL DEFAULT '{}',
         PRIMARY KEY(view_name,worker_id,column_key)
     );
