@@ -161,7 +161,8 @@ class App(tk.Tk):
     def build_navigation(self):
         for child in self.nav.winfo_children(): child.destroy()
         def nav_button(label,target):
-            tk.Button(self.nav,text=label,command=lambda n=target:self.show_page(n),bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
+            command=self.edit_worker if target=="__EDIT_SELECTED_WORKER__" else lambda n=target:self.show_page(n)
+            tk.Button(self.nav,text=label,command=command,bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
         nav_button("DASHBOARD","DASHBOARD")
         agents=tk.Menubutton(self.nav,text="AGENTS  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
         menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
@@ -169,9 +170,18 @@ class App(tk.Tk):
         for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
             name=row["name"]; menu.add_command(label=name,command=lambda n=name:self.show_page(n))
         agents.configure(menu=menu); agents.pack(side="left",padx=(0,7))
-        nav_button("RESUMES","RESUME LIBRARY")
-        nav_button("COUNTDOWN","SIX-MONTH COUNTDOWN")
-        nav_button("ADMIN","ADMIN SETTINGS")
+        add_button=tk.Menubutton(self.nav,text="+ ADD  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
+        add_menu=tk.Menu(add_button,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
+        add_menu.add_command(label="AGENT",command=self.add_agent)
+        add_menu.add_command(label="EMPLOYEE",command=self.add_worker)
+        add_button.configure(menu=add_menu); add_button.pack(side="left",padx=(0,7))
+        nav_button("EDIT","__EDIT_SELECTED_WORKER__")
+        more=tk.Menubutton(self.nav,text="MORE  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
+        more_menu=tk.Menu(more,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
+        more_menu.add_command(label="IMPORT",command=self.import_excel)
+        more_menu.add_command(label="EXPORT",command=self.export_csv)
+        more_menu.add_command(label="ARCHIVE",command=self.archive_worker)
+        more.configure(menu=more_menu); more.pack(side="left",padx=(0,7))
 
     def show_page(self,name):
         page=self.pages.get(name)
@@ -197,8 +207,7 @@ class App(tk.Tk):
 
     def build_payment_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="PAYMENT DETAILS"); self.pages["PAYMENT DETAILS"]=f
-        header=tk.Frame(f,bg="#000000"); header.pack(fill="x",pady=(8,14))
-        tk.Label(header,text="PAYMENT DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(side="left")
+        header=tk.Frame(f,bg="#000000"); header.pack(fill="x",pady=(8,14))        tk.Label(header,text="PAYMENT DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(side="left")
         ttk.Button(header,text="BACK TO DASHBOARD",command=lambda:self.show_page("DASHBOARD")).pack(side="right")
         self.payment_tree=ttk.Treeview(f,columns=("name","badge","company","payment","comp"),show="headings")
         for key,label,width in (("name","WORKER NAME",240),("badge","BADGE",140),("company","COMPANY",180),("payment","PAYMENT ($)",160),("comp","COMPENSATION ($)",180)):
@@ -238,26 +247,9 @@ class App(tk.Tk):
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,16))
         self.pages[name+"_cards"]=cards
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
-        records_head=tk.Frame(f,bg=self.colors["bg"]); records_head.pack(fill="x",pady=(0,10))
-        tk.Label(records_head,text="WORKER RECORDS",bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",11)).pack(side="left")
-        count_badge=tk.Label(records_head,text="0 RECORDS",bg="#202020",fg="#FFFFFF",font=("Segoe UI Semibold",9),padx=9,pady=3)
-        count_badge.pack(side="right"); self.pages[name+"_record_count"]=count_badge
-        action=tk.Frame(f,bg=self.colors["bg"]); action.pack(fill="x",pady=(0,10))
-        for text,cmd in (("+ ADD",self.add_worker),("EDIT",self.edit_worker),("ARCHIVE",self.archive_worker),("IMPORT",self.import_excel),("EXPORT",self.export_csv)):
-            ttk.Button(action,text=text,style="Accent.TButton" if text=="+ ADD" else "TButton",command=cmd).pack(side="left",padx=(0,6))
-        tools=tk.Frame(f,bg=self.colors["bg"]); tools.pack(fill="x",pady=(0,10))
         var=tk.StringVar()
-        ent=ttk.Entry(tools,textvariable=var); ent.pack(side="left",fill="x",expand=True,ipady=7)
-        ttk.Button(tools,text="SEARCH",command=lambda n=name:self.refresh_page(n)).pack(side="left",padx=(8,0),ipady=2)
-        extra=tk.Menubutton(tools,text="MORE ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=10,pady=7,cursor="hand2")
-        menu=tk.Menu(extra,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
-        menu.add_command(label="Copy details",command=lambda:self.copy_details(False))
-        menu.add_command(label="Copy for Excel",command=lambda:self.copy_details(True))
-        menu.add_separator(); menu.add_command(label="Add photo",command=self.attach_photo); menu.add_command(label="Copy photo",command=self.copy_photo)
-        extra.configure(menu=menu); extra.pack(side="left",padx=(8,0))
-        var.trace_add("write",lambda *_args,n=name:self.refresh_page(n))
         tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground=self.colors["line"],highlightthickness=1); tablewrap.pack(fill="both",expand=True,pady=(0,4))
-        tk.Label(tablewrap,text="FULL WORKER DATA TABLE",bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",9)).pack(anchor="w",padx=12,pady=(10,5))
+        tk.Label(tablewrap,text="FULL WORKER DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",10)).pack(anchor="w",padx=12,pady=(10,7))
         tree=ttk.Treeview(tablewrap,show="headings",selectmode="browse")
         y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview); x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
         tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
@@ -328,9 +320,6 @@ class App(tk.Tk):
             is_duplicate=any(key_counts[k].get(v,0)>1 for k,v in key_ids.get(wid,set()))
             tree.insert("", "end", iid=str(wid), values=[wid]+vals+[six,left,total],
                         tags=("duplicate",) if is_duplicate else ())
-        count_label=self.pages.get(name+"_record_count")
-        if count_label:
-            count_label.configure(text=f"{len(tree.get_children())} RECORDS")
         self.refresh_summary_cards(name)
     def refresh_all(self):
         # self.pages also stores auxiliary widgets such as *_cards, *_tree and
@@ -397,8 +386,7 @@ class App(tk.Tk):
         if not p:return
         ext=Path(p).suffix.lower(); dest=PHOTOS/f"worker_{self.selected_id}{ext}"
         shutil.copy2(p,dest); self.c.execute("INSERT INTO photos(worker_id,path) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET path=excluded.path",(self.selected_id,str(dest))); self.c.commit()
-        messagebox.showinfo("Photo saved","Worker photo stored locally.")
-    def copy_photo(self):
+        messagebox.showinfo("Photo saved","Worker photo stored locally.")    def copy_photo(self):
         if not self.selected_id: messagebox.showinfo("Select worker","Select a worker first."); return
         r=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(self.selected_id,)).fetchone()
         if not r or not Path(r["path"]).exists(): messagebox.showwarning("No photo","No photo attached to this worker."); return
@@ -597,8 +585,7 @@ class App(tk.Tk):
             try:
                 self.c.execute("UPDATE fields SET name=? WHERE id=?",(name.strip().upper(),f["id"])); add_audit(self.c,"RENAME FIELD",f"{f['name']} -> {name}"); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
             except sqlite3.IntegrityError: messagebox.showerror("Duplicate","A field with that name already exists.")
-    def toggle_field(self):
-        f=self.field_selected()
+    def toggle_field(self):        f=self.field_selected()
         if f:self.c.execute("UPDATE fields SET visible=? WHERE id=?",(0 if f["visible"] else 1,f["id"])); add_audit(self.c,"TOGGLE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
     def move_field(self,step):
         f=self.field_selected()
