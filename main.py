@@ -80,9 +80,10 @@ class App(tk.Tk):
         self.style.configure("Treeview",background="#000000",foreground="#FFFFFF",fieldbackground="#000000",rowheight=34,font=("Segoe UI",10),borderwidth=0)
         self.style.configure("Treeview.Heading",background="#202020",foreground="#FFFFFF",font=("Segoe UI Semibold",9),padding=(9,11),relief="flat")
         self.style.map("Treeview",background=[("selected","#444444")],foreground=[("selected","#FFFFFF")])
-        self.style.configure("TNotebook",background=self.colors["bg"],borderwidth=0,tabmargins=(0,8,0,0))
-        self.style.configure("TNotebook.Tab",padding=(16,10),background="#242424",foreground="#FFFFFF",font=("Segoe UI Semibold",9),borderwidth=0)
-        self.style.map("TNotebook.Tab",background=[("selected",self.colors["navy"])],foreground=[("selected","white")])
+        # Remove the Notebook tab strip completely. All navigation is handled
+        # by the single custom navigation row above the page content.
+        self.style.layout("TNotebook",[("Notebook.client",{"sticky":"nswe"})])
+        self.style.configure("TNotebook",background=self.colors["bg"],borderwidth=0,tabmargins=0)
         self.protocol("WM_DELETE_WINDOW",self.destroy)
         self.header=tk.Frame(self,bg="#000000",height=116); self.header.pack(fill="x",padx=26); self.header.pack_propagate(False)
         self.logo_image=None
@@ -113,10 +114,8 @@ class App(tk.Tk):
         self.build_ledger_page("ALL")
         for a in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall(): self.build_ledger_page(a["name"])
         self.build_resume_page(); self.build_countdown_page(); self.build_admin_page(); self.build_payment_page()
-        # Hide the Notebook's built-in tab strip; navigation is handled by the
-        # single top navigation row above the page content.
-        self.style.layout("VCore.Hidden.TNotebook",[("Notebook.client",{"sticky":"nswe"})])
-        self.nb.configure(style="VCore.Hidden.TNotebook")
+        # Keep the tab strip hidden for this widget as well as the base style.
+        self.nb.configure(style="TNotebook")
         self.nb.bind("<<NotebookTabChanged>>",self.tab_changed)
         self.build_navigation()
         self.refresh_all()
@@ -126,12 +125,12 @@ class App(tk.Tk):
         def nav_button(label,target):
             tk.Button(self.nav,text=label,command=lambda n=target:self.show_page(n),bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
         nav_button("DASHBOARD","DASHBOARD")
-        workers=tk.Menubutton(self.nav,text="WORKERS  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
-        menu=tk.Menu(workers,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
-        menu.add_command(label="ALL WORKERS",command=lambda:self.show_page("ALL"))
+        agents=tk.Menubutton(self.nav,text="AGENTS  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
+        menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
+        menu.add_command(label="ALL AGENTS",command=lambda:self.show_page("ALL"))
         for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
             name=row["name"]; menu.add_command(label=name,command=lambda n=name:self.show_page(n))
-        workers.configure(menu=menu); workers.pack(side="left",padx=(0,7))
+        agents.configure(menu=menu); agents.pack(side="left",padx=(0,7))
         nav_button("RESUMES","RESUME LIBRARY")
         nav_button("COUNTDOWN","SIX-MONTH COUNTDOWN")
         nav_button("ADMIN","ADMIN SETTINGS")
