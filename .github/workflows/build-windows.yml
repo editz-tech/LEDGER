@@ -22,6 +22,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      # Compile-check the complete grid-enabled application before packaging.
       - name: Compile-check Python source
         run: python -m py_compile main.py
       - name: Install dependencies
