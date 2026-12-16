@@ -39,26 +39,10 @@ def connect():
     if "contact_numbers" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN contact_numbers TEXT NOT NULL DEFAULT '[]'")
     if not c.execute("SELECT 1 FROM fields LIMIT 1").fetchone():
         for i,(n,k) in enumerate(STANDARD): c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
-    # One-time clean-data reset for the fresh V-CORE release.
-    # Preserve the administrator password and the application's Import/Export features.
-    reset_key = "fresh_data_reset_v1"
-    if not c.execute("SELECT 1 FROM settings WHERE key=?", (reset_key,)).fetchone():
-        # Remove child records before parent workers to satisfy SQLite foreign keys.
-        c.execute("DELETE FROM resumes")
-        c.execute("DELETE FROM workers")       # cascades worker values and photos rows
-        c.execute("DELETE FROM agents")
-        c.execute("DELETE FROM audit")
-        c.execute("DELETE FROM fields")
-        for i,(n,k) in enumerate(STANDARD):
-            c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
-        c.execute("DELETE FROM settings WHERE key <> 'admin_hash'")
-        c.execute("INSERT INTO settings(key,value) VALUES(?,?)",(reset_key, datetime.now().isoformat(timespec="seconds")))
-        c.commit()
-        # Remove only app-managed resume/photo files; leave unrelated files untouched.
-        for folder in (RESUMES, PHOTOS):
-            if folder.exists():
-                shutil.rmtree(folder)
-            folder.mkdir(parents=True, exist_ok=True)
+    # IMPORTANT: Startup must never reset or delete user data. Database upgrades
+    # are additive and preserve workers, values, resumes, photos, agents, audit
+    # history, custom fields, and settings. Destructive maintenance belongs in
+    # an explicit, confirmed administrator workflow with a verified backup.
     c.commit(); return c
 def field_rows(c, visible=False):
     q="SELECT * FROM fields WHERE archived=0"+(" AND visible=1" if visible else "")+" ORDER BY position,id"
