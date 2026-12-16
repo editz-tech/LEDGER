@@ -122,7 +122,7 @@ class PageStack(ttk.Frame):
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
-        self.configure(bg="#000000"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]
+        self.configure(bg="#000000"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
         self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
         self.style.configure(".",font=("Segoe UI",10),background=self.colors["bg"],foreground=self.colors["ink"])
@@ -144,6 +144,7 @@ class App(tk.Tk):
         self.bind_all("<Control-Z>", self.handle_undo)
         self.bind_all("<Control-c>", self.handle_copy)
         self.bind_all("<Control-C>", self.handle_copy)
+        self.bind_all("<KeyRelease>", self.track_entry_state, add="+")
         self.header=tk.Frame(self,bg="#000000",height=116); self.header.pack(fill="x",padx=26); self.header.pack_propagate(False)
         self.logo_image=None
         try:
@@ -452,8 +453,30 @@ class App(tk.Tk):
                 return "break"
         return None
 
+    def track_entry_state(self, event=None):
+        widget = getattr(event, "widget", None)
+        if isinstance(widget, (tk.Entry, ttk.Entry)):
+            try:
+                value = widget.get()
+                history = self.entry_undo_history.setdefault(widget, [value])
+                if not history or history[-1] != value:
+                    history.append(value)
+                    if len(history) > 100: del history[1]
+            except tk.TclError:
+                pass
+
     def handle_undo(self, event=None):
         widget = self.focus_get()
+        if isinstance(widget, (tk.Entry, ttk.Entry)):
+            history = self.entry_undo_history.get(widget, [])
+            if len(history) > 1:
+                history.pop()
+                previous = history[-1]
+                try:
+                    widget.delete(0, "end"); widget.insert(0, previous)
+                    return "break"
+                except tk.TclError:
+                    pass
         if isinstance(widget, tk.Text):
             try: widget.edit_undo(); return "break"
             except tk.TclError: return "break"
