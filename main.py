@@ -141,6 +141,11 @@ class App(tk.Tk):
         tk.Button(searchrow,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=13,pady=8,cursor="hand2").pack(side="left")
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
         self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(14,10))
+        # Preserve the former options-row area as an intentionally empty
+        # black spacer; agent details are accessed only from AGENTS.
+        self.options_spacer=tk.Frame(self,bg="#000000",height=82)
+        self.options_spacer.pack(fill="x")
+        self.options_spacer.pack_propagate(False)
         # Use a plain page stack instead of ttk.Notebook so no secondary
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
