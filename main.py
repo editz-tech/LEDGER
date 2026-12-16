@@ -355,18 +355,17 @@ class App(tk.Tk):
         self._icon_button(bar,"A̲","Font colour",lambda n=name:self._format_menu(n,"foreground"))
         self._icon_button(bar,"🗑","Delete selected",lambda n=name:self.delete_selected_workers(n))
 
-    def remember_format_target(self,name,event):
-        tree=self.pages.get(name+"_tree")
-        if tree is None:return
-        row=tree.identify_row(event.y); col=tree.identify_column(event.x)
-        if row:
-            self.cell_rows[name]=int(row)
-            try:self.cell_columns[name]=tree["columns"][int(col[1:])-1]
-            except (ValueError,IndexError,TypeError):pass
+    def remember_sheet_target(self,name,event=None):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        current=sheet.get_currently_selected()
+        if current:
+            self.cell_rows[name]=current.row
+            self.cell_columns[name]=current.column
 
     def _format_menu(self,name,kind):
-        tree=self.pages.get(name+"_tree")
-        if tree is None:return
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
         menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
                      activebackground="#454545",activeforeground="#FFFFFF")
         if kind=="align":
@@ -374,61 +373,101 @@ class App(tk.Tk):
                 menu.add_command(label=label,command=lambda v=value:self._set_column_alignment(name,v))
         elif kind=="font":
             for value in ("Arial","Segoe UI","Calibri","Times New Roman","Courier New"):
-                menu.add_command(label=value,command=lambda v=value:self._apply_row_style(name,"font",v))
+                menu.add_command(label=value,command=lambda v=value:self._set_view_font(name,font=v))
         elif kind=="size":
             for value in (8,9,10,11,12,14,16,18,20,24,28,32):
-                menu.add_command(label=str(value),command=lambda v=value:self._apply_row_style(name,"size",v))
+                menu.add_command(label=str(value),command=lambda v=value:self._set_view_font(name,size=v))
         elif kind in ("fill","foreground"):
             palette=(("White","#FFFFFF"),("Light grey","#BDBDBD"),("Yellow","#FFF200"),
                      ("Orange","#F4B183"),("Red","#C00000"),("Green","#70AD47"),
                      ("Blue","#4472C4"),("Purple","#8064A2"),("Black","#000000"))
             for label,value in palette:
-                menu.add_command(label=label,command=lambda v=value:self._apply_row_style(name,kind,v))
-        try:
-            x=self.winfo_pointerx(); y=self.winfo_pointery()
-            menu.tk_popup(x,y)
+                menu.add_command(label=label,command=lambda v=value:self._apply_selection_style(name,kind,v))
+        try:menu.tk_popup(self.winfo_pointerx(),self.winfo_pointery())
         finally:menu.grab_release()
 
-    def _format_target_ids(self,name):
-        tree=self.pages.get(name+"_tree")
-        if tree is None:return []
-        selected=[int(i) for i in tree.selection()]
-        if selected:return selected
-        row=getattr(self,"cell_rows",{}).get(name)
-        return [row] if row and tree.exists(str(row)) else []
+    def _selection_targets(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return {"rows":[],"columns":[],"cells":[]}
+        rows=sorted(sheet.get_selected_rows())
+        cols=sorted(sheet.get_selected_columns())
+        cells=sorted(sheet.get_selected_cells())
+        if not rows and not cols and not cells:
+            current=sheet.get_currently_selected()
+            if current:cells=[(current.row,current.column)]
+        return {"rows":rows,"columns":cols,"cells":cells}
 
-    def _apply_row_style(self,name,key,value):
-        ids=self._format_target_ids(name)
-        if not ids:
-            messagebox.showinfo("Formatting","Select a worker row or click a row first.",parent=self);return
-        for wid in ids:
-            row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
-            style=json.loads(row["style_json"]) if row else {}
-            style[key]=value
-            self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",
-                           (wid,json.dumps(style)))
-        self.c.commit();self.refresh_page(name)
+    def _apply_selection_style(self,name,key,value):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        targets=self._selection_targets(name)
+        row_ids=getattr(self,"ledger_row_ids",{}).get(name,[])
+        if targets["rows"]:
+            for idx in targets["rows"]:
+                if idx>=len(row_ids):continue
+                wid=row_ids[idx]
+                row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["fill" if key=="fill" else "foreground"]=value
+                self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",(wid,json.dumps(style)))
+            self.c.commit()
+        elif targets["columns"]:
+            for idx in targets["columns"]:
+                col=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["fill" if key=="fill" else "foreground"]=value
+                anchor=row["anchor"] if row else "center"
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,col,anchor,json.dumps(style)))
+            self.c.commit()
+        else:
+            for r,cidx in targets["cells"]:
+                if r>=len(row_ids):continue
+                wid=row_ids[r]; col=("sl","badge","name","ppt_no","nat","cat","agent")[cidx]
+                row=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["fill" if key=="fill" else "foreground"]=value
+                self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(style)))
+            self.c.commit()
+        self.refresh_page(name)
+
+    def _set_view_font(self,name,font=None,size=None):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
+        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
+        if font is not None:style["font"]=font
+        if size is not None:style["size"]=int(size)
+        self.c.execute("INSERT INTO view_styles(view_name,style_json) VALUES(?,?) ON CONFLICT(view_name) DO UPDATE SET style_json=excluded.style_json",(name,json.dumps(style)))
+        self.c.commit()
+        sheet.font((style["font"],style["size"],style.get("weight","normal")))
 
     def _toggle_row_flag(self,name,flag):
-        ids=self._format_target_ids(name)
-        if not ids:
-            messagebox.showinfo("Formatting","Select a worker row or click a row first.",parent=self);return
-        for wid in ids:
-            row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
-            style=json.loads(row["style_json"]) if row else {}
-            style[flag]=not bool(style.get(flag,False))
-            self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",
-                           (wid,json.dumps(style)))
-        self.c.commit();self.refresh_page(name)
+        row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
+        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
+        style["weight"]="bold" if style.get("weight")!="bold" else "normal"
+        self.c.execute("INSERT INTO view_styles(view_name,style_json) VALUES(?,?) ON CONFLICT(view_name) DO UPDATE SET style_json=excluded.style_json",(name,json.dumps(style)))
+        self.c.commit()
+        self.pages[name+"_tree"].font((style["font"],style["size"],style["weight"]))
 
     def _set_column_alignment(self,name,anchor):
-        col=getattr(self,"cell_columns",{}).get(name)
-        tree=self.pages.get(name+"_tree")
-        if not col or tree is None:
-            messagebox.showinfo("Alignment","Click a column first, then choose alignment.",parent=self);return
-        self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor) VALUES(?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET anchor=excluded.anchor",
-                       (name,col,anchor))
-        self.c.commit();tree.column(col,anchor=anchor)
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        targets=self._selection_targets(name)
+        cols=targets["columns"]
+        if not cols:
+            current=sheet.get_currently_selected()
+            if current:cols=[current.column]
+        if not cols:
+            messagebox.showinfo("Alignment","Select a column or click a cell in the column first.",parent=self);return
+        row_ids=self.ledger_row_ids.get(name,[])
+        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        for idx in cols:
+            if idx>=len(keys):continue
+            col=keys[idx]
+            self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET anchor=excluded.anchor",(name,col,anchor,"{}"))
+        self.c.commit()
+        sheet.align_columns(columns=cols,align=anchor)
 
     def refresh_summary_cards(self,name):
         cards=self.pages.get(name+"_cards")
