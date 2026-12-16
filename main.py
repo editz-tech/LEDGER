@@ -530,7 +530,7 @@ class App(tk.Tk):
         sheet.headers(headers)
         sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=False,
                              redraw=False,reset_highlights=True,keep_formatting=False)
-        sheet.set_column_widths([65,120,240,180,130,130,190],redraw=False)
+        sheet.set_column_widths([65,120,240,180,130,130,190])
         sheet.table_align("center",redraw=False)
         # Reapply persistent view-level font preferences.
         view=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
