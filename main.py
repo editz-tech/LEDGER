@@ -281,7 +281,6 @@ class App(tk.Tk):
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
         var=tk.StringVar()
         tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground=self.colors["line"],highlightthickness=1); tablewrap.pack(fill="both",expand=True,pady=(0,4))
-        tk.Label(tablewrap,text="FULL WORKER DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",10)).pack(anchor="w",padx=12,pady=(10,7))
         tree=ttk.Treeview(tablewrap,show="headings",selectmode="browse")
         y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview); x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
         tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
@@ -316,42 +315,56 @@ class App(tk.Tk):
         for n,p in self.pages.items():
             if p==page and isinstance(n,str) and not n.endswith(("_tree","_search")): self.current_view=n; break
     def refresh_page(self,name):
-        tree=self.pages[name+"_tree"]; fields=field_rows(self.c,True)
-        headings=[f["name"] for f in fields]
-        extra=["SIX-MONTH DATE","DAYS LEFT","TOTAL DAYS"]
-        cols=["id"]+[str(f["id"]) for f in fields]+["six","left","total"]
-        tree["columns"]=cols
-        tree.tag_configure("duplicate", background="#C85A5A", foreground="#FFFFFF")
-        tree.heading("id",text="ID"); tree.column("id",width=55,anchor="center")
-        for f in fields:
-            tree.heading(str(f["id"]),text=f["name"]); tree.column(str(f["id"]),width=max(105,min(210,len(f["name"])*10+35)))
-        for key,label in zip(["six","left","total"],extra):
-            tree.heading(key,text=label); tree.column(key,width=125,anchor="center")
+        tree=self.pages[name+"_tree"]
+        fields=field_rows(self.c)
+        by_name={f["name"]:f for f in fields}
+        # Compact worker table: PPT NO is the passport number.
+        columns=[
+            ("sl","SL",None,58),
+            ("badge","BADGE","BADGE",105),
+            ("name","NAME","NAME",210),
+            ("ppt_no","PPT NO","PASSPORT",155),
+            ("nat","NAT","NAT",110),
+            ("cat","CAT","CATEGORY",110),
+            ("agent","AGENT","AGENT",160),
+        ]
+        tree["columns"]=[item[0] for item in columns]
+        tree.tag_configure("row_even",background="#101010",foreground="#FFFFFF")
+        tree.tag_configure("row_odd",background="#1B1B1B",foreground="#FFFFFF")
+        tree.tag_configure("duplicate",background="#8B3030",foreground="#FFFFFF")
+        for key,label,field_name,width in columns:
+            tree.heading(key,text=label)
+            tree.column(key,width=width,minwidth=65,anchor="center" if key=="sl" else "w",stretch=True)
         tree.delete(*tree.get_children())
         term=self.pages[name+"_search"].get().strip().casefold()
-        sql="SELECT id FROM workers WHERE archived=0 ORDER BY id"
-        all_ids=[row["id"] for row in self.c.execute(sql).fetchall()]
-        # Flag duplicate records when a non-empty passport number OR badge
-        # number is shared by more than one active worker.
+        all_ids=[row["id"] for row in self.c.execute(
+            "SELECT id FROM workers WHERE archived=0 ORDER BY id"
+        ).fetchall()]
         key_counts={"PASSPORT":{},"BADGE":{}}
         key_ids={}
         for candidate in all_ids:
             for key_name in ("PASSPORT","BADGE"):
-                field=next((f for f in fields if f["name"]==key_name),None)
+                field=by_name.get(key_name)
                 value=getv(self.c,candidate,field["id"]).strip().casefold() if field else ""
                 if value:
                     key_counts[key_name][value]=key_counts[key_name].get(value,0)+1
                     key_ids.setdefault(candidate,set()).add((key_name,value))
+        serial=0
         for wid in all_ids:
-            vals=[getv(self.c,wid,f["id"]) for f in fields]
-            agent=next((v for f,v in zip(fields,vals) if f["name"]=="AGENT"),"")
-            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold(): continue
-            if term and term not in " ".join(vals).casefold(): continue
-            join=next((v for f,v in zip(fields,vals) if f["name"]=="JOINING DATE"),"")
-            six,left,total=counters(join)
+            values_by_name={field["name"]:getv(self.c,wid,field["id"]) for field in fields}
+            agent=values_by_name.get("AGENT","")
+            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():
+                continue
+            if term and term not in " ".join(values_by_name.values()).casefold():
+                continue
+            serial+=1
+            values=[serial]
+            for key,label,field_name,width in columns[1:]:
+                values.append(values_by_name.get(field_name,"") if field_name else "")
             is_duplicate=any(key_counts[k].get(v,0)>1 for k,v in key_ids.get(wid,set()))
-            tree.insert("", "end", iid=str(wid), values=[wid]+vals+[six,left,total],
-                        tags=("duplicate",) if is_duplicate else ())
+            row_tag="row_even" if serial%2==0 else "row_odd"
+            tree.insert("","end",iid=str(wid),values=values,
+                        tags=("duplicate",) if is_duplicate else (row_tag,))
         self.refresh_summary_cards(name)
     def refresh_all(self):
         # self.pages also stores auxiliary widgets such as *_cards, *_tree and
