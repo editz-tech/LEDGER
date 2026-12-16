@@ -107,15 +107,18 @@ class App(tk.Tk):
         tk.Button(searchrow,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=13,pady=8,cursor="hand2").pack(side="left")
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
         self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(14,10))
-        self.style.layout("Hidden.TNotebook",[("Notebook.client",{"sticky":"nswe"})])
-        self.nb=ttk.Notebook(self,style="Hidden.TNotebook"); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
+        self.nb=ttk.Notebook(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
         self.pages={}
         self.build_dashboard_page()
         self.build_ledger_page("ALL")
         for a in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall(): self.build_ledger_page(a["name"])
         self.build_resume_page(); self.build_countdown_page(); self.build_admin_page(); self.build_payment_page()
-        self.build_navigation()
+        # Hide the Notebook's built-in tab strip; navigation is handled by the
+        # single top navigation row above the page content.
+        self.style.layout("VCore.Hidden.TNotebook",[("Notebook.client",{"sticky":"nswe"})])
+        self.nb.configure(style="VCore.Hidden.TNotebook")
         self.nb.bind("<<NotebookTabChanged>>",self.tab_changed)
+        self.build_navigation()
         self.refresh_all()
         self.show_page("DASHBOARD")
     def build_navigation(self):
@@ -143,15 +146,8 @@ class App(tk.Tk):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
         title=tk.Frame(f,bg="#000000"); title.pack(fill="x",pady=(8,12))
         tk.Label(title,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(anchor="w")
-        body=tk.Frame(f,bg="#000000"); body.pack(fill="both",expand=True)
-        # Keep the main dashboard workspace uncluttered as requested.
-        payment=tk.Frame(body,bg="#111111",highlightbackground="#555555",highlightthickness=1,width=260,height=170,cursor="hand2")
-        payment.pack(side="right",anchor="ne",padx=14,pady=8); payment.pack_propagate(False)
-        tk.Label(payment,text="$",bg="#111111",fg="#FFFFFF",font=("Segoe UI",32,"bold")).pack(pady=(22,0))
-        tk.Label(payment,text="PAYMENT DETAILS",bg="#111111",fg="#FFFFFF",font=("Segoe UI Semibold",11)).pack(pady=(0,5))
-        tk.Label(payment,text="PASSWORD PROTECTED",bg="#111111",fg="#AAAAAA",font=("Segoe UI",8)).pack()
-        for widget in payment.winfo_children(): widget.bind("<Button-1>",lambda e:self.open_payment_details())
-        payment.bind("<Button-1>",lambda e:self.open_payment_details())
+        # Keep the dashboard workspace completely clear: payment access is
+        # available separately and is no longer displayed as a dashboard card.
 
     def run_global_search(self):
         query=self.global_search_var.get().strip()
