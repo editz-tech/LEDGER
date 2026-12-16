@@ -370,33 +370,106 @@ class App(tk.Tk):
         t=self.pages[name+"_tree"]; s=t.selection(); self.selected_id=int(s[0]) if s else None
     def active_fields(self): return field_rows(self.c,False)
     def worker_form(self,wid=None):
-        fields=self.active_fields(); win=tk.Toplevel(self); win.title("Worker Details"); win.geometry("540x760"); win.transient(self); win.grab_set()
-        canvas=tk.Canvas(win,bg="#000000",highlightthickness=0); sb=ttk.Scrollbar(win,orient="vertical",command=canvas.yview); body=tk.Frame(canvas,bg="#000000")
-        body.bind("<Configure>",lambda e:canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0,0),window=body,anchor="nw"); canvas.configure(yscrollcommand=sb.set); canvas.pack(side="left",fill="both",expand=True); sb.pack(side="right",fill="y")
-        vars={}
-        for f in fields:
-            tk.Label(body,text=f["name"],bg="#000000",fg="white").pack(anchor="w",padx=18,pady=(10,2))
-            v=tk.StringVar(value=getv(self.c,wid,f["id"]) if wid else "")
-            choices=[x for x in (f["choices"] or "").split("|") if x]
-            if f["kind"]=="dropdown" and choices:
-                w=ttk.Combobox(body,textvariable=v,values=choices,state="readonly",width=48)
-            elif f["kind"]=="checkbox":
-                w=ttk.Checkbutton(body,text="Yes",variable=v,onvalue="Yes",offvalue="")
-            else: w=ttk.Entry(body,textvariable=v,width=52)
-            w.pack(anchor="w",padx=18); vars[f["id"]]=v
+        # Worker entry form: fixed field list, shown in two columns.
+        # PASSPORT maps to the existing database field so previously saved values remain intact.
+        requested = [
+            ("NAME", "NAME"),
+            ("PASSPORT NUMBER", "PASSPORT"),
+            ("NATIONALITY", "NAT"),
+            ("CATEGORY", "CATEGORY"),
+            ("STATUS", "STATUS"),
+            ("AGENT", "AGENT"),
+            ("MB NUMBER", "MB NUMBER"),
+            ("E-VISA STATUS", "E-VISA STATUS"),
+            ("BADGE", "BADGE"),
+            ("COMPANY", "COMPANY"),
+            ("WORK STATUS", "WORK STATUS"),
+            ("$ AGENT", "$ AGENT"),
+            ("$ COMPANY", "$ COMPANY"),
+        ]
+        existing = {f["name"]: f for f in field_rows(self.c)}
+        for label, db_name in requested:
+            if db_name not in existing:
+                pos = len(field_rows(self.c))
+                cur = self.c.execute(
+                    "INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,1)",
+                    (db_name, "text", pos)
+                )
+                existing[db_name] = self.c.execute(
+                    "SELECT * FROM fields WHERE id=?", (cur.lastrowid,)
+                ).fetchone()
+        self.c.commit()
+        fields = [(label, existing[db_name]) for label, db_name in requested]
+
+        win = tk.Toplevel(self)
+        win.title("Worker Details")
+        win.configure(bg="#FFFFFF")
+        win.transient(self)
+        win.grab_set()
+        win.resizable(False, False)
+
+        outer = tk.Frame(win, bg="#FFFFFF", padx=24, pady=20)
+        outer.pack(fill="both", expand=True)
+        tk.Label(
+            outer, text="WORKER DETAILS", bg="#FFFFFF", fg="#000000",
+            font=("Segoe UI", 17, "bold")
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 14))
+
+        vars = {}
+        for index, (label, field) in enumerate(fields):
+            row, col = divmod(index, 2)
+            cell = tk.Frame(outer, bg="#FFFFFF")
+            cell.grid(row=row + 1, column=col, sticky="ew",
+                      padx=(0, 14) if col == 0 else (14, 0), pady=7)
+            tk.Label(
+                cell, text=label, bg="#FFFFFF", fg="#000000",
+                font=("Segoe UI Semibold", 9)
+            ).pack(anchor="w", pady=(0, 4))
+            value = tk.StringVar(value=getv(self.c, wid, field["id"]) if wid else "")
+            entry = tk.Entry(
+                cell, textvariable=value, bg="#FFFFFF", fg="#000000",
+                insertbackground="#000000", relief="solid", bd=1,
+                highlightthickness=1, highlightbackground="#BDBDBD",
+                font=("Segoe UI", 10), width=27
+            )
+            entry.pack(fill="x", ipady=7)
+            vars[field["id"]] = value
+
+        outer.grid_columnconfigure(0, weight=1, uniform="worker_fields")
+        outer.grid_columnconfigure(1, weight=1, uniform="worker_fields")
+
         def save():
-            vals={f["id"]:vars[f["id"]].get().strip() for f in fields}
-            for f in fields:
-                if f["name"]=="JOINING DATE" and vals[f["id"]]:
-                    try: date.fromisoformat(vals[f["id"]])
-                    except ValueError: messagebox.showerror("Invalid date","JOINING DATE must use YYYY-MM-DD."); return
+            vals = {fid: variable.get().strip() for fid, variable in vars.items()}
             if wid is None:
-                cur=self.c.execute("INSERT INTO workers(created_at) VALUES(?)",(datetime.now().isoformat(),)); worker=cur.lastrowid
-            else: worker=wid
-            for fid,val in vals.items(): setv(self.c,worker,fid,val)
-            self.c.commit(); win.destroy(); self.refresh_all()
-        ttk.Button(body,text="SAVE WORKER",command=save).pack(pady=20)
+                cur = self.c.execute(
+                    "INSERT INTO workers(created_at) VALUES(?)",
+                    (datetime.now().isoformat(),)
+                )
+                worker = cur.lastrowid
+            else:
+                worker = wid
+            for fid, val in vals.items():
+                setv(self.c, worker, fid, val)
+            self.c.commit()
+            win.destroy()
+            self.refresh_all()
+
+        tk.Button(
+            outer, text="SAVE WORKER", command=save,
+            bg="#222222", fg="#FFFFFF", activebackground="#444444",
+            activeforeground="#FFFFFF", relief="flat",
+            font=("Segoe UI Semibold", 10), padx=22, pady=10,
+            cursor="hand2"
+        ).grid(row=(len(fields) + 1) // 2 + 1, column=0,
+               columnspan=2, pady=(18, 2))
+
+        win.update_idletasks()
+        width, height = win.winfo_reqwidth(), win.winfo_reqheight()
+        screen_w, screen_h = win.winfo_screenwidth(), win.winfo_screenheight()
+        x, y = max(0, (screen_w - width) // 2), max(0, (screen_h - height) // 2)
+        win.geometry(f"{width}x{height}+{x}+{y}")
+        win.lift()
+        win.focus_force()
     def add_worker(self): self.worker_form()
     def edit_worker(self):
         if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
