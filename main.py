@@ -43,8 +43,9 @@ def connect():
     # Preserve the administrator password and the application's Import/Export features.
     reset_key = "fresh_data_reset_v1"
     if not c.execute("SELECT 1 FROM settings WHERE key=?", (reset_key,)).fetchone():
-        c.execute("DELETE FROM workers")       # cascades worker values and photos rows
+        # Remove child records before parent workers to satisfy SQLite foreign keys.
         c.execute("DELETE FROM resumes")
+        c.execute("DELETE FROM workers")       # cascades worker values and photos rows
         c.execute("DELETE FROM agents")
         c.execute("DELETE FROM audit")
         c.execute("DELETE FROM fields")
