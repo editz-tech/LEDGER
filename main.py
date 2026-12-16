@@ -167,7 +167,7 @@ class App(tk.Tk):
         self.section_title_bar.pack(fill="x",padx=26)
         self.section_title_bar.pack_propagate(False)
         self.section_title_label=tk.Label(self.section_title_bar,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold"),anchor="w")
-        self.section_title_label.pack(fill="both",expand=True,padx=4,pady=8)
+        self.section_title_label.pack(side="left",fill="y",expand=True,padx=4,pady=8)
         # Use a plain page stack instead of ttk.Notebook so no secondary
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
@@ -221,6 +221,12 @@ class App(tk.Tk):
         }
         title=titles.get(name, f"{name} / WORKERS")
         self.section_title_label.configure(text=title)
+        for page_name,page in self.pages.items():
+            if page_name.endswith("_format_toolbar"):
+                page.pack_forget()
+        active_toolbar=self.pages.get(name+"_format_toolbar")
+        if active_toolbar is not None:
+            active_toolbar.pack(side="right",anchor="e",padx=(4,8))
 
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
@@ -278,10 +284,11 @@ class App(tk.Tk):
         self.pages[name+"_cards"]=cards
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,5))
         # Compact icon-only formatting toolbar shared by CORE, ALL and agent ledgers.
-        toolbar=tk.Frame(f,bg="#151515",highlightbackground="#444444",highlightthickness=1)
-        toolbar.pack(fill="x",pady=(0,7))
+        toolbar=tk.Frame(self.section_title_bar,bg="#000000",highlightbackground="#444444",highlightthickness=0)
         self.pages[name+"_format_toolbar"]=toolbar
         self._build_format_toolbar(name,toolbar)
+        toolbar.pack(side="right",anchor="e",padx=(4,8))
+        toolbar.pack_forget()
         var=tk.StringVar()
         tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
