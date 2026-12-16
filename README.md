@@ -1,4 +1,4 @@
-# HIRING LEDGER PRO
+# V-CORE
 
 Offline-first Windows desktop hiring and recruitment ledger.
 
@@ -19,7 +19,30 @@ The local database and private files are created under `%LOCALAPPDATA%\HiringLed
 
 ## Implemented in the initial application source
 
-- Tkinter desktop shell with ALL workers and agent-specific ledgers.
+- V-CORE branded Tkinter desktop shell with a clean Dashboard, searchable worker directory, and agent-specific ledgers.
+- Header logo, white search input with black text, and uncluttered Dashboard landing area.
+- Password-protected Payment Details view using the administrator password; worker payment and compensation values display with a `# V-CORE
+
+Offline-first Windows desktop hiring and recruitment ledger.
+
+## Run the initial application
+
+1. Install Python 3.10 or newer on Windows.
+2. Open Command Prompt in this repository.
+3. Run:
+
+```bat
+py -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+py main.py
+```
+
+The local database and private files are created under `%LOCALAPPDATA%\HiringLedgerPro`. Worker records, photos, and resume PDFs are stored locally and must never be committed to GitHub.
+
+## Implemented in the initial application source
+
+ prefix.
 - Local SQLite worker database with add, edit, archive and search.
 - Standard worker fields and admin-created custom fields.
 - Six-calendar-month anniversary, days remaining and total days in company.
