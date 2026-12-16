@@ -444,11 +444,15 @@ class App(tk.Tk):
 
     def _toggle_row_flag(self,name,flag):
         row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
-        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
-        style["weight"]="bold" if style.get("weight")!="bold" else "normal"
+        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"bold":False,"italic":False,"underline":False}
+        style[flag]=not bool(style.get(flag,False))
+        # tksheet supports view-level bold/italic font styles; underline is
+        # retained as a preference for forward compatibility with a richer grid.
+        font_style="bold" if style.get("bold") else ("italic" if style.get("italic") else "normal")
+        style["weight"]=font_style
         self.c.execute("INSERT INTO view_styles(view_name,style_json) VALUES(?,?) ON CONFLICT(view_name) DO UPDATE SET style_json=excluded.style_json",(name,json.dumps(style)))
         self.c.commit()
-        self.pages[name+"_tree"].font((style["font"],style["size"],style["weight"]))
+        self.pages[name+"_tree"].font((style.get("font","Arial"),int(style.get("size",10)),font_style))
 
     def _set_column_alignment(self,name,anchor):
         sheet=self.pages.get(name+"_tree")
