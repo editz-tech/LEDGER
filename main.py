@@ -144,11 +144,13 @@ class App(tk.Tk):
         tk.Button(searchrow,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=13,pady=8,cursor="hand2").pack(side="left")
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
         self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(14,10))
-        # Preserve the former options-row area as an intentionally empty
-        # black spacer; agent details are accessed only from AGENTS.
-        self.options_spacer=tk.Frame(self,bg="#000000",height=82)
-        self.options_spacer.pack(fill="x")
-        self.options_spacer.pack_propagate(False)
+        # Shared section heading occupies the former blank options row.
+        # It updates whenever any section is opened.
+        self.section_title_bar=tk.Frame(self,bg="#000000",height=82)
+        self.section_title_bar.pack(fill="x",padx=26)
+        self.section_title_bar.pack_propagate(False)
+        self.section_title_label=tk.Label(self.section_title_bar,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold"),anchor="w")
+        self.section_title_label.pack(fill="both",expand=True,padx=4,pady=8)
         # Use a plain page stack instead of ttk.Notebook so no secondary
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
@@ -190,11 +192,21 @@ class App(tk.Tk):
         if page is None:return
         self.nb.select(page)
         self.current_view=name
+        titles={
+            "DASHBOARD":"DASHBOARD",
+            "CORE":"CORE",
+            "ALL":"ALL WORKERS",
+            "RESUME LIBRARY":"RESUMES",
+            "SIX-MONTH COUNTDOWN":"COUNTDOWN",
+            "ADMIN SETTINGS":"ADMIN",
+            "PAYMENT DETAILS":"PAYMENT DETAILS"
+        }
+        title=titles.get(name, f"{name} / WORKERS")
+        self.section_title_label.configure(text=title)
 
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
-        title=tk.Frame(f,bg="#000000"); title.pack(fill="x",pady=(8,12))
-        tk.Label(title,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(anchor="w")
+        # The section title is displayed in the shared heading bar above.
         # Keep the dashboard workspace completely clear: payment access is
         # available separately and is no longer displayed as a dashboard card.
 
@@ -209,8 +221,7 @@ class App(tk.Tk):
 
     def build_payment_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="PAYMENT DETAILS"); self.pages["PAYMENT DETAILS"]=f
-        header=tk.Frame(f,bg="#000000"); header.pack(fill="x",pady=(8,14))
-        tk.Label(header,text="PAYMENT DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(side="left")
+        header=tk.Frame(f,bg=self.colors["bg"]); header.pack(fill="x",pady=(0,8))
         ttk.Button(header,text="BACK TO DASHBOARD",command=lambda:self.show_page("DASHBOARD")).pack(side="right")
         self.payment_tree=ttk.Treeview(f,columns=("name","badge","company","payment","comp"),show="headings")
         for key,label,width in (("name","WORKER NAME",240),("badge","BADGE",140),("company","COMPANY",180),("payment","PAYMENT ($)",160),("comp","COMPENSATION ($)",180)):
@@ -245,9 +256,7 @@ class App(tk.Tk):
 
     def build_ledger_page(self,name):
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
-        heading=tk.Frame(f,bg=self.colors["bg"]); heading.pack(fill="x",pady=(4,12))
-        heading_text="CORE / ALL WORKER DETAILS" if name=="CORE" else ("WORKER DIRECTORY" if name=="ALL" else name+" / WORKERS")
-        tk.Label(heading,text=heading_text,bg=self.colors["bg"],fg="#FFFFFF",font=("Segoe UI",16,"bold")).pack(anchor="w")
+        # Section heading is displayed in the shared heading bar above.
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,16))
         self.pages[name+"_cards"]=cards
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
