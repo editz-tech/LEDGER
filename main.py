@@ -207,7 +207,8 @@ class App(tk.Tk):
 
     def build_payment_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="PAYMENT DETAILS"); self.pages["PAYMENT DETAILS"]=f
-        header=tk.Frame(f,bg="#000000"); header.pack(fill="x",pady=(8,14))        tk.Label(header,text="PAYMENT DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(side="left")
+        header=tk.Frame(f,bg="#000000"); header.pack(fill="x",pady=(8,14))
+        tk.Label(header,text="PAYMENT DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(side="left")
         ttk.Button(header,text="BACK TO DASHBOARD",command=lambda:self.show_page("DASHBOARD")).pack(side="right")
         self.payment_tree=ttk.Treeview(f,columns=("name","badge","company","payment","comp"),show="headings")
         for key,label,width in (("name","WORKER NAME",240),("badge","BADGE",140),("company","COMPANY",180),("payment","PAYMENT ($)",160),("comp","COMPENSATION ($)",180)):
