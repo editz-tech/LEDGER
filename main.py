@@ -32,6 +32,14 @@ def connect():
     CREATE TABLE IF NOT EXISTS photos(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS row_styles(
+        worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE,
+        style_json TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE TABLE IF NOT EXISTS column_styles(
+        view_name TEXT NOT NULL, column_key TEXT NOT NULL, anchor TEXT NOT NULL DEFAULT 'center',
+        PRIMARY KEY(view_name,column_key)
+    );
     """)
     agent_columns={row["name"] for row in c.execute("PRAGMA table_info(agents)").fetchall()}
     if "agency_name" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN agency_name TEXT NOT NULL DEFAULT ''")
@@ -266,25 +274,134 @@ class App(tk.Tk):
 
     def build_ledger_page(self,name):
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
-        # Section heading is displayed in the shared heading bar above.
-        cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,16))
+        cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,10))
         self.pages[name+"_cards"]=cards
-        tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
+        tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,5))
+        # Compact icon-only formatting toolbar shared by CORE, ALL and agent ledgers.
+        toolbar=tk.Frame(f,bg="#151515",highlightbackground="#444444",highlightthickness=1)
+        toolbar.pack(fill="x",pady=(0,7))
+        self.pages[name+"_format_toolbar"]=toolbar
+        self._build_format_toolbar(name,toolbar)
         var=tk.StringVar()
-        tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground="#666666",highlightthickness=1,bd=0); tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
+        tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground="#666666",highlightthickness=1,bd=0)
+        tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
         tree=ttk.Treeview(tablewrap,show="headings",selectmode="extended")
-        y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview); x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
+        y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview)
+        x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
         tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
         tree.pack(fill="both",expand=True,padx=0,pady=0,side="left")
         y.pack(side="right",fill="y",padx=0,pady=0)
         x.pack(side="bottom",fill="x",padx=0,pady=0)
         tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
         tree.bind("<Double-1>", self.copy_tree_cell)
-        toolbar=tk.Frame(f,bg=self.colors["bg"]); toolbar.pack(fill="x",pady=(0,8))
-        tk.Button(toolbar,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
-        tk.Button(toolbar,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
+        tree.bind("<Button-1>",lambda e,n=name:self.remember_format_target(n,e),add="+")
+        actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
+        tk.Button(actions,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
+        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
         self.pages[name+"_tree"]=tree; self.pages[name+"_search"]=var
+        self.cell_columns=getattr(self,"cell_columns",{})
+        self.cell_rows=getattr(self,"cell_rows",{})
         self.refresh_summary_cards(name)
+
+    def _icon_button(self,parent,glyph,tooltip,command):
+        b=tk.Button(parent,text=glyph,command=command,width=3,height=1,
+                    bg="#252525",fg="#FFFFFF",activebackground="#454545",
+                    activeforeground="#FFFFFF",relief="flat",bd=0,
+                    font=("Segoe UI Symbol",13),cursor="hand2")
+        b.pack(side="left",padx=3,pady=3)
+        b.bind("<Enter>",lambda e:self.set_toolbar_hint(tooltip))
+        b.bind("<Leave>",lambda e:self.set_toolbar_hint(""))
+        return b
+
+    def set_toolbar_hint(self,text):
+        self.title(APP_NAME + ("  |  "+text if text else ""))
+
+    def _build_format_toolbar(self,name,bar):
+        self._icon_button(bar,"≡","Alignment",lambda n=name:self._format_menu(n,"align"))
+        self._icon_button(bar,"A","Font family",lambda n=name:self._format_menu(n,"font"))
+        self._icon_button(bar,"A⁺","Font size",lambda n=name:self._format_menu(n,"size"))
+        self._icon_button(bar,"▰","Cell fill colour",lambda n=name:self._format_menu(n,"fill"))
+        self._icon_button(bar,"B","Bold",lambda n=name:self._toggle_row_flag(n,"bold"))
+        self._icon_button(bar,"I","Italic",lambda n=name:self._toggle_row_flag(n,"italic"))
+        self._icon_button(bar,"U","Underline",lambda n=name:self._toggle_row_flag(n,"underline"))
+        self._icon_button(bar,"A̲","Font colour",lambda n=name:self._format_menu(n,"foreground"))
+        self._icon_button(bar,"⌫","Delete selected",lambda n=name:self.delete_selected_workers(n))
+
+    def remember_format_target(self,name,event):
+        tree=self.pages.get(name+"_tree")
+        if tree is None:return
+        row=tree.identify_row(event.y); col=tree.identify_column(event.x)
+        if row:
+            self.cell_rows[name]=int(row)
+            try:self.cell_columns[name]=tree["columns"][int(col[1:])-1]
+            except (ValueError,IndexError,TypeError):pass
+
+    def _format_menu(self,name,kind):
+        tree=self.pages.get(name+"_tree")
+        if tree is None:return
+        menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
+                     activebackground="#454545",activeforeground="#FFFFFF")
+        if kind=="align":
+            for label,value in (("Left","w"),("Center","center"),("Right","e")):
+                menu.add_command(label=label,command=lambda v=value:self._set_column_alignment(name,v))
+        elif kind=="font":
+            for value in ("Arial","Segoe UI","Calibri","Times New Roman","Courier New"):
+                menu.add_command(label=value,command=lambda v=value:self._apply_row_style(name,"font",v))
+        elif kind=="size":
+            for value in (8,9,10,11,12,14,16,18,20,24,28,32):
+                menu.add_command(label=str(value),command=lambda v=value:self._apply_row_style(name,"size",v))
+        elif kind in ("fill","foreground"):
+            palette=(("White","#FFFFFF"),("Light grey","#BDBDBD"),("Yellow","#FFF200"),
+                     ("Orange","#F4B183"),("Red","#C00000"),("Green","#70AD47"),
+                     ("Blue","#4472C4"),("Purple","#8064A2"),("Black","#000000"))
+            for label,value in palette:
+                menu.add_command(label=label,command=lambda v=value:self._apply_row_style(name,kind,v))
+        try:
+            x=self.winfo_pointerx(); y=self.winfo_pointery()
+            menu.tk_popup(x,y)
+        finally:menu.grab_release()
+
+    def _format_target_ids(self,name):
+        tree=self.pages.get(name+"_tree")
+        if tree is None:return []
+        selected=[int(i) for i in tree.selection()]
+        if selected:return selected
+        row=getattr(self,"cell_rows",{}).get(name)
+        return [row] if row and tree.exists(str(row)) else []
+
+    def _apply_row_style(self,name,key,value):
+        ids=self._format_target_ids(name)
+        if not ids:
+            messagebox.showinfo("Formatting","Select a worker row or click a row first.",parent=self);return
+        for wid in ids:
+            row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+            style=json.loads(row["style_json"]) if row else {}
+            style[key]=value
+            self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",
+                           (wid,json.dumps(style)))
+        self.c.commit();self.refresh_page(name)
+
+    def _toggle_row_flag(self,name,flag):
+        ids=self._format_target_ids(name)
+        if not ids:
+            messagebox.showinfo("Formatting","Select a worker row or click a row first.",parent=self);return
+        for wid in ids:
+            row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+            style=json.loads(row["style_json"]) if row else {}
+            style[flag]=not bool(style.get(flag,False))
+            self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",
+                           (wid,json.dumps(style)))
+        self.c.commit();self.refresh_page(name)
+
+    def _set_column_alignment(self,name,anchor):
+        col=getattr(self,"cell_columns",{}).get(name)
+        tree=self.pages.get(name+"_tree")
+        if not col or tree is None:
+            messagebox.showinfo("Alignment","Click a column first, then choose alignment.",parent=self);return
+        self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor) VALUES(?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET anchor=excluded.anchor",
+                       (name,col,anchor))
+        self.c.commit();tree.column(col,anchor=anchor)
+
     def refresh_summary_cards(self,name):
         cards=self.pages.get(name+"_cards")
         if not cards:return
@@ -352,6 +469,9 @@ class App(tk.Tk):
                 continue
             if term and term not in " ".join(values_by_name.values()).casefold():
                 continue
+            # Hide truly blank placeholder rows visually; never delete database records.
+            if not any(str(value or "").strip() for value in values_by_name.values()):
+                continue
             serial+=1
             # Explicit string serial avoids a blank first SL cell in some Tk builds.
             values=[str(serial)]
@@ -359,8 +479,19 @@ class App(tk.Tk):
                 values.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
             is_duplicate=any(key_counts[k].get(v,0)>1 for k,v in key_ids.get(wid,set()))
             row_tag="row_even" if serial%2==0 else "row_odd"
-            tree.insert("","end",iid=str(wid),values=values,
-                        tags=("duplicate",) if is_duplicate else (row_tag,))
+            saved_style=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+            style=json.loads(saved_style["style_json"]) if saved_style else {}
+            tag="worker_style_"+str(wid)
+            base_bg=style.get("fill", "#8B3030" if is_duplicate else ("#111111" if serial%2==0 else "#202020"))
+            base_fg=style.get("foreground","#FFFFFF")
+            font_family=style.get("font","Arial")
+            font_size=int(style.get("size",10))
+            font_flags=tuple(flag for flag in ("bold","italic","underline") if style.get(flag))
+            tree.tag_configure(tag,background=base_bg,foreground=base_fg,
+                               font=(font_family,font_size,*font_flags))
+            tree.insert("","end",iid=str(wid),values=values,tags=(tag,))
+        for col,anchor_row in self.c.execute("SELECT column_key,anchor FROM column_styles WHERE view_name=?",(name,)).fetchall():
+            if col in tree["columns"]:tree.column(col,anchor=anchor_row)
         self.refresh_summary_cards(name)
     def refresh_all(self):
         # self.pages also stores auxiliary widgets such as *_cards, *_tree and
