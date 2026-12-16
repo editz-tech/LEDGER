@@ -322,8 +322,8 @@ class App(tk.Tk):
         sheet.extra_bindings("column_select",lambda event,n=name:self.remember_sheet_target(n,event))
         sheet.pack(fill="both",expand=True)
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
-        self._icon_button(actions,"🗑","Delete selected workers",lambda n=name:self.delete_selected_workers(n))
-        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(5,0))
+        tk.Button(actions,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
+        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
         self.pages[name+"_tree"]=sheet; self.pages[name+"_search"]=tk.StringVar()
         self.ledger_row_ids=getattr(self,"ledger_row_ids",{})
         self.ledger_row_ids[name]=[]
