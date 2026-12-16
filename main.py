@@ -20,7 +20,6 @@ STANDARD = [
  ("STATUS","text"),("PAYMENT","number"),("COMP","number"),("WORK STATUS","text"),
  ("JOINING DATE","date")
 ]
-DEFAULT_AGENTS = ["RAMEES","BASIL","MOHSIN","KALAMUDHEEN","HAROON","UPENDRA","EG","ASAD BHAI DOCS"]
 def connect():
     c=sqlite3.connect(DB); c.row_factory=sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
@@ -40,7 +39,25 @@ def connect():
     if "contact_numbers" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN contact_numbers TEXT NOT NULL DEFAULT '[]'")
     if not c.execute("SELECT 1 FROM fields LIMIT 1").fetchone():
         for i,(n,k) in enumerate(STANDARD): c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
-    for a in DEFAULT_AGENTS: c.execute("INSERT OR IGNORE INTO agents(name) VALUES(?)",(a,))
+    # One-time clean-data reset for the fresh V-CORE release.
+    # Preserve the administrator password and the application's Import/Export features.
+    reset_key = "fresh_data_reset_v1"
+    if not c.execute("SELECT 1 FROM settings WHERE key=?", (reset_key,)).fetchone():
+        c.execute("DELETE FROM workers")       # cascades worker values and photos rows
+        c.execute("DELETE FROM resumes")
+        c.execute("DELETE FROM agents")
+        c.execute("DELETE FROM audit")
+        c.execute("DELETE FROM fields")
+        for i,(n,k) in enumerate(STANDARD):
+            c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
+        c.execute("DELETE FROM settings WHERE key <> 'admin_hash'")
+        c.execute("INSERT INTO settings(key,value) VALUES(?,?)",(reset_key, datetime.now().isoformat(timespec="seconds")))
+        c.commit()
+        # Remove only app-managed resume/photo files; leave unrelated files untouched.
+        for folder in (RESUMES, PHOTOS):
+            if folder.exists():
+                shutil.rmtree(folder)
+            folder.mkdir(parents=True, exist_ok=True)
     c.commit(); return c
 def field_rows(c, visible=False):
     q="SELECT * FROM fields WHERE archived=0"+(" AND visible=1" if visible else "")+" ORDER BY position,id"
