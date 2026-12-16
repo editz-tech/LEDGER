@@ -30,7 +30,7 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
       - name: Build portable executable
-        run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --collect-all PIL main.py
+        run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --collect-all PIL --collect-all tksheet main.py
       - name: Package portable folder
         run: Compress-Archive -Path "dist/HIRING LEDGER PRO" -DestinationPath "HIRING_LEDGER_PRO_PORTABLE.zip"
       - name: Upload portable build
