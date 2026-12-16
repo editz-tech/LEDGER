@@ -35,6 +35,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
     """)
     agent_columns={row["name"] for row in c.execute("PRAGMA table_info(agents)").fetchall()}
+    if "agency_name" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN agency_name TEXT NOT NULL DEFAULT ''")
     if "nationality" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN nationality TEXT NOT NULL DEFAULT ''")
     if "contact_numbers" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN contact_numbers TEXT NOT NULL DEFAULT '[]'")
     if not c.execute("SELECT 1 FROM fields LIMIT 1").fetchone():
@@ -616,7 +617,8 @@ class App(tk.Tk):
         if messagebox.askyesno("Archive field","Archive this field? Existing values are retained in the database."):
             self.c.execute("UPDATE fields SET archived=1,visible=0 WHERE id=?",(f["id"],)); add_audit(self.c,"ARCHIVE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
     def add_agent(self):
-        win=tk.Toplevel(self); win.title("ADD AGENT"); win.geometry("520x560"); win.configure(bg="#000000"); win.transient(self); win.grab_set()
+        win=tk.Toplevel(self); win.title("ADD AGENT"); win.configure(bg="#000000"); win.transient(self)
+        win.resizable(False,False)
         body=tk.Frame(win,bg="#000000"); body.pack(fill="both",expand=True,padx=24,pady=22)
         tk.Label(body,text="ADD NEW AGENT",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(anchor="w",pady=(0,18))
         def field(label):
@@ -625,6 +627,7 @@ class App(tk.Tk):
             entry.pack(fill="x",ipady=7)
             return entry
         name_entry=field("NAME")
+        agency_entry=field("AGENCY NAME")
         nationality_entry=field("NATIONALITY")
         tk.Label(body,text="CONTACT NUMBERS",bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",10)).pack(anchor="w",pady=(14,5))
         contacts_frame=tk.Frame(body,bg="#000000"); contacts_frame.pack(fill="x")
@@ -645,13 +648,20 @@ class App(tk.Tk):
             if not name:
                 messagebox.showwarning("Name required","Enter the agent name.",parent=win); name_entry.focus_set(); return
             try:
-                self.c.execute("INSERT INTO agents(name,nationality,contact_numbers) VALUES(?,?,?)",(name,nationality,json.dumps(contacts)))
+                self.c.execute("INSERT INTO agents(name,agency_name,nationality,contact_numbers) VALUES(?,?,?,?)",(name,agency_entry.get().strip(),nationality,json.dumps(contacts)))
                 add_audit(self.c,"ADD AGENT",name); self.c.commit()
                 self.build_ledger_page(name); self.build_navigation(); self.refresh_all(); win.destroy()
                 messagebox.showinfo("Agent added",f"{name} was added successfully.",parent=self)
             except sqlite3.IntegrityError:
                 messagebox.showerror("Already exists","An agent with this name already exists.",parent=win)
         tk.Button(body,text="SAVE AGENT",command=save_agent,bg="#303030",fg="#FFFFFF",activebackground="#484848",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",10),padx=18,pady=10).pack(anchor="e",pady=10)
+        win.update_idletasks()
+        width=max(520,win.winfo_reqwidth()); height=max(620,win.winfo_reqheight())
+        screen_w=win.winfo_screenwidth(); screen_h=win.winfo_screenheight()
+        x=max(0,(screen_w-width)//2); y=max(0,(screen_h-height)//2)
+        win.geometry(f"{width}x{height}+{x}+{y}")
+        win.lift(); win.focus_force()
+        name_entry.focus_set()
     def change_password(self):
         old=simpledialog.askstring("Current password","Current password:",show="*",parent=self)
         row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
