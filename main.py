@@ -144,6 +144,7 @@ class App(tk.Tk):
         self.bind_all("<Control-Z>", self.handle_undo)
         self.bind_all("<Control-c>", self.handle_copy)
         self.bind_all("<Control-C>", self.handle_copy)
+        self.bind_all("<KeyPress>", self.track_entry_before, add="+")
         self.bind_all("<KeyRelease>", self.track_entry_state, add="+")
         self.header=tk.Frame(self,bg="#000000",height=116); self.header.pack(fill="x",padx=26); self.header.pack_propagate(False)
         self.logo_image=None
@@ -452,6 +453,14 @@ class App(tk.Tk):
                 self.copy_selected_rows(key[:-5])
                 return "break"
         return None
+
+    def track_entry_before(self, event=None):
+        widget = getattr(event, "widget", None)
+        if isinstance(widget, (tk.Entry, ttk.Entry)):
+            try:
+                self.entry_undo_history.setdefault(widget, [widget.get()])
+            except tk.TclError:
+                pass
 
     def track_entry_state(self, event=None):
         widget = getattr(event, "widget", None)
