@@ -602,37 +602,44 @@ class App(tk.Tk):
         self.c.commit()
 
     def select_worker(self,name):
-        t=self.pages[name+"_tree"]; s=t.selection(); self.selected_id=int(s[0]) if s else None
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        rows=sorted(sheet.get_selected_rows())
+        if not rows:
+            current=sheet.get_currently_selected()
+            rows=[current.row] if current else []
+        row_ids=self.ledger_row_ids.get(name,[])
+        self.selected_id=row_ids[rows[0]] if rows and rows[0]<len(row_ids) else None
 
-    def copy_tree_cell(self, event):
-        tree = event.widget
-        row_id = tree.identify_row(event.y)
-        column_id = tree.identify_column(event.x)
-        if not row_id or not column_id: return
-        try:
-            index = int(column_id.lstrip("#")) - 1
-            value = tree.item(row_id, "values")[index]
-            self.clipboard_clear(); self.clipboard_append(str(value)); self.update()
-        except (ValueError, IndexError, tk.TclError):
-            return
+    def copy_tree_cell(self,event=None):
+        name=getattr(self,"current_view","")
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        current=sheet.get_currently_selected()
+        if current and current.row<len(self.ledger_row_ids.get(name,[])):
+            value=sheet.get_cell_data(current.row,current.column)
+            self.clipboard_clear();self.clipboard_append(str(value));self.update()
 
-    def copy_selected_rows(self, name=None):
-        name = name or self.current_view
-        tree = self.pages.get(name + "_tree")
-        if tree is None: return
-        selected = tree.selection()
-        if not selected:
-            messagebox.showinfo("Copy", "Select one or more rows first.", parent=self); return
-        lines = ["\t".join(str(v) for v in tree.item(iid, "values")) for iid in selected]
-        self.clipboard_clear(); self.clipboard_append("\n".join(lines)); self.update()
-        messagebox.showinfo("Copied", f"Copied {len(lines)} selected row(s).", parent=self)
+    def copy_selected_rows(self,name=None):
+        name=name or self.current_view
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        rows=sorted(sheet.get_selected_rows())
+        if not rows:rows=sorted({r for r,c in sheet.get_selected_cells()})
+        if not rows:
+            current=sheet.get_currently_selected()
+            rows=[current.row] if current else []
+        if not rows:
+            messagebox.showinfo("Copy","Select one or more rows or cells first.",parent=self);return
+        lines=["\t".join(str(v) for v in sheet.get_row_data(r)) for r in rows]
+        self.clipboard_clear();self.clipboard_append("\n".join(lines));self.update()
+        messagebox.showinfo("Copied",f"Copied {len(lines)} selected row(s).",parent=self)
 
-    def handle_copy(self, event=None):
-        widget = self.focus_get()
-        for key, tree in self.pages.items():
-            if key.endswith("_tree") and widget is tree:
-                self.copy_selected_rows(key[:-5])
-                return "break"
+    def handle_copy(self,event=None):
+        name=getattr(self,"current_view","")
+        if name+"_tree" in self.pages:
+            self.copy_selected_rows(name)
+            return "break"
         return None
 
     def track_entry_before(self, event=None):
@@ -698,37 +705,38 @@ class App(tk.Tk):
             messagebox.showerror("Undo failed", str(exc), parent=self)
         return "break"
 
-    def delete_selected_workers(self, name):
-        tree = self.pages.get(name + "_tree")
-        if tree is None: return
-        selected = tree.selection()
-        if not selected:
-            messagebox.showinfo("Delete", "Select one or more worker rows first.", parent=self); return
-        ids = [int(iid) for iid in selected]
+    def delete_selected_workers(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        rows=sorted(sheet.get_selected_rows())
+        if not rows:rows=sorted({r for r,c in sheet.get_selected_cells()})
+        if not rows:
+            current=sheet.get_currently_selected()
+            rows=[current.row] if current else []
+        row_ids=self.ledger_row_ids.get(name,[])
+        ids=[row_ids[r] for r in rows if r<len(row_ids)]
+        if not ids:
+            messagebox.showinfo("Delete","Select one or more worker rows first.",parent=self);return
         if not messagebox.askyesno("Confirm delete",
                 f"Delete {len(ids)} selected worker record(s)?\n\nLinked resume records will also be removed from the list. Press Ctrl+Z to undo this deletion before closing the app.",
-                parent=self):
-            return
-        snapshots = []
+                parent=self):return
+        snapshots=[]
         try:
             for wid in ids:
-                worker = self.c.execute("SELECT * FROM workers WHERE id=?", (wid,)).fetchone()
-                if not worker: continue
-                values = {row["field_id"]: row["value"] for row in self.c.execute(
-                    "SELECT field_id,value FROM values_store WHERE worker_id=?", (wid,)).fetchall()}
-                resumes = [dict(row) for row in self.c.execute("SELECT * FROM resumes WHERE worker_id=?", (wid,)).fetchall()]
-                photo_row = self.c.execute("SELECT path FROM photos WHERE worker_id=?", (wid,)).fetchone()
-                snapshots.append({"id":wid,"archived":worker["archived"],"created_at":worker["created_at"],
-                                  "values":values,"resumes":resumes,"photo":dict(photo_row) if photo_row else None})
-                self.c.execute("DELETE FROM resumes WHERE worker_id=?", (wid,))
-                self.c.execute("DELETE FROM workers WHERE id=?", (wid,))
+                worker=self.c.execute("SELECT * FROM workers WHERE id=?",(wid,)).fetchone()
+                if not worker:continue
+                values={row["field_id"]:row["value"] for row in self.c.execute("SELECT field_id,value FROM values_store WHERE worker_id=?",(wid,)).fetchall()}
+                resumes=[dict(row) for row in self.c.execute("SELECT * FROM resumes WHERE worker_id=?",(wid,)).fetchall()]
+                photo_row=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(wid,)).fetchone()
+                snapshots.append({"id":wid,"archived":worker["archived"],"created_at":worker["created_at"],"values":values,"resumes":resumes,"photo":dict(photo_row) if photo_row else None})
+                self.c.execute("DELETE FROM resumes WHERE worker_id=?",(wid,))
+                self.c.execute("DELETE FROM workers WHERE id=?",(wid,))
             self.c.commit()
-            if snapshots: self.undo_stack.append({"type":"delete","workers":snapshots})
-            self.selected_id = None; self.refresh_all()
-            messagebox.showinfo("Deleted", f"Deleted {len(snapshots)} worker record(s). Use Ctrl+Z to undo.", parent=self)
+            if snapshots:self.undo_stack.append({"type":"delete","workers":snapshots})
+            self.selected_id=None;self.refresh_all()
+            messagebox.showinfo("Deleted",f"Deleted {len(snapshots)} worker record(s). Use Ctrl+Z to undo.",parent=self)
         except Exception as exc:
-            self.c.rollback()
-            messagebox.showerror("Delete failed", str(exc), parent=self)
+            self.c.rollback();messagebox.showerror("Delete failed",str(exc),parent=self)
     def active_fields(self): return field_rows(self.c,False)
     def worker_form(self,wid=None):
         # Worker entry form: fixed field list, shown in two columns.
