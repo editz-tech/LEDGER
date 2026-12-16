@@ -38,9 +38,23 @@ def connect():
     );
     CREATE TABLE IF NOT EXISTS column_styles(
         view_name TEXT NOT NULL, column_key TEXT NOT NULL, anchor TEXT NOT NULL DEFAULT 'center',
+        style_json TEXT NOT NULL DEFAULT '{}',
         PRIMARY KEY(view_name,column_key)
     );
+    CREATE TABLE IF NOT EXISTS cell_styles(
+        view_name TEXT NOT NULL, worker_id INTEGER NOT NULL, column_key TEXT NOT NULL,
+        style_json TEXT NOT NULL DEFAULT '{}',
+        PRIMARY KEY(view_name,worker_id,column_key)
+    );
+    CREATE TABLE IF NOT EXISTS view_styles(
+        view_name TEXT PRIMARY KEY, style_json TEXT NOT NULL DEFAULT '{}'
+    );
     """)
+    # Safe additive migration for databases created by earlier V-CORE versions.
+    column_style_columns = {r[1] for r in c.execute("PRAGMA table_info(column_styles)")}
+    if "style_json" not in column_style_columns:
+        c.execute("ALTER TABLE column_styles ADD COLUMN style_json TEXT NOT NULL DEFAULT '{}'")
+
     agent_columns={row["name"] for row in c.execute("PRAGMA table_info(agents)").fetchall()}
     if "agency_name" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN agency_name TEXT NOT NULL DEFAULT ''")
     if "nationality" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN nationality TEXT NOT NULL DEFAULT ''")
@@ -279,33 +293,40 @@ class App(tk.Tk):
         self.refresh_payment_details(); self.show_page("PAYMENT DETAILS")
 
     def build_ledger_page(self,name):
+        from tksheet import Sheet
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,10))
         self.pages[name+"_cards"]=cards
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,5))
-        # Compact icon-only formatting toolbar shared by CORE, ALL and agent ledgers.
-        toolbar=tk.Frame(self.section_title_bar,bg="#000000",highlightbackground="#444444",highlightthickness=0)
+        toolbar=tk.Frame(self.section_title_bar,bg="#000000",highlightthickness=0)
         self.pages[name+"_format_toolbar"]=toolbar
         self._build_format_toolbar(name,toolbar)
-        toolbar.pack(side="right",anchor="e",padx=(4,8))
-        toolbar.pack_forget()
-        var=tk.StringVar()
-        tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground="#666666",highlightthickness=1,bd=0)
+        toolbar.pack(side="right",anchor="e",padx=(4,8)); toolbar.pack_forget()
+        tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
-        tree=ttk.Treeview(tablewrap,show="headings",selectmode="extended")
-        y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview)
-        x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
-        tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
-        tree.pack(fill="both",expand=True,padx=0,pady=0,side="left")
-        y.pack(side="right",fill="y",padx=0,pady=0)
-        x.pack(side="bottom",fill="x",padx=0,pady=0)
-        tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
-        tree.bind("<Double-1>", self.copy_tree_cell)
-        tree.bind("<Button-1>",lambda e,n=name:self.remember_format_target(n,e),add="+")
+        sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
+                    show_row_index=False,theme="dark",font=("Arial",10,"normal"),
+                    header_font=("Segoe UI",10,"bold"),default_column_width=150,
+                    show_vertical_grid=True,show_horizontal_grid=True,
+                    table_bg="#111111",table_fg="#FFFFFF",table_grid_fg="#666666",
+                    header_bg="#252525",header_fg="#FFFFFF",header_grid_fg="#888888",
+                    header_align="center",table_align="center",default_header_height=38,
+                    default_row_height=34,auto_resize_columns=95,
+                    frame_bg="#000000")
+        sheet.enable_bindings("single_select","drag_select","row_select","column_select",
+                              "ctrl_select","copy","column_width_resize",
+                              "double_click_column_resize","arrowkeys","select_all")
+        sheet.extra_bindings("all_select_events",lambda event,n=name:self.select_worker(n))
+        sheet.extra_bindings("cell_select",lambda event,n=name:self.remember_sheet_target(n,event))
+        sheet.extra_bindings("row_select",lambda event,n=name:self.remember_sheet_target(n,event))
+        sheet.extra_bindings("column_select",lambda event,n=name:self.remember_sheet_target(n,event))
+        sheet.pack(fill="both",expand=True)
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
-        tk.Button(actions,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
-        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
-        self.pages[name+"_tree"]=tree; self.pages[name+"_search"]=var
+        self._icon_button(actions,"🗑","Delete selected workers",lambda n=name:self.delete_selected_workers(n))
+        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(5,0))
+        self.pages[name+"_tree"]=sheet; self.pages[name+"_search"]=tk.StringVar()
+        self.ledger_row_ids=getattr(self,"ledger_row_ids",{})
+        self.ledger_row_ids[name]=[]
         self.cell_columns=getattr(self,"cell_columns",{})
         self.cell_rows=getattr(self,"cell_rows",{})
         self.refresh_summary_cards(name)
@@ -332,7 +353,7 @@ class App(tk.Tk):
         self._icon_button(bar,"I","Italic",lambda n=name:self._toggle_row_flag(n,"italic"))
         self._icon_button(bar,"U","Underline",lambda n=name:self._toggle_row_flag(n,"underline"))
         self._icon_button(bar,"A̲","Font colour",lambda n=name:self._format_menu(n,"foreground"))
-        self._icon_button(bar,"⌫","Delete selected",lambda n=name:self.delete_selected_workers(n))
+        self._icon_button(bar,"🗑","Delete selected",lambda n=name:self.delete_selected_workers(n))
 
     def remember_format_target(self,name,event):
         tree=self.pages.get(name+"_tree")
