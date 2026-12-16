@@ -494,31 +494,18 @@ class App(tk.Tk):
         for n,p in self.pages.items():
             if p==page and isinstance(n,str) and not n.endswith(("_tree","_search")): self.current_view=n; break
     def refresh_page(self,name):
-        tree=self.pages[name+"_tree"]
+        sheet=self.pages[name+"_tree"]
         fields=field_rows(self.c)
         by_name={f["name"]:f for f in fields}
-        # Compact worker table: PPT NO is the passport number.
         columns=[
-            ("sl","SL",None,65),
-            ("badge","BADGE","BADGE",120),
-            ("name","NAME","NAME",240),
-            ("ppt_no","PPT NO","PASSPORT",180),
-            ("nat","NAT","NAT",130),
-            ("cat","CAT","CATEGORY",130),
+            ("sl","SL",None,65),("badge","BADGE","BADGE",120),
+            ("name","NAME","NAME",240),("ppt_no","PPT NO","PASSPORT",180),
+            ("nat","NAT","NAT",130),("cat","CAT","CATEGORY",130),
             ("agent","AGENT","AGENT",190),
         ]
-        tree["columns"]=[item[0] for item in columns]
-        tree.tag_configure("row_even",background="#111111",foreground="#FFFFFF")
-        tree.tag_configure("row_odd",background="#202020",foreground="#FFFFFF")
-        tree.tag_configure("duplicate",background="#8B3030",foreground="#FFFFFF")
-        for key,label,field_name,width in columns:
-            tree.heading(key,text=label,anchor="center")
-            tree.column(key,width=width,minwidth=65 if key=="sl" else 110,anchor="center",stretch=True)
-        tree.delete(*tree.get_children())
+        headers=[item[1] for item in columns]
         term=self.pages[name+"_search"].get().strip().casefold()
-        all_ids=[row["id"] for row in self.c.execute(
-            "SELECT id FROM workers WHERE archived=0 ORDER BY id"
-        ).fetchall()]
+        all_ids=[row["id"] for row in self.c.execute("SELECT id FROM workers WHERE archived=0 ORDER BY id").fetchall()]
         key_counts={"PASSPORT":{},"BADGE":{}}
         key_ids={}
         for candidate in all_ids:
@@ -528,37 +515,49 @@ class App(tk.Tk):
                 if value:
                     key_counts[key_name][value]=key_counts[key_name].get(value,0)+1
                     key_ids.setdefault(candidate,set()).add((key_name,value))
-        serial=0
+        data=[]; row_ids=[]
         for wid in all_ids:
             values_by_name={field["name"]:getv(self.c,wid,field["id"]) for field in fields}
             agent=values_by_name.get("AGENT","")
-            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():
-                continue
-            if term and term not in " ".join(values_by_name.values()).casefold():
-                continue
-            # Hide truly blank placeholder rows visually; never delete database records.
-            if not any(str(value or "").strip() for value in values_by_name.values()):
-                continue
-            serial+=1
-            # Explicit string serial avoids a blank first SL cell in some Tk builds.
-            values=[str(serial)]
+            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():continue
+            if term and term not in " ".join(values_by_name.values()).casefold():continue
+            if not any(str(value or "").strip() for value in values_by_name.values()):continue
+            vals=[str(len(data)+1)]
             for key,label,field_name,width in columns[1:]:
-                values.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
-            is_duplicate=any(key_counts[k].get(v,0)>1 for k,v in key_ids.get(wid,set()))
-            row_tag="row_even" if serial%2==0 else "row_odd"
-            saved_style=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
-            style=json.loads(saved_style["style_json"]) if saved_style else {}
-            tag="worker_style_"+str(wid)
-            base_bg=style.get("fill", "#8B3030" if is_duplicate else ("#111111" if serial%2==0 else "#202020"))
-            base_fg=style.get("foreground","#FFFFFF")
-            font_family=style.get("font","Arial")
-            font_size=int(style.get("size",10))
-            font_flags=tuple(flag for flag in ("bold","italic","underline") if style.get(flag))
-            tree.tag_configure(tag,background=base_bg,foreground=base_fg,
-                               font=(font_family,font_size,*font_flags))
-            tree.insert("","end",iid=str(wid),values=values,tags=(tag,))
-        for col,anchor_row in self.c.execute("SELECT column_key,anchor FROM column_styles WHERE view_name=?",(name,)).fetchall():
-            if col in tree["columns"]:tree.column(col,anchor=anchor_row)
+                vals.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
+            data.append(vals);row_ids.append(wid)
+        self.ledger_row_ids[name]=row_ids
+        sheet.headers(headers)
+        sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=False,
+                             redraw=False,reset_highlights=True,keep_formatting=False)
+        sheet.set_column_widths([65,120,240,180,130,130,190],redraw=False)
+        sheet.table_align("center",redraw=False)
+        # Reapply persistent view-level font preferences.
+        view=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
+        if view:
+            style=json.loads(view["style_json"])
+            sheet.font((style.get("font","Arial"),int(style.get("size",10)),style.get("weight","normal")))
+        # Reapply row, column and individual-cell colours after every refresh.
+        for ridx,wid in enumerate(row_ids):
+            saved=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+            style=json.loads(saved["style_json"]) if saved else {}
+            if style.get("fill") or style.get("foreground"):
+                sheet.highlight_rows([ridx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+        key_to_idx={"sl":0,"badge":1,"name":2,"ppt_no":3,"nat":4,"cat":5,"agent":6}
+        for col,anchor,style_json in self.c.execute("SELECT column_key,anchor,style_json FROM column_styles WHERE view_name=?",(name,)).fetchall():
+            idx=key_to_idx.get(col)
+            if idx is None:continue
+            sheet.align_columns(columns=[idx],align=anchor,redraw=False)
+            style=json.loads(style_json or "{}")
+            if style.get("fill") or style.get("foreground"):
+                sheet.highlight_columns([idx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+        for wid,col,style_json in self.c.execute("SELECT worker_id,column_key,style_json FROM cell_styles WHERE view_name=?",(name,)).fetchall():
+            if wid not in row_ids or col not in key_to_idx:continue
+            style=json.loads(style_json or "{}")
+            if style.get("fill") or style.get("foreground"):
+                sheet.highlight_cells(cells=[(row_ids.index(wid),key_to_idx[col])],
+                                      bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+        sheet.refresh()
         self.refresh_summary_cards(name)
     def refresh_all(self):
         # self.pages also stores auxiliary widgets such as *_cards, *_tree and
