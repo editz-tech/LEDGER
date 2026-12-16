@@ -32,33 +32,39 @@ def connect():
     CREATE TABLE IF NOT EXISTS photos(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS row_styles(
+        worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE,
+        style_json TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE TABLE IF NOT EXISTS column_styles(
+        view_name TEXT NOT NULL, column_key TEXT NOT NULL, anchor TEXT NOT NULL DEFAULT 'center',
+        style_json TEXT NOT NULL DEFAULT '{}',
+        PRIMARY KEY(view_name,column_key)
+    );
+    CREATE TABLE IF NOT EXISTS cell_styles(
+        view_name TEXT NOT NULL, worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE, column_key TEXT NOT NULL,
+        style_json TEXT NOT NULL DEFAULT '{}',
+        PRIMARY KEY(view_name,worker_id,column_key)
+    );
+    CREATE TABLE IF NOT EXISTS view_styles(
+        view_name TEXT PRIMARY KEY, style_json TEXT NOT NULL DEFAULT '{}'
+    );
     """)
+    # Safe additive migration for databases created by earlier V-CORE versions.
+    column_style_columns = {r[1] for r in c.execute("PRAGMA table_info(column_styles)")}
+    if "style_json" not in column_style_columns:
+        c.execute("ALTER TABLE column_styles ADD COLUMN style_json TEXT NOT NULL DEFAULT '{}'")
+
     agent_columns={row["name"] for row in c.execute("PRAGMA table_info(agents)").fetchall()}
     if "agency_name" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN agency_name TEXT NOT NULL DEFAULT ''")
     if "nationality" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN nationality TEXT NOT NULL DEFAULT ''")
     if "contact_numbers" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN contact_numbers TEXT NOT NULL DEFAULT '[]'")
     if not c.execute("SELECT 1 FROM fields LIMIT 1").fetchone():
         for i,(n,k) in enumerate(STANDARD): c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
-    # One-time clean-data reset for the fresh V-CORE release.
-    # Preserve the administrator password and the application's Import/Export features.
-    reset_key = "fresh_data_reset_v1"
-    if not c.execute("SELECT 1 FROM settings WHERE key=?", (reset_key,)).fetchone():
-        # Remove child records before parent workers to satisfy SQLite foreign keys.
-        c.execute("DELETE FROM resumes")
-        c.execute("DELETE FROM workers")       # cascades worker values and photos rows
-        c.execute("DELETE FROM agents")
-        c.execute("DELETE FROM audit")
-        c.execute("DELETE FROM fields")
-        for i,(n,k) in enumerate(STANDARD):
-            c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
-        c.execute("DELETE FROM settings WHERE key <> 'admin_hash'")
-        c.execute("INSERT INTO settings(key,value) VALUES(?,?)",(reset_key, datetime.now().isoformat(timespec="seconds")))
-        c.commit()
-        # Remove only app-managed resume/photo files; leave unrelated files untouched.
-        for folder in (RESUMES, PHOTOS):
-            if folder.exists():
-                shutil.rmtree(folder)
-            folder.mkdir(parents=True, exist_ok=True)
+    # IMPORTANT: Startup must never reset or delete user data. Database upgrades
+    # are additive and preserve workers, values, resumes, photos, agents, audit
+    # history, custom fields, and settings. Destructive maintenance belongs in
+    # an explicit, confirmed administrator workflow with a verified backup.
     c.commit(); return c
 def field_rows(c, visible=False):
     q="SELECT * FROM fields WHERE archived=0"+(" AND visible=1" if visible else "")+" ORDER BY position,id"
@@ -175,7 +181,7 @@ class App(tk.Tk):
         self.section_title_bar.pack(fill="x",padx=26)
         self.section_title_bar.pack_propagate(False)
         self.section_title_label=tk.Label(self.section_title_bar,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold"),anchor="w")
-        self.section_title_label.pack(fill="both",expand=True,padx=4,pady=8)
+        self.section_title_label.pack(side="left",fill="y",expand=True,padx=4,pady=8)
         # Use a plain page stack instead of ttk.Notebook so no secondary
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
@@ -229,6 +235,12 @@ class App(tk.Tk):
         }
         title=titles.get(name, f"{name} / WORKERS")
         self.section_title_label.configure(text=title)
+        for page_name,page in self.pages.items():
+            if page_name.endswith("_format_toolbar"):
+                page.pack_forget()
+        active_toolbar=self.pages.get(name+"_format_toolbar")
+        if active_toolbar is not None:
+            active_toolbar.pack(side="right",anchor="e",padx=(4,8))
 
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
@@ -281,26 +293,203 @@ class App(tk.Tk):
         self.refresh_payment_details(); self.show_page("PAYMENT DETAILS")
 
     def build_ledger_page(self,name):
+        from tksheet import Sheet
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
-        # Section heading is displayed in the shared heading bar above.
-        cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,16))
+        cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,10))
         self.pages[name+"_cards"]=cards
-        tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
-        var=tk.StringVar()
-        tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground="#666666",highlightthickness=1,bd=0); tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
-        tree=ttk.Treeview(tablewrap,show="headings",selectmode="extended")
-        y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview); x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
-        tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
-        tree.pack(fill="both",expand=True,padx=0,pady=0,side="left")
-        y.pack(side="right",fill="y",padx=0,pady=0)
-        x.pack(side="bottom",fill="x",padx=0,pady=0)
-        tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
-        tree.bind("<Double-1>", self.copy_tree_cell)
-        toolbar=tk.Frame(f,bg=self.colors["bg"]); toolbar.pack(fill="x",pady=(0,8))
-        tk.Button(toolbar,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
-        tk.Button(toolbar,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
-        self.pages[name+"_tree"]=tree; self.pages[name+"_search"]=var
+        tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,5))
+        toolbar=tk.Frame(self.section_title_bar,bg="#000000",highlightthickness=0)
+        self.pages[name+"_format_toolbar"]=toolbar
+        self._build_format_toolbar(name,toolbar)
+        toolbar.pack(side="right",anchor="e",padx=(4,8)); toolbar.pack_forget()
+        tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
+        tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
+        sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
+                    show_row_index=False,theme="dark",font=("Arial",10,"normal"),
+                    header_font=("Segoe UI",10,"bold"),default_column_width=150,
+                    show_vertical_grid=True,show_horizontal_grid=True,
+                    table_bg="#111111",table_fg="#FFFFFF",table_grid_fg="#666666",
+                    header_bg="#252525",header_fg="#FFFFFF",header_grid_fg="#888888",
+                    header_align="center",table_align="center",default_header_height=38,
+                    default_row_height=34,auto_resize_columns=95,
+                    frame_bg="#000000")
+        sheet.enable_bindings("single_select","drag_select","row_select","column_select",
+                              "ctrl_select","copy","column_width_resize",
+                              "double_click_column_resize","arrowkeys","select_all")
+        sheet.extra_bindings("all_select_events",lambda event,n=name:self.select_worker(n))
+        sheet.extra_bindings("cell_select",lambda event,n=name:self.remember_sheet_target(n,event))
+        sheet.extra_bindings("row_select",lambda event,n=name:self.remember_sheet_target(n,event))
+        sheet.extra_bindings("column_select",lambda event,n=name:self.remember_sheet_target(n,event))
+        sheet.pack(fill="both",expand=True)
+        actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
+        tk.Button(actions,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
+        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
+        self.pages[name+"_tree"]=sheet; self.pages[name+"_search"]=tk.StringVar()
+        self.ledger_row_ids=getattr(self,"ledger_row_ids",{})
+        self.ledger_row_ids[name]=[]
+        self.cell_columns=getattr(self,"cell_columns",{})
+        self.cell_rows=getattr(self,"cell_rows",{})
         self.refresh_summary_cards(name)
+
+    def _icon_button(self,parent,glyph,tooltip,command):
+        b=tk.Button(parent,text=glyph,command=command,width=3,height=1,
+                    bg="#252525",fg="#FFFFFF",activebackground="#454545",
+                    activeforeground="#FFFFFF",relief="flat",bd=0,
+                    font=("Segoe UI Symbol",13),cursor="hand2")
+        b.pack(side="left",padx=3,pady=3)
+        b.bind("<Enter>",lambda e:self.set_toolbar_hint(tooltip))
+        b.bind("<Leave>",lambda e:self.set_toolbar_hint(""))
+        return b
+
+    def set_toolbar_hint(self,text):
+        self.title(APP_NAME + ("  |  "+text if text else ""))
+
+    def _build_format_toolbar(self,name,bar):
+        self._icon_button(bar,"≡","Alignment",lambda n=name:self._format_menu(n,"align"))
+        self._icon_button(bar,"A","Font family",lambda n=name:self._format_menu(n,"font"))
+        self._icon_button(bar,"A⁺","Font size",lambda n=name:self._format_menu(n,"size"))
+        self._icon_button(bar,"▰","Cell fill colour",lambda n=name:self._format_menu(n,"fill"))
+        self._icon_button(bar,"B","Bold",lambda n=name:self._toggle_row_flag(n,"bold"))
+        self._icon_button(bar,"I","Italic",lambda n=name:self._toggle_row_flag(n,"italic"))
+        self._icon_button(bar,"U","Underline",lambda n=name:self._toggle_row_flag(n,"underline"))
+        self._icon_button(bar,"A̲","Font colour",lambda n=name:self._format_menu(n,"foreground"))
+        self._icon_button(bar,"🗑","Delete selected",lambda n=name:self.delete_selected_workers(n))
+
+    def remember_sheet_target(self,name,event=None):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        current=sheet.get_currently_selected()
+        if current:
+            self.cell_rows[name]=current.row
+            self.cell_columns[name]=current.column
+
+    def _format_menu(self,name,kind):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
+                     activebackground="#454545",activeforeground="#FFFFFF")
+        if kind=="align":
+            for label,value in (("Left","w"),("Center","center"),("Right","e")):
+                menu.add_command(label=label,command=lambda v=value:self._set_column_alignment(name,v))
+        elif kind=="font":
+            for value in ("Arial","Segoe UI","Calibri","Times New Roman","Courier New"):
+                menu.add_command(label=value,command=lambda v=value:self._set_view_font(name,font=v))
+        elif kind=="size":
+            for value in (8,9,10,11,12,14,16,18,20,24,28,32):
+                menu.add_command(label=str(value),command=lambda v=value:self._set_view_font(name,size=v))
+        elif kind in ("fill","foreground"):
+            palette=(("White","#FFFFFF"),("Light grey","#BDBDBD"),("Yellow","#FFF200"),
+                     ("Orange","#F4B183"),("Red","#C00000"),("Green","#70AD47"),
+                     ("Blue","#4472C4"),("Purple","#8064A2"),("Black","#000000"))
+            for label,value in palette:
+                menu.add_command(label=label,command=lambda v=value:self._apply_selection_style(name,kind,v))
+        try:menu.tk_popup(self.winfo_pointerx(),self.winfo_pointery())
+        finally:menu.grab_release()
+
+    def _selection_targets(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return {"rows":[],"columns":[],"cells":[]}
+        rows=sorted(sheet.get_selected_rows())
+        cols=sorted(sheet.get_selected_columns())
+        cells=sorted(sheet.get_selected_cells())
+        if not rows and not cols and not cells:
+            current=sheet.get_currently_selected()
+            if current:cells=[(current.row,current.column)]
+        return {"rows":rows,"columns":cols,"cells":cells}
+
+    def _apply_selection_style(self,name,key,value):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        targets=self._selection_targets(name)
+        row_ids=getattr(self,"ledger_row_ids",{}).get(name,[])
+        if targets["rows"]:
+            for idx in targets["rows"]:
+                if idx>=len(row_ids):continue
+                wid=row_ids[idx]
+                row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["fill" if key=="fill" else "foreground"]=value
+                self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",(wid,json.dumps(style)))
+            self.c.commit()
+        elif targets["columns"]:
+            for idx in targets["columns"]:
+                col=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["fill" if key=="fill" else "foreground"]=value
+                anchor=row["anchor"] if row else "center"
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,col,anchor,json.dumps(style)))
+            self.c.commit()
+        else:
+            for r,cidx in targets["cells"]:
+                if r>=len(row_ids):continue
+                wid=row_ids[r]; col=("sl","badge","name","ppt_no","nat","cat","agent")[cidx]
+                row=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["fill" if key=="fill" else "foreground"]=value
+                self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(style)))
+            self.c.commit()
+        self.refresh_page(name)
+
+    def _set_view_font(self,name,font=None,size=None):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
+        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
+        if font is not None:style["font"]=font
+        if size is not None:style["size"]=int(size)
+        self.c.execute("INSERT INTO view_styles(view_name,style_json) VALUES(?,?) ON CONFLICT(view_name) DO UPDATE SET style_json=excluded.style_json",(name,json.dumps(style)))
+        self.c.commit()
+        sheet.font((style["font"],style["size"],style.get("weight","normal")))
+
+    def _toggle_row_flag(self,name,flag):
+        row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
+        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"bold":False,"italic":False,"underline":False}
+        style[flag]=not bool(style.get(flag,False))
+        # tksheet supports view-level bold/italic font styles; underline is
+        # retained as a preference for forward compatibility with a richer grid.
+        font_style="bold" if style.get("bold") else ("italic" if style.get("italic") else "normal")
+        style["weight"]=font_style
+        self.c.execute("INSERT INTO view_styles(view_name,style_json) VALUES(?,?) ON CONFLICT(view_name) DO UPDATE SET style_json=excluded.style_json",(name,json.dumps(style)))
+        self.c.commit()
+        self.pages[name+"_tree"].font((style.get("font","Arial"),int(style.get("size",10)),font_style))
+
+    def _set_column_alignment(self,name,anchor):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        targets=self._selection_targets(name)
+        row_ids=self.ledger_row_ids.get(name,[])
+        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        if targets["rows"]:
+            for idx in targets["rows"]:
+                if idx>=len(row_ids):continue
+                wid=row_ids[idx]
+                row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["align"]=anchor
+                self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",(wid,json.dumps(style)))
+            self.c.commit()
+        elif targets["columns"]:
+            for idx in targets["columns"]:
+                if idx>=len(keys):continue
+                col=keys[idx]
+                row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET anchor=excluded.anchor,style_json=excluded.style_json",(name,col,anchor,json.dumps(style)))
+            self.c.commit()
+        elif targets["cells"]:
+            for ridx,cidx in targets["cells"]:
+                if ridx>=len(row_ids) or cidx>=len(keys):continue
+                wid=row_ids[ridx];col=keys[cidx]
+                row=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["align"]=anchor
+                self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(style)))
+            self.c.commit()
+        else:
+            messagebox.showinfo("Alignment","Select a cell, row or column first.",parent=self);return
+        self.refresh_page(name)
+
     def refresh_summary_cards(self,name):
         cards=self.pages.get(name+"_cards")
         if not cards:return
@@ -326,31 +515,18 @@ class App(tk.Tk):
         for n,p in self.pages.items():
             if p==page and isinstance(n,str) and not n.endswith(("_tree","_search")): self.current_view=n; break
     def refresh_page(self,name):
-        tree=self.pages[name+"_tree"]
+        sheet=self.pages[name+"_tree"]
         fields=field_rows(self.c)
         by_name={f["name"]:f for f in fields}
-        # Compact worker table: PPT NO is the passport number.
         columns=[
-            ("sl","SL",None,65),
-            ("badge","BADGE","BADGE",120),
-            ("name","NAME","NAME",240),
-            ("ppt_no","PPT NO","PASSPORT",180),
-            ("nat","NAT","NAT",130),
-            ("cat","CAT","CATEGORY",130),
+            ("sl","SL",None,65),("badge","BADGE","BADGE",120),
+            ("name","NAME","NAME",240),("ppt_no","PPT NO","PASSPORT",180),
+            ("nat","NAT","NAT",130),("cat","CAT","CATEGORY",130),
             ("agent","AGENT","AGENT",190),
         ]
-        tree["columns"]=[item[0] for item in columns]
-        tree.tag_configure("row_even",background="#111111",foreground="#FFFFFF")
-        tree.tag_configure("row_odd",background="#202020",foreground="#FFFFFF")
-        tree.tag_configure("duplicate",background="#8B3030",foreground="#FFFFFF")
-        for key,label,field_name,width in columns:
-            tree.heading(key,text=label,anchor="center")
-            tree.column(key,width=width,minwidth=65 if key=="sl" else 110,anchor="center",stretch=True)
-        tree.delete(*tree.get_children())
+        headers=[item[1] for item in columns]
         term=self.pages[name+"_search"].get().strip().casefold()
-        all_ids=[row["id"] for row in self.c.execute(
-            "SELECT id FROM workers WHERE archived=0 ORDER BY id"
-        ).fetchall()]
+        all_ids=[row["id"] for row in self.c.execute("SELECT id FROM workers WHERE archived=0 ORDER BY id").fetchall()]
         key_counts={"PASSPORT":{},"BADGE":{}}
         key_ids={}
         for candidate in all_ids:
@@ -360,23 +536,53 @@ class App(tk.Tk):
                 if value:
                     key_counts[key_name][value]=key_counts[key_name].get(value,0)+1
                     key_ids.setdefault(candidate,set()).add((key_name,value))
-        serial=0
+        data=[]; row_ids=[]
         for wid in all_ids:
             values_by_name={field["name"]:getv(self.c,wid,field["id"]) for field in fields}
             agent=values_by_name.get("AGENT","")
-            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():
-                continue
-            if term and term not in " ".join(values_by_name.values()).casefold():
-                continue
-            serial+=1
-            # Explicit string serial avoids a blank first SL cell in some Tk builds.
-            values=[str(serial)]
+            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():continue
+            if term and term not in " ".join(values_by_name.values()).casefold():continue
+            if not any(str(value or "").strip() for value in values_by_name.values()):continue
+            vals=[str(len(data)+1)]
             for key,label,field_name,width in columns[1:]:
-                values.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
-            is_duplicate=any(key_counts[k].get(v,0)>1 for k,v in key_ids.get(wid,set()))
-            row_tag="row_even" if serial%2==0 else "row_odd"
-            tree.insert("","end",iid=str(wid),values=values,
-                        tags=("duplicate",) if is_duplicate else (row_tag,))
+                vals.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
+            data.append(vals);row_ids.append(wid)
+        self.ledger_row_ids[name]=row_ids
+        sheet.headers(headers)
+        sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=False,
+                             redraw=False,reset_highlights=True,keep_formatting=False)
+        sheet.set_column_widths([65,120,240,180,130,130,190])
+        sheet.table_align("center",redraw=False)
+        # Reapply persistent view-level font preferences.
+        view=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
+        if view:
+            style=json.loads(view["style_json"])
+            sheet.font((style.get("font","Arial"),int(style.get("size",10)),style.get("weight","normal")))
+        # Reapply row, column and individual-cell colours after every refresh.
+        for ridx,wid in enumerate(row_ids):
+            saved=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+            style=json.loads(saved["style_json"]) if saved else {}
+            if style.get("fill") or style.get("foreground"):
+                sheet.highlight_rows([ridx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+            if style.get("align"):
+                sheet.align_rows(rows=[ridx],align=style["align"],redraw=False)
+        key_to_idx={"sl":0,"badge":1,"name":2,"ppt_no":3,"nat":4,"cat":5,"agent":6}
+        for col,anchor,style_json in self.c.execute("SELECT column_key,anchor,style_json FROM column_styles WHERE view_name=?",(name,)).fetchall():
+            idx=key_to_idx.get(col)
+            if idx is None:continue
+            sheet.align_columns(columns=[idx],align=anchor,redraw=False)
+            style=json.loads(style_json or "{}")
+            if style.get("fill") or style.get("foreground"):
+                sheet.highlight_columns([idx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+        for wid,col,style_json in self.c.execute("SELECT worker_id,column_key,style_json FROM cell_styles WHERE view_name=?",(name,)).fetchall():
+            if wid not in row_ids or col not in key_to_idx:continue
+            style=json.loads(style_json or "{}")
+            if style.get("fill") or style.get("foreground"):
+                sheet.highlight_cells(cells=[(row_ids.index(wid),key_to_idx[col])],
+                                      bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+            if style.get("align"):
+                sheet.align_cells(cells=[(row_ids.index(wid),key_to_idx[col])],align=style["align"],redraw=False)
+        sheet.refresh()
         self.refresh_summary_cards(name)
     def refresh_all(self):
         # self.pages also stores auxiliary widgets such as *_cards, *_tree and
@@ -421,37 +627,44 @@ class App(tk.Tk):
         self.c.commit()
 
     def select_worker(self,name):
-        t=self.pages[name+"_tree"]; s=t.selection(); self.selected_id=int(s[0]) if s else None
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        rows=sorted(sheet.get_selected_rows())
+        if not rows:
+            current=sheet.get_currently_selected()
+            rows=[current.row] if current else []
+        row_ids=self.ledger_row_ids.get(name,[])
+        self.selected_id=row_ids[rows[0]] if rows and rows[0]<len(row_ids) else None
 
-    def copy_tree_cell(self, event):
-        tree = event.widget
-        row_id = tree.identify_row(event.y)
-        column_id = tree.identify_column(event.x)
-        if not row_id or not column_id: return
-        try:
-            index = int(column_id.lstrip("#")) - 1
-            value = tree.item(row_id, "values")[index]
-            self.clipboard_clear(); self.clipboard_append(str(value)); self.update()
-        except (ValueError, IndexError, tk.TclError):
-            return
+    def copy_tree_cell(self,event=None):
+        name=getattr(self,"current_view","")
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        current=sheet.get_currently_selected()
+        if current and current.row<len(self.ledger_row_ids.get(name,[])):
+            value=sheet.get_cell_data(current.row,current.column)
+            self.clipboard_clear();self.clipboard_append(str(value));self.update()
 
-    def copy_selected_rows(self, name=None):
-        name = name or self.current_view
-        tree = self.pages.get(name + "_tree")
-        if tree is None: return
-        selected = tree.selection()
-        if not selected:
-            messagebox.showinfo("Copy", "Select one or more rows first.", parent=self); return
-        lines = ["\t".join(str(v) for v in tree.item(iid, "values")) for iid in selected]
-        self.clipboard_clear(); self.clipboard_append("\n".join(lines)); self.update()
-        messagebox.showinfo("Copied", f"Copied {len(lines)} selected row(s).", parent=self)
+    def copy_selected_rows(self,name=None):
+        name=name or self.current_view
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        rows=sorted(sheet.get_selected_rows())
+        if not rows:rows=sorted({r for r,c in sheet.get_selected_cells()})
+        if not rows:
+            current=sheet.get_currently_selected()
+            rows=[current.row] if current else []
+        if not rows:
+            messagebox.showinfo("Copy","Select one or more rows or cells first.",parent=self);return
+        lines=["\t".join(str(v) for v in sheet.get_row_data(r)) for r in rows]
+        self.clipboard_clear();self.clipboard_append("\n".join(lines));self.update()
+        messagebox.showinfo("Copied",f"Copied {len(lines)} selected row(s).",parent=self)
 
-    def handle_copy(self, event=None):
-        widget = self.focus_get()
-        for key, tree in self.pages.items():
-            if key.endswith("_tree") and widget is tree:
-                self.copy_selected_rows(key[:-5])
-                return "break"
+    def handle_copy(self,event=None):
+        name=getattr(self,"current_view","")
+        if name+"_tree" in self.pages:
+            self.copy_selected_rows(name)
+            return "break"
         return None
 
     def track_entry_before(self, event=None):
@@ -517,37 +730,38 @@ class App(tk.Tk):
             messagebox.showerror("Undo failed", str(exc), parent=self)
         return "break"
 
-    def delete_selected_workers(self, name):
-        tree = self.pages.get(name + "_tree")
-        if tree is None: return
-        selected = tree.selection()
-        if not selected:
-            messagebox.showinfo("Delete", "Select one or more worker rows first.", parent=self); return
-        ids = [int(iid) for iid in selected]
+    def delete_selected_workers(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        rows=sorted(sheet.get_selected_rows())
+        if not rows:rows=sorted({r for r,c in sheet.get_selected_cells()})
+        if not rows:
+            current=sheet.get_currently_selected()
+            rows=[current.row] if current else []
+        row_ids=self.ledger_row_ids.get(name,[])
+        ids=[row_ids[r] for r in rows if r<len(row_ids)]
+        if not ids:
+            messagebox.showinfo("Delete","Select one or more worker rows first.",parent=self);return
         if not messagebox.askyesno("Confirm delete",
                 f"Delete {len(ids)} selected worker record(s)?\n\nLinked resume records will also be removed from the list. Press Ctrl+Z to undo this deletion before closing the app.",
-                parent=self):
-            return
-        snapshots = []
+                parent=self):return
+        snapshots=[]
         try:
             for wid in ids:
-                worker = self.c.execute("SELECT * FROM workers WHERE id=?", (wid,)).fetchone()
-                if not worker: continue
-                values = {row["field_id"]: row["value"] for row in self.c.execute(
-                    "SELECT field_id,value FROM values_store WHERE worker_id=?", (wid,)).fetchall()}
-                resumes = [dict(row) for row in self.c.execute("SELECT * FROM resumes WHERE worker_id=?", (wid,)).fetchall()]
-                photo_row = self.c.execute("SELECT path FROM photos WHERE worker_id=?", (wid,)).fetchone()
-                snapshots.append({"id":wid,"archived":worker["archived"],"created_at":worker["created_at"],
-                                  "values":values,"resumes":resumes,"photo":dict(photo_row) if photo_row else None})
-                self.c.execute("DELETE FROM resumes WHERE worker_id=?", (wid,))
-                self.c.execute("DELETE FROM workers WHERE id=?", (wid,))
+                worker=self.c.execute("SELECT * FROM workers WHERE id=?",(wid,)).fetchone()
+                if not worker:continue
+                values={row["field_id"]:row["value"] for row in self.c.execute("SELECT field_id,value FROM values_store WHERE worker_id=?",(wid,)).fetchall()}
+                resumes=[dict(row) for row in self.c.execute("SELECT * FROM resumes WHERE worker_id=?",(wid,)).fetchall()]
+                photo_row=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(wid,)).fetchone()
+                snapshots.append({"id":wid,"archived":worker["archived"],"created_at":worker["created_at"],"values":values,"resumes":resumes,"photo":dict(photo_row) if photo_row else None})
+                self.c.execute("DELETE FROM resumes WHERE worker_id=?",(wid,))
+                self.c.execute("DELETE FROM workers WHERE id=?",(wid,))
             self.c.commit()
-            if snapshots: self.undo_stack.append({"type":"delete","workers":snapshots})
-            self.selected_id = None; self.refresh_all()
-            messagebox.showinfo("Deleted", f"Deleted {len(snapshots)} worker record(s). Use Ctrl+Z to undo.", parent=self)
+            if snapshots:self.undo_stack.append({"type":"delete","workers":snapshots})
+            self.selected_id=None;self.refresh_all()
+            messagebox.showinfo("Deleted",f"Deleted {len(snapshots)} worker record(s). Use Ctrl+Z to undo.",parent=self)
         except Exception as exc:
-            self.c.rollback()
-            messagebox.showerror("Delete failed", str(exc), parent=self)
+            self.c.rollback();messagebox.showerror("Delete failed",str(exc),parent=self)
     def active_fields(self): return field_rows(self.c,False)
     def worker_form(self,wid=None):
         # Worker entry form: fixed field list, shown in two columns.

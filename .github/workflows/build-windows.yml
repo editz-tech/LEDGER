@@ -3,7 +3,7 @@ name: Build Windows Portable App
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "feature/ledger-complete-roadmap"]
     paths:
       - "main.py"
       - "requirements.txt"
@@ -22,13 +22,16 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      # Compile-check the complete grid-enabled application before packaging.
+      - name: Compile-check Python source
+        run: python -m py_compile main.py
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller
       - name: Build portable executable
-        run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --collect-all PIL main.py
+        run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --collect-all PIL --collect-all tksheet main.py
       - name: Package portable folder
         run: Compress-Archive -Path "dist/HIRING LEDGER PRO" -DestinationPath "HIRING_LEDGER_PRO_PORTABLE.zip"
       - name: Upload portable build
