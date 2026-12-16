@@ -387,7 +387,9 @@ class App(tk.Tk):
         if not p:return
         ext=Path(p).suffix.lower(); dest=PHOTOS/f"worker_{self.selected_id}{ext}"
         shutil.copy2(p,dest); self.c.execute("INSERT INTO photos(worker_id,path) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET path=excluded.path",(self.selected_id,str(dest))); self.c.commit()
-        messagebox.showinfo("Photo saved","Worker photo stored locally.")    def copy_photo(self):
+        messagebox.showinfo("Photo saved","Worker photo stored locally.")
+
+    def copy_photo(self):
         if not self.selected_id: messagebox.showinfo("Select worker","Select a worker first."); return
         r=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(self.selected_id,)).fetchone()
         if not r or not Path(r["path"]).exists(): messagebox.showwarning("No photo","No photo attached to this worker."); return
