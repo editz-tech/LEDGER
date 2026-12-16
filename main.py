@@ -293,6 +293,7 @@ class App(tk.Tk):
         y.pack(side="right",fill="y",padx=0,pady=0)
         x.pack(side="bottom",fill="x",padx=0,pady=0)
         tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
+        tree.bind("<Double-1>", self.copy_tree_cell)
         toolbar=tk.Frame(f,bg=self.colors["bg"]); toolbar.pack(fill="x",pady=(0,8))
         tk.Button(toolbar,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
         tk.Button(toolbar,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
@@ -420,6 +421,18 @@ class App(tk.Tk):
     def select_worker(self,name):
         t=self.pages[name+"_tree"]; s=t.selection(); self.selected_id=int(s[0]) if s else None
 
+    def copy_tree_cell(self, event):
+        tree = event.widget
+        row_id = tree.identify_row(event.y)
+        column_id = tree.identify_column(event.x)
+        if not row_id or not column_id: return
+        try:
+            index = int(column_id.lstrip("#")) - 1
+            value = tree.item(row_id, "values")[index]
+            self.clipboard_clear(); self.clipboard_append(str(value)); self.update()
+        except (ValueError, IndexError, tk.TclError):
+            return
+
     def copy_selected_rows(self, name=None):
         name = name or self.current_view
         tree = self.pages.get(name + "_tree")
@@ -427,8 +440,8 @@ class App(tk.Tk):
         selected = tree.selection()
         if not selected:
             messagebox.showinfo("Copy", "Select one or more rows first.", parent=self); return
-        lines = ["\\t".join(str(v) for v in tree.item(iid, "values")) for iid in selected]
-        self.clipboard_clear(); self.clipboard_append("\\n".join(lines)); self.update()
+        lines = ["\t".join(str(v) for v in tree.item(iid, "values")) for iid in selected]
+        self.clipboard_clear(); self.clipboard_append("\n".join(lines)); self.update()
         messagebox.showinfo("Copied", f"Copied {len(lines)} selected row(s).", parent=self)
 
     def handle_copy(self, event=None):
@@ -480,7 +493,7 @@ class App(tk.Tk):
             messagebox.showinfo("Delete", "Select one or more worker rows first.", parent=self); return
         ids = [int(iid) for iid in selected]
         if not messagebox.askyesno("Confirm delete",
-                f"Delete {len(ids)} selected worker record(s)?\\n\\nLinked resume records will also be removed from the list. Press Ctrl+Z to undo this deletion before closing the app.",
+                f"Delete {len(ids)} selected worker record(s)?\n\nLinked resume records will also be removed from the list. Press Ctrl+Z to undo this deletion before closing the app.",
                 parent=self):
             return
         snapshots = []
