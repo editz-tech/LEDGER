@@ -122,7 +122,7 @@ class PageStack(ttk.Frame):
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
-        self.configure(bg="#000000"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None
+        self.configure(bg="#000000"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]
         self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
         self.style.configure(".",font=("Segoe UI",10),background=self.colors["bg"],foreground=self.colors["ink"])
@@ -140,6 +140,10 @@ class App(tk.Tk):
         self.style.layout("TNotebook",[("Notebook.client",{"sticky":"nswe"})])
         self.style.configure("TNotebook",background=self.colors["bg"],borderwidth=0,tabmargins=0)
         self.protocol("WM_DELETE_WINDOW",self.destroy)
+        self.bind_all("<Control-z>", self.handle_undo)
+        self.bind_all("<Control-Z>", self.handle_undo)
+        self.bind_all("<Control-c>", self.handle_copy)
+        self.bind_all("<Control-C>", self.handle_copy)
         self.header=tk.Frame(self,bg="#000000",height=116); self.header.pack(fill="x",padx=26); self.header.pack_propagate(False)
         self.logo_image=None
         try:
@@ -282,13 +286,16 @@ class App(tk.Tk):
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
         var=tk.StringVar()
         tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground="#666666",highlightthickness=1,bd=0); tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
-        tree=ttk.Treeview(tablewrap,show="headings",selectmode="browse")
+        tree=ttk.Treeview(tablewrap,show="headings",selectmode="extended")
         y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview); x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
         tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
         tree.pack(fill="both",expand=True,padx=0,pady=0,side="left")
         y.pack(side="right",fill="y",padx=0,pady=0)
         x.pack(side="bottom",fill="x",padx=0,pady=0)
         tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
+        toolbar=tk.Frame(f,bg=self.colors["bg"]); toolbar.pack(fill="x",pady=(0,8))
+        tk.Button(toolbar,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
+        tk.Button(toolbar,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
         self.pages[name+"_tree"]=tree; self.pages[name+"_search"]=var
         self.refresh_summary_cards(name)
     def refresh_summary_cards(self,name):
@@ -412,6 +419,90 @@ class App(tk.Tk):
 
     def select_worker(self,name):
         t=self.pages[name+"_tree"]; s=t.selection(); self.selected_id=int(s[0]) if s else None
+
+    def copy_selected_rows(self, name=None):
+        name = name or self.current_view
+        tree = self.pages.get(name + "_tree")
+        if tree is None: return
+        selected = tree.selection()
+        if not selected:
+            messagebox.showinfo("Copy", "Select one or more rows first.", parent=self); return
+        lines = ["\\t".join(str(v) for v in tree.item(iid, "values")) for iid in selected]
+        self.clipboard_clear(); self.clipboard_append("\\n".join(lines)); self.update()
+        messagebox.showinfo("Copied", f"Copied {len(lines)} selected row(s).", parent=self)
+
+    def handle_copy(self, event=None):
+        widget = self.focus_get()
+        for key, tree in self.pages.items():
+            if key.endswith("_tree") and widget is tree:
+                self.copy_selected_rows(key[:-5])
+                return "break"
+        return None
+
+    def handle_undo(self, event=None):
+        widget = self.focus_get()
+        if isinstance(widget, tk.Text):
+            try: widget.edit_undo(); return "break"
+            except tk.TclError: return "break"
+        if not self.undo_stack:
+            return "break"
+        action = self.undo_stack.pop()
+        try:
+            if action["type"] == "edit":
+                for fid, value in action["before"].items():
+                    setv(self.c, action["worker_id"], fid, value)
+                self.c.commit(); self.refresh_all()
+                messagebox.showinfo("Undo", "The last saved worker edit was undone.", parent=self)
+            elif action["type"] == "delete":
+                for worker in action["workers"]:
+                    self.c.execute("INSERT INTO workers(id,archived,created_at) VALUES(?,?,?)",
+                                   (worker["id"], worker["archived"], worker["created_at"]))
+                    for fid, value in worker["values"].items(): setv(self.c, worker["id"], fid, value)
+                    for resume in worker["resumes"]:
+                        cols = ("id","worker_id","filename","stored_path","passport","name","badge","nationality","uploaded_at","archived")
+                        self.c.execute("INSERT INTO resumes("+",".join(cols)+") VALUES("+",".join("?" for _ in cols)+")",
+                                       tuple(resume[k] for k in cols))
+                    if worker["photo"]:
+                        self.c.execute("INSERT OR REPLACE INTO photos(worker_id,path) VALUES(?,?)",
+                                       (worker["id"], worker["photo"]["path"]))
+                self.c.commit(); self.refresh_all()
+                messagebox.showinfo("Undo", "The deleted worker record(s) were restored.", parent=self)
+        except Exception as exc:
+            self.undo_stack.append(action)
+            messagebox.showerror("Undo failed", str(exc), parent=self)
+        return "break"
+
+    def delete_selected_workers(self, name):
+        tree = self.pages.get(name + "_tree")
+        if tree is None: return
+        selected = tree.selection()
+        if not selected:
+            messagebox.showinfo("Delete", "Select one or more worker rows first.", parent=self); return
+        ids = [int(iid) for iid in selected]
+        if not messagebox.askyesno("Confirm delete",
+                f"Delete {len(ids)} selected worker record(s)?\\n\\nLinked resume records will also be removed from the list. Press Ctrl+Z to undo this deletion before closing the app.",
+                parent=self):
+            return
+        snapshots = []
+        try:
+            for wid in ids:
+                worker = self.c.execute("SELECT * FROM workers WHERE id=?", (wid,)).fetchone()
+                if not worker: continue
+                values = {row["field_id"]: row["value"] for row in self.c.execute(
+                    "SELECT field_id,value FROM values_store WHERE worker_id=?", (wid,)).fetchall()}
+                resumes = [dict(row) for row in self.c.execute("SELECT * FROM resumes WHERE worker_id=?", (wid,)).fetchall()]
+                photo_row = self.c.execute("SELECT path FROM photos WHERE worker_id=?", (wid,)).fetchone()
+                snapshots.append({"id":wid,"archived":worker["archived"],"created_at":worker["created_at"],
+                                  "values":values,"resumes":resumes,"photo":dict(photo_row) if photo_row else None})
+                self.c.execute("DELETE FROM resumes WHERE worker_id=?", (wid,))
+                self.c.execute("DELETE FROM workers WHERE id=?", (wid,))
+            self.c.commit()
+            if snapshots: self.undo_stack.append({"type":"delete","workers":snapshots})
+            self.selected_id = None; self.refresh_all()
+            messagebox.showinfo("Deleted", f"Deleted {len(snapshots)} worker record(s). Use Ctrl+Z to undo.", parent=self)
+        except Exception as exc:
+            self.c.rollback()
+            messagebox.showerror("Delete failed", str(exc), parent=self)
     def active_fields(self): return field_rows(self.c,False)
     def worker_form(self,wid=None):
         # Worker entry form: fixed field list, shown in two columns.
@@ -449,9 +540,9 @@ class App(tk.Tk):
         win.configure(bg="#000000")
         win.transient(self)
         win.grab_set()
-        win.resizable(False, False)
+        win.resizable(True, True)
 
-        outer = tk.Frame(win, bg="#000000", padx=24, pady=20)
+        outer = tk.Frame(win, bg="#000000", padx=8, pady=8)
         outer.pack(fill="both", expand=True)
         tk.Label(
             outer, text="WORKER DETAILS", bg="#000000", fg="#FFFFFF",
@@ -461,13 +552,12 @@ class App(tk.Tk):
         vars = {}
         for index, (label, field) in enumerate(fields):
             row, col = divmod(index, 2)
-            cell = tk.Frame(outer, bg="#000000")
-            cell.grid(row=row + 1, column=col, sticky="ew",
-                      padx=(0, 14) if col == 0 else (14, 0), pady=7)
+            cell = tk.Frame(outer, bg="#101010", highlightbackground="#777777", highlightthickness=1, bd=0, padx=10, pady=9)
+            cell.grid(row=row + 1, column=col, sticky="nsew", padx=4, pady=4)
             tk.Label(
                 cell, text=label, bg="#000000", fg="#FFFFFF",
-                font=("Segoe UI Semibold", 9)
-            ).pack(anchor="w", pady=(0, 4))
+                font=("Segoe UI", 11, "bold")
+            ).pack(anchor="w", pady=(0, 6))
             value = tk.StringVar(value=getv(self.c, wid, field["id"]) if wid else "")
             entry = tk.Entry(
                 cell, textvariable=value, bg="#FFFFFF", fg="#000000",
@@ -478,11 +568,13 @@ class App(tk.Tk):
             entry.pack(fill="x", ipady=7)
             vars[field["id"]] = value
 
-        outer.grid_columnconfigure(0, weight=1, uniform="worker_fields")
-        outer.grid_columnconfigure(1, weight=1, uniform="worker_fields")
+        outer.grid_columnconfigure(0, weight=1, uniform="worker_fields", minsize=360)
+        outer.grid_columnconfigure(1, weight=1, uniform="worker_fields", minsize=360)
+        for grid_row in range((len(fields) + 1) // 2): outer.grid_rowconfigure(grid_row + 1, weight=1)
 
         def save():
             vals = {fid: variable.get().strip() for fid, variable in vars.items()}
+            before_values = {fid: getv(self.c, wid, fid) for fid in vars} if wid is not None else {}
             agent_field = next((field for label, field in fields if field["name"] == "AGENT"), None)
             if agent_field:
                 vals[agent_field["id"]] = self.ensure_agent_name(vals.get(agent_field["id"], ""))
@@ -513,6 +605,8 @@ class App(tk.Tk):
                  getv(self.c, worker, by_name["NAT"]["id"]) if "NAT" in by_name else "", worker)
             )
             self.c.commit()
+            if wid is not None and before_values != vals:
+                self.undo_stack.append({"type":"edit","worker_id":worker,"before":before_values,"after":dict(vals)})
             # A newly typed agent immediately gets an AGENTS page and menu entry.
             if agent_field:
                 agent_name = vals.get(agent_field["id"], "")
