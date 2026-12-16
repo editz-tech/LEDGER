@@ -64,6 +64,39 @@ def verify_password(pw,stored):
         s,h=stored.split(":"); return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256",pw.encode(),bytes.fromhex(s),310000).hex(),h)
     except Exception: return False
 
+class PageStack(ttk.Frame):
+    """A page container with no tab bar; pages are selected by the app navigation."""
+    def __init__(self, master, **kwargs):
+        super().__init__(master, **kwargs)
+        self._pages=[]
+        self._current=None
+
+    def add(self, page, text=None):
+        if page not in self._pages:
+            self._pages.append(page)
+        page.pack_forget()
+
+    def select(self, page=None):
+        if page is None:
+            return str(self._current) if self._current is not None else ""
+        if isinstance(page, str):
+            page=self.nametowidget(page)
+        if page not in self._pages:
+            return ""
+        for item in self._pages:
+            item.pack_forget()
+        self._current=page
+        page.pack(fill="both", expand=True)
+        self.event_generate("<<NotebookTabChanged>>", when="tail")
+        return str(page)
+
+    def nametowidget(self, name):
+        for page in self._pages:
+            if str(page)==str(name):
+                return page
+        return super().nametowidget(name)
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
@@ -108,14 +141,14 @@ class App(tk.Tk):
         tk.Button(searchrow,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=13,pady=8,cursor="hand2").pack(side="left")
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
         self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(14,10))
-        self.nb=ttk.Notebook(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
+        # Use a plain page stack instead of ttk.Notebook so no secondary
+        # agent/options tab strip can appear under the main navigation.
+        self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
         self.pages={}
         self.build_dashboard_page()
         self.build_ledger_page("ALL")
         for a in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall(): self.build_ledger_page(a["name"])
         self.build_resume_page(); self.build_countdown_page(); self.build_admin_page(); self.build_payment_page()
-        # Keep the tab strip hidden for this widget as well as the base style.
-        self.nb.configure(style="TNotebook")
         self.nb.bind("<<NotebookTabChanged>>",self.tab_changed)
         self.build_navigation()
         self.refresh_all()
