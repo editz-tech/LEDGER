@@ -132,8 +132,8 @@ class App(tk.Tk):
         self.style.map("TButton",background=[("active","#3A3A3A"),("pressed","#505050")],foreground=[("active","#FFFFFF"),("pressed","#FFFFFF")])
         self.style.configure("Accent.TButton",background="#242424",foreground="#FFFFFF")
         self.style.map("Accent.TButton",background=[("active","#3A3A3A"),("pressed","#505050")],foreground=[("active","#FFFFFF"),("pressed","#FFFFFF")])
-        self.style.configure("Treeview",background="#000000",foreground="#FFFFFF",fieldbackground="#000000",rowheight=34,font=("Segoe UI",10),borderwidth=0)
-        self.style.configure("Treeview.Heading",background="#202020",foreground="#FFFFFF",font=("Segoe UI Semibold",9),padding=(9,11),relief="flat")
+        self.style.configure("Treeview",background="#080808",foreground="#FFFFFF",fieldbackground="#080808",rowheight=40,font=("Arial",10),borderwidth=1,relief="solid")
+        self.style.configure("Treeview.Heading",background="#292929",foreground="#FFFFFF",font=("Arial",11,"bold"),padding=(10,13),relief="raised",borderwidth=1)
         self.style.map("Treeview",background=[("selected","#444444")],foreground=[("selected","#FFFFFF")])
         # Remove the Notebook tab strip completely. All navigation is handled
         # by the single custom navigation row above the page content.
@@ -281,13 +281,13 @@ class App(tk.Tk):
         self.pages[name+"_cards"]=cards
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
         var=tk.StringVar()
-        tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground=self.colors["line"],highlightthickness=1); tablewrap.pack(fill="both",expand=True,pady=(0,4))
+        tablewrap=tk.Frame(f,bg=self.colors["panel"],highlightbackground="#666666",highlightthickness=1,bd=0); tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
         tree=ttk.Treeview(tablewrap,show="headings",selectmode="browse")
         y=ttk.Scrollbar(tablewrap,orient="vertical",command=tree.yview); x=ttk.Scrollbar(tablewrap,orient="horizontal",command=tree.xview)
         tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
-        tree.pack(fill="both",expand=True,padx=(10,0),pady=(0,8),side="left")
-        y.pack(side="right",fill="y",pady=(0,8))
-        x.pack(side="bottom",fill="x",padx=10,pady=(0,8))
+        tree.pack(fill="both",expand=True,padx=0,pady=0,side="left")
+        y.pack(side="right",fill="y",padx=0,pady=0)
+        x.pack(side="bottom",fill="x",padx=0,pady=0)
         tree.bind("<<TreeviewSelect>>",lambda e,n=name:self.select_worker(n))
         self.pages[name+"_tree"]=tree; self.pages[name+"_search"]=var
         self.refresh_summary_cards(name)
@@ -321,21 +321,21 @@ class App(tk.Tk):
         by_name={f["name"]:f for f in fields}
         # Compact worker table: PPT NO is the passport number.
         columns=[
-            ("sl","SL",None,58),
-            ("badge","BADGE","BADGE",105),
-            ("name","NAME","NAME",210),
-            ("ppt_no","PPT NO","PASSPORT",155),
-            ("nat","NAT","NAT",110),
-            ("cat","CAT","CATEGORY",110),
-            ("agent","AGENT","AGENT",160),
+            ("sl","SL",None,65),
+            ("badge","BADGE","BADGE",120),
+            ("name","NAME","NAME",240),
+            ("ppt_no","PPT NO","PASSPORT",180),
+            ("nat","NAT","NAT",130),
+            ("cat","CAT","CATEGORY",130),
+            ("agent","AGENT","AGENT",190),
         ]
         tree["columns"]=[item[0] for item in columns]
-        tree.tag_configure("row_even",background="#101010",foreground="#FFFFFF")
-        tree.tag_configure("row_odd",background="#1B1B1B",foreground="#FFFFFF")
+        tree.tag_configure("row_even",background="#111111",foreground="#FFFFFF")
+        tree.tag_configure("row_odd",background="#202020",foreground="#FFFFFF")
         tree.tag_configure("duplicate",background="#8B3030",foreground="#FFFFFF")
         for key,label,field_name,width in columns:
             tree.heading(key,text=label,anchor="center")
-            tree.column(key,width=width,minwidth=65,anchor="center",stretch=True)
+            tree.column(key,width=width,minwidth=65 if key=="sl" else 110,anchor="center",stretch=True)
         tree.delete(*tree.get_children())
         term=self.pages[name+"_search"].get().strip().casefold()
         all_ids=[row["id"] for row in self.c.execute(
@@ -359,9 +359,10 @@ class App(tk.Tk):
             if term and term not in " ".join(values_by_name.values()).casefold():
                 continue
             serial+=1
-            values=[serial]
+            # Explicit string serial avoids a blank first SL cell in some Tk builds.
+            values=[str(serial)]
             for key,label,field_name,width in columns[1:]:
-                values.append(values_by_name.get(field_name,"") if field_name else "")
+                values.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
             is_duplicate=any(key_counts[k].get(v,0)>1 for k,v in key_ids.get(wid,set()))
             row_tag="row_even" if serial%2==0 else "row_odd"
             tree.insert("","end",iid=str(wid),values=values,
