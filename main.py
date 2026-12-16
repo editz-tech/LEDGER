@@ -588,7 +588,8 @@ class App(tk.Tk):
             try:
                 self.c.execute("UPDATE fields SET name=? WHERE id=?",(name.strip().upper(),f["id"])); add_audit(self.c,"RENAME FIELD",f"{f['name']} -> {name}"); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
             except sqlite3.IntegrityError: messagebox.showerror("Duplicate","A field with that name already exists.")
-    def toggle_field(self):        f=self.field_selected()
+    def toggle_field(self):
+        f=self.field_selected()
         if f:self.c.execute("UPDATE fields SET visible=? WHERE id=?",(0 if f["visible"] else 1,f["id"])); add_audit(self.c,"TOGGLE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
     def move_field(self,step):
         f=self.field_selected()
