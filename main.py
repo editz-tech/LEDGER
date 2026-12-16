@@ -426,7 +426,7 @@ class App(tk.Tk):
             ).pack(anchor="w", pady=(0, 4))
             value = tk.StringVar(value=getv(self.c, wid, field["id"]) if wid else "")
             entry = tk.Entry(
-                cell, textvariable=value, bg="#000000", fg="#000000",
+                cell, textvariable=value, bg="#FFFFFF", fg="#000000",
                 insertbackground="#000000", relief="solid", bd=1,
                 highlightthickness=1, highlightbackground="#BDBDBD",
                 font=("Segoe UI", 10), width=27
@@ -462,8 +462,8 @@ class App(tk.Tk):
 
         tk.Button(
             outer, text="SAVE WORKER", command=save,
-            bg="#222222", fg="#000000", activebackground="#444444",
-            activeforeground="#000000", relief="flat",
+            bg="#222222", fg="#FFFFFF", activebackground="#444444",
+            activeforeground="#FFFFFF", relief="flat",
             font=("Segoe UI Semibold", 10), padx=22, pady=10,
             cursor="hand2"
         ).grid(row=(len(fields) + 1) // 2 + 1, column=0,
