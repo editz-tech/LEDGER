@@ -28,12 +28,15 @@ def connect():
     CREATE TABLE IF NOT EXISTS workers(id INTEGER PRIMARY KEY, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS fields(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, visible INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL, standard INTEGER NOT NULL DEFAULT 0, choices TEXT DEFAULT '', archived INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS values_store(worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE, field_id INTEGER NOT NULL REFERENCES fields(id), value TEXT, PRIMARY KEY(worker_id,field_id));
-    CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1, nationality TEXT NOT NULL DEFAULT '', contact_numbers TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, worker_id INTEGER REFERENCES workers(id), filename TEXT NOT NULL, stored_path TEXT NOT NULL, passport TEXT, name TEXT, badge TEXT, nationality TEXT, uploaded_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS photos(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
     """)
+    agent_columns={row["name"] for row in c.execute("PRAGMA table_info(agents)").fetchall()}
+    if "nationality" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN nationality TEXT NOT NULL DEFAULT ''")
+    if "contact_numbers" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN contact_numbers TEXT NOT NULL DEFAULT '[]'")
     if not c.execute("SELECT 1 FROM fields LIMIT 1").fetchone():
         for i,(n,k) in enumerate(STANDARD): c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
     for a in DEFAULT_AGENTS: c.execute("INSERT OR IGNORE INTO agents(name) VALUES(?)",(a,))
@@ -151,6 +154,7 @@ class App(tk.Tk):
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
         self.pages={}
         self.build_dashboard_page()
+        self.build_ledger_page("CORE")
         self.build_ledger_page("ALL")
         for a in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall(): self.build_ledger_page(a["name"])
         self.build_resume_page(); self.build_countdown_page(); self.build_admin_page(); self.build_payment_page()
@@ -164,9 +168,12 @@ class App(tk.Tk):
             command=self.edit_worker if target=="__EDIT_SELECTED_WORKER__" else lambda n=target:self.show_page(n)
             tk.Button(self.nav,text=label,command=command,bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
         nav_button("DASHBOARD","DASHBOARD")
+        nav_button("CORE","CORE")
         agents=tk.Menubutton(self.nav,text="AGENTS  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
         menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
         menu.add_command(label="ALL AGENTS",command=lambda:self.show_page("ALL"))
+        menu.add_command(label="ADD",command=self.add_agent)
+        menu.add_separator()
         for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
             name=row["name"]; menu.add_command(label=name,command=lambda n=name:self.show_page(n))
         agents.configure(menu=menu); agents.pack(side="left",padx=(0,7))
@@ -244,7 +251,8 @@ class App(tk.Tk):
     def build_ledger_page(self,name):
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
         heading=tk.Frame(f,bg=self.colors["bg"]); heading.pack(fill="x",pady=(4,12))
-        tk.Label(heading,text="WORKER DIRECTORY" if name=="ALL" else name+" / WORKERS",bg=self.colors["bg"],fg="#FFFFFF",font=("Segoe UI",16,"bold")).pack(anchor="w")
+        heading_text="CORE / ALL WORKER DETAILS" if name=="CORE" else ("WORKER DIRECTORY" if name=="ALL" else name+" / WORKERS")
+        tk.Label(heading,text=heading_text,bg=self.colors["bg"],fg="#FFFFFF",font=("Segoe UI",16,"bold")).pack(anchor="w")
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,16))
         self.pages[name+"_cards"]=cards
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,18))
@@ -314,7 +322,7 @@ class App(tk.Tk):
         for wid in all_ids:
             vals=[getv(self.c,wid,f["id"]) for f in fields]
             agent=next((v for f,v in zip(fields,vals) if f["name"]=="AGENT"),"")
-            if name!="ALL" and agent.casefold()!=name.casefold(): continue
+            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold(): continue
             if term and term not in " ".join(vals).casefold(): continue
             join=next((v for f,v in zip(fields,vals) if f["name"]=="JOINING DATE"),"")
             six,left,total=counters(join)
@@ -604,12 +612,42 @@ class App(tk.Tk):
         if messagebox.askyesno("Archive field","Archive this field? Existing values are retained in the database."):
             self.c.execute("UPDATE fields SET archived=1,visible=0 WHERE id=?",(f["id"],)); add_audit(self.c,"ARCHIVE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
     def add_agent(self):
-        name=simpledialog.askstring("New agent","Agent tab name:",parent=self)
-        if not name:return
-        try:
-            self.c.execute("INSERT INTO agents(name) VALUES(?)",(name.strip().upper(),)); add_audit(self.c,"ADD AGENT",name); self.c.commit()
-            self.build_ledger_page(name.strip().upper()); self.build_navigation(); self.refresh_all()
-        except sqlite3.IntegrityError: messagebox.showerror("Exists","That agent already exists.")
+        win=tk.Toplevel(self); win.title("ADD AGENT"); win.geometry("520x560"); win.configure(bg="#000000"); win.transient(self); win.grab_set()
+        body=tk.Frame(win,bg="#000000"); body.pack(fill="both",expand=True,padx=24,pady=22)
+        tk.Label(body,text="ADD NEW AGENT",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(anchor="w",pady=(0,18))
+        def field(label):
+            tk.Label(body,text=label,bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",10)).pack(anchor="w",pady=(8,4))
+            entry=tk.Entry(body,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=("Segoe UI",11),relief="solid",bd=1)
+            entry.pack(fill="x",ipady=7)
+            return entry
+        name_entry=field("NAME")
+        nationality_entry=field("NATIONALITY")
+        tk.Label(body,text="CONTACT NUMBERS",bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",10)).pack(anchor="w",pady=(14,5))
+        contacts_frame=tk.Frame(body,bg="#000000"); contacts_frame.pack(fill="x")
+        contact_entries=[]
+        def add_contact():
+            row=tk.Frame(contacts_frame,bg="#000000"); row.pack(fill="x",pady=3)
+            entry=tk.Entry(row,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=("Segoe UI",11),relief="solid",bd=1)
+            entry.pack(side="left",fill="x",expand=True,ipady=6)
+            contact_entries.append(entry)
+            if len(contact_entries)>1:
+                tk.Button(row,text="−",command=lambda:(row.destroy(),contact_entries.remove(entry)),bg="#242424",fg="#FFFFFF",font=("Segoe UI",11,"bold"),width=3,relief="flat").pack(side="left",padx=(6,0))
+        add_contact()
+        tk.Button(body,text="+  ADD ANOTHER CONTACT",command=add_contact,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=12,pady=8).pack(anchor="w",pady=(8,18))
+        def save_agent():
+            name=name_entry.get().strip().upper()
+            nationality=nationality_entry.get().strip()
+            contacts=[entry.get().strip() for entry in contact_entries if entry.winfo_exists() and entry.get().strip()]
+            if not name:
+                messagebox.showwarning("Name required","Enter the agent name.",parent=win); name_entry.focus_set(); return
+            try:
+                self.c.execute("INSERT INTO agents(name,nationality,contact_numbers) VALUES(?,?,?)",(name,nationality,json.dumps(contacts)))
+                add_audit(self.c,"ADD AGENT",name); self.c.commit()
+                self.build_ledger_page(name); self.build_navigation(); self.refresh_all(); win.destroy()
+                messagebox.showinfo("Agent added",f"{name} was added successfully.",parent=self)
+            except sqlite3.IntegrityError:
+                messagebox.showerror("Already exists","An agent with this name already exists.",parent=win)
+        tk.Button(body,text="SAVE AGENT",command=save_agent,bg="#303030",fg="#FFFFFF",activebackground="#484848",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",10),padx=18,pady=10).pack(anchor="e",pady=10)
     def change_password(self):
         old=simpledialog.askstring("Current password","Current password:",show="*",parent=self)
         row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
