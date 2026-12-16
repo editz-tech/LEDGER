@@ -6,7 +6,7 @@ from datetime import date, datetime
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 
-APP_NAME = "HIRING LEDGER PRO"
+APP_NAME = "V-CORE"
 BASE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "HiringLedgerPro"
 FILES = BASE / "files"
 RESUMES = FILES / "resumes"
@@ -84,43 +84,119 @@ class App(tk.Tk):
         self.style.configure("TNotebook.Tab",padding=(16,10),background="#242424",foreground="#FFFFFF",font=("Segoe UI Semibold",9),borderwidth=0)
         self.style.map("TNotebook.Tab",background=[("selected",self.colors["navy"])],foreground=[("selected","white")])
         self.protocol("WM_DELETE_WINDOW",self.destroy)
-        self.header=tk.Frame(self,bg="#000000",height=114); self.header.pack(fill="x",padx=26); self.header.pack_propagate(False)
-        brand=tk.Frame(self.header,bg="#000000"); brand.pack(side="left",fill="y")
-        titles=tk.Frame(brand,bg="#000000"); titles.pack(side="left",anchor="w")
-        tk.Label(titles,text=APP_NAME,bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(anchor="w",pady=(27,13))
-        tk.Label(titles,text="WORKFORCE MANAGEMENT / RECRUITMENT OPERATIONS",bg="#000000",fg="#FFFFFF",font=("Segoe UI",9)).pack(anchor="w")
-        tk.Button(self.header,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=11,pady=4,cursor="hand2").pack(side="right",anchor="n",pady=(28,0))
+        self.header=tk.Frame(self,bg="#000000",height=116); self.header.pack(fill="x",padx=26); self.header.pack_propagate(False)
+        self.logo_image=None
+        try:
+            from PIL import Image, ImageTk
+            from vcore_logo import VCORE_LOGO_B64
+            logo=Image.open(io.BytesIO(base64.b64decode(VCORE_LOGO_B64))).convert("RGB")
+            logo.thumbnail((250,110),Image.Resampling.LANCZOS)
+            self.logo_image=ImageTk.PhotoImage(logo)
+            tk.Label(self.header,image=self.logo_image,bg="#000000",bd=0).pack(side="left",anchor="w")
+        except Exception:
+            tk.Label(self.header,text="V-CORE",bg="#000000",fg="#FFFFFF",font=("Segoe UI",25,"bold")).pack(side="left",anchor="w")
+        right=tk.Frame(self.header,bg="#000000"); right.pack(side="right",fill="y")
+        searchrow=tk.Frame(right,bg="#000000"); searchrow.pack(anchor="e",pady=(29,0))
+        self.global_search_var=tk.StringVar()
+        search=tk.Entry(searchrow,textvariable=self.global_search_var,bg="#FFFFFF",fg="#000000",insertbackground="#000000",relief="solid",bd=1,font=("Segoe UI",11),width=32)
+        search.pack(side="left",ipady=8,padx=(0,9))
+        search.insert(0,"Search name / badge / passport...")
+        search.bind("<FocusIn>",lambda e: search.delete(0,"end") if search.get()=="Search name / badge / passport..." else None)
+        search.bind("<Return>",lambda e:self.run_global_search())
+        tk.Button(searchrow,text="SEARCH",command=self.run_global_search,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=11,pady=8,cursor="hand2").pack(side="left",padx=(0,9))
+        tk.Button(searchrow,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=13,pady=8,cursor="hand2").pack(side="left")
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
-        self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(19,10))
-        self.nb=ttk.Notebook(self,style="Hidden.TNotebook"); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
+        self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(14,10))
         self.style.layout("Hidden.TNotebook",[("Notebook.client",{"sticky":"nswe"})])
+        self.nb=ttk.Notebook(self,style="Hidden.TNotebook"); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
         self.pages={}
+        self.build_dashboard_page()
         self.build_ledger_page("ALL")
         for a in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall(): self.build_ledger_page(a["name"])
-        self.build_resume_page(); self.build_countdown_page(); self.build_admin_page()
+        self.build_resume_page(); self.build_countdown_page(); self.build_admin_page(); self.build_payment_page()
         self.build_navigation()
         self.nb.bind("<<NotebookTabChanged>>",self.tab_changed)
         self.refresh_all()
+        self.show_page("DASHBOARD")
     def build_navigation(self):
-        agents=[r["name"] for r in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall()]
-        primary=["ALL"]+[a for a in ("RAMEES","BASIL","MOHSIN","HAROON") if a in agents]
-        for name in primary:
-            if name in self.pages:
-                tk.Button(self.nav,text=name,command=lambda n=name:self.show_page(n),bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,highlightthickness=0,font=("Segoe UI Semibold",9),padx=12,pady=9,cursor="hand2").pack(side="left",padx=(0,6))
-        remaining=[a for a in agents if a not in primary]
-        if remaining:
-            more=tk.Menubutton(self.nav,text="MORE  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=9,cursor="hand2")
-            menu=tk.Menu(more,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
-            for name in remaining: menu.add_command(label=name,command=lambda n=name:self.show_page(n))
-            more.configure(menu=menu); more.pack(side="left",padx=(0,6))
-        for label,target in (("RESUMES","RESUME LIBRARY"),("COUNTDOWN","SIX-MONTH COUNTDOWN")):
-            tk.Button(self.nav,text=label,command=lambda n=target:self.show_page(n),bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=9,cursor="hand2").pack(side="left",padx=(0,6))
+        for child in self.nav.winfo_children(): child.destroy()
+        def nav_button(label,target):
+            tk.Button(self.nav,text=label,command=lambda n=target:self.show_page(n),bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
+        nav_button("DASHBOARD","DASHBOARD")
+        workers=tk.Menubutton(self.nav,text="WORKERS  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
+        menu=tk.Menu(workers,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
+        menu.add_command(label="ALL WORKERS",command=lambda:self.show_page("ALL"))
+        for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
+            name=row["name"]; menu.add_command(label=name,command=lambda n=name:self.show_page(n))
+        workers.configure(menu=menu); workers.pack(side="left",padx=(0,7))
+        nav_button("RESUMES","RESUME LIBRARY")
+        nav_button("COUNTDOWN","SIX-MONTH COUNTDOWN")
+        nav_button("ADMIN","ADMIN SETTINGS")
 
     def show_page(self,name):
         page=self.pages.get(name)
         if page is None:return
         self.nb.select(page)
         self.current_view=name
+
+    def build_dashboard_page(self):
+        f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
+        title=tk.Frame(f,bg="#000000"); title.pack(fill="x",pady=(8,12))
+        tk.Label(title,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(anchor="w")
+        body=tk.Frame(f,bg="#000000"); body.pack(fill="both",expand=True)
+        # Keep the main dashboard workspace uncluttered as requested.
+        payment=tk.Frame(body,bg="#111111",highlightbackground="#555555",highlightthickness=1,width=260,height=170,cursor="hand2")
+        payment.pack(side="right",anchor="ne",padx=14,pady=8); payment.pack_propagate(False)
+        tk.Label(payment,text="$",bg="#111111",fg="#FFFFFF",font=("Segoe UI",32,"bold")).pack(pady=(22,0))
+        tk.Label(payment,text="PAYMENT DETAILS",bg="#111111",fg="#FFFFFF",font=("Segoe UI Semibold",11)).pack(pady=(0,5))
+        tk.Label(payment,text="PASSWORD PROTECTED",bg="#111111",fg="#AAAAAA",font=("Segoe UI",8)).pack()
+        for widget in payment.winfo_children(): widget.bind("<Button-1>",lambda e:self.open_payment_details())
+        payment.bind("<Button-1>",lambda e:self.open_payment_details())
+
+    def run_global_search(self):
+        query=self.global_search_var.get().strip()
+        if query=="Search name / badge / passport...": query=""
+        self.show_page("ALL")
+        var=self.pages.get("ALL_search")
+        if var is not None:
+            var.set(query)
+            self.refresh_page("ALL")
+
+    def build_payment_page(self):
+        f=ttk.Frame(self.nb); self.nb.add(f,text="PAYMENT DETAILS"); self.pages["PAYMENT DETAILS"]=f
+        header=tk.Frame(f,bg="#000000"); header.pack(fill="x",pady=(8,14))
+        tk.Label(header,text="PAYMENT DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(side="left")
+        ttk.Button(header,text="BACK TO DASHBOARD",command=lambda:self.show_page("DASHBOARD")).pack(side="right")
+        self.payment_tree=ttk.Treeview(f,columns=("name","badge","company","payment","comp"),show="headings")
+        for key,label,width in (("name","WORKER NAME",240),("badge","BADGE",140),("company","COMPANY",180),("payment","PAYMENT ($)",160),("comp","COMPENSATION ($)",180)):
+            self.payment_tree.heading(key,text=label); self.payment_tree.column(key,width=width,anchor="w")
+        self.payment_tree.pack(fill="both",expand=True,padx=4,pady=8)
+        self.refresh_payment_details()
+
+    def refresh_payment_details(self):
+        if not hasattr(self,"payment_tree"): return
+        tree=self.payment_tree; tree.delete(*tree.get_children())
+        fields=field_rows(self.c); by={f["name"]:f["id"] for f in fields}
+        for row in self.c.execute("SELECT id FROM workers WHERE archived=0 ORDER BY id"):
+            wid=row["id"]
+            name=getv(self.c,wid,by.get("NAME",-1)); badge=getv(self.c,wid,by.get("BADGE",-1))
+            company=getv(self.c,wid,by.get("COMPANY",-1))
+            payment=getv(self.c,wid,by.get("PAYMENT",-1)).strip(); comp=getv(self.c,wid,by.get("COMP",-1)).strip()
+            def dollars(value):
+                if not value:return "—"
+                return value if value.startswith("$") else "$"+value
+            tree.insert("","end",iid=str(wid),values=(name,badge,company,dollars(payment),dollars(comp)))
+
+    def open_payment_details(self):
+        row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
+        if not row:
+            messagebox.showwarning("Password required","Set an administrator password in ADMIN before opening Payment Details.",parent=self)
+            self.admin_login(); return
+        pw=simpledialog.askstring("Payment Details","Enter administrator password to view payment details:",show="*",parent=self)
+        if pw is None:return
+        if not verify_password(pw,row["value"]):
+            messagebox.showerror("Access denied","Incorrect password. Payment details remain locked.",parent=self); return
+        self.refresh_payment_details(); self.show_page("PAYMENT DETAILS")
 
     def build_ledger_page(self,name):
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
@@ -444,6 +520,7 @@ class App(tk.Tk):
             self.admin=True
         self.admin_status.configure(text="Administrator signed in")
         self.show_admin_controls()
+        self.show_page("ADMIN SETTINGS")
     def show_admin_controls(self):
         for w in self.admin_controls.winfo_children():w.destroy()
         top=ttk.Frame(self.admin_controls);top.pack(fill="x",pady=6)
@@ -506,7 +583,7 @@ class App(tk.Tk):
         if not name:return
         try:
             self.c.execute("INSERT INTO agents(name) VALUES(?)",(name.strip().upper(),)); add_audit(self.c,"ADD AGENT",name); self.c.commit()
-            self.build_ledger_page(name.strip().upper()); self.refresh_all()
+            self.build_ledger_page(name.strip().upper()); self.build_navigation(); self.refresh_all()
         except sqlite3.IntegrityError: messagebox.showerror("Exists","That agent already exists.")
     def change_password(self):
         old=simpledialog.askstring("Current password","Current password:",show="*",parent=self)
