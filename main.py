@@ -1,6 +1,6 @@
 """HIRING LEDGER PRO - offline-first Windows desktop application."""
 from __future__ import annotations
-import os, sys, sqlite3, shutil, hashlib, hmac, secrets, calendar, csv, json, subprocess, platform, base64, io
+import os, sys, sqlite3, shutil, hashlib, hmac, secrets, calendar, csv, json, subprocess, platform, base64, io, base64, io
 from pathlib import Path
 from datetime import date, datetime
 import tkinter as tk
