@@ -174,6 +174,7 @@ class App(tk.Tk):
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
         self.pages={}
+        self.sync_agent_directory()
         self.build_dashboard_page()
         self.build_ledger_page("CORE")
         self.build_ledger_page("ALL")
@@ -333,8 +334,8 @@ class App(tk.Tk):
         tree.tag_configure("row_odd",background="#1B1B1B",foreground="#FFFFFF")
         tree.tag_configure("duplicate",background="#8B3030",foreground="#FFFFFF")
         for key,label,field_name,width in columns:
-            tree.heading(key,text=label)
-            tree.column(key,width=width,minwidth=65,anchor="center" if key=="sl" else "w",stretch=True)
+            tree.heading(key,text=label,anchor="center")
+            tree.column(key,width=width,minwidth=65,anchor="center",stretch=True)
         tree.delete(*tree.get_children())
         term=self.pages[name+"_search"].get().strip().casefold()
         all_ids=[row["id"] for row in self.c.execute(
@@ -379,6 +380,35 @@ class App(tk.Tk):
             self.refresh_page(name)
         if hasattr(self,"resume_tree"): self.search_resumes()
         if hasattr(self,"count_tree"): self.refresh_countdown()
+        if hasattr(self,"payment_tree"): self.refresh_payment_details()
+    def ensure_agent_name(self, raw_name):
+        """Register an agent typed in Worker Details without overwriting its profile."""
+        name = (raw_name or "").strip()
+        if not name:
+            return ""
+        existing = self.c.execute(
+            "SELECT name FROM agents WHERE name=? COLLATE NOCASE LIMIT 1", (name,)
+        ).fetchone()
+        if existing:
+            canonical = existing["name"]
+            self.c.execute("UPDATE agents SET active=1 WHERE name=?", (canonical,))
+            return canonical
+        canonical = name.upper()
+        self.c.execute("INSERT OR IGNORE INTO agents(name,active) VALUES(?,1)", (canonical,))
+        return canonical
+
+    def sync_agent_directory(self):
+        """Backfill the AGENTS directory from every saved worker AGENT value."""
+        fields = {f["name"]: f["id"] for f in field_rows(self.c)}
+        agent_id = fields.get("AGENT")
+        if agent_id is None:
+            return
+        for row in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall():
+            name = getv(self.c, row["id"], agent_id)
+            if name:
+                self.ensure_agent_name(name)
+        self.c.commit()
+
     def select_worker(self,name):
         t=self.pages[name+"_tree"]; s=t.selection(); self.selected_id=int(s[0]) if s else None
     def active_fields(self): return field_rows(self.c,False)
@@ -452,6 +482,9 @@ class App(tk.Tk):
 
         def save():
             vals = {fid: variable.get().strip() for fid, variable in vars.items()}
+            agent_field = next((field for label, field in fields if field["name"] == "AGENT"), None)
+            if agent_field:
+                vals[agent_field["id"]] = self.ensure_agent_name(vals.get(agent_field["id"], ""))
             if wid is None:
                 cur = self.c.execute(
                     "INSERT INTO workers(created_at) VALUES(?)",
@@ -469,7 +502,22 @@ class App(tk.Tk):
                         return
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
+            # Keep resume-library search metadata synchronized with the worker record.
+            by_name = {field["name"]: field for field in field_rows(self.c)}
+            self.c.execute(
+                "UPDATE resumes SET passport=?,name=?,badge=?,nationality=? WHERE worker_id=?",
+                (getv(self.c, worker, by_name["PASSPORT"]["id"]) if "PASSPORT" in by_name else "",
+                 getv(self.c, worker, by_name["NAME"]["id"]) if "NAME" in by_name else "",
+                 getv(self.c, worker, by_name["BADGE"]["id"]) if "BADGE" in by_name else "",
+                 getv(self.c, worker, by_name["NAT"]["id"]) if "NAT" in by_name else "", worker)
+            )
             self.c.commit()
+            # A newly typed agent immediately gets an AGENTS page and menu entry.
+            if agent_field:
+                agent_name = vals.get(agent_field["id"], "")
+                if agent_name and agent_name not in self.pages:
+                    self.build_ledger_page(agent_name)
+                self.build_navigation()
             win.destroy()
             self.refresh_all()
 
