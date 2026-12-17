@@ -299,6 +299,12 @@ class App(tk.Tk):
         toolbar.pack(fill="x",padx=0,pady=(0,7))
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
+        letter_band=tk.Frame(tablewrap,bg="#303030",height=20)
+        letter_band.pack(fill="x",side="top")
+        letter_band.pack_propagate(False)
+        tk.Frame(letter_band,bg="#252525",width=48).pack(side="left",fill="y")
+        letter_canvas=tk.Canvas(letter_band,bg="#303030",height=20,highlightthickness=0,bd=0)
+        letter_canvas.pack(side="left",fill="both",expand=True)
         sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
                     show_row_index=True,row_index_width=48,row_index_align="center",
                     row_index_bg="#252525",row_index_fg="#FFFFFF",
@@ -311,6 +317,7 @@ class App(tk.Tk):
                     default_row_height=34,auto_resize_columns=95,
                     frame_bg="#000000")
         self._bind_heading_column_selection(sheet,name)
+        self._install_column_letter_band(sheet,letter_canvas,name)
         sheet.enable_bindings("single_select","drag_select","row_select","column_select",
                               "ctrl_select","copy","column_width_resize",
                               "double_click_column_resize","arrowkeys","select_all")
@@ -417,32 +424,55 @@ class App(tk.Tk):
             self.refresh_page(name)
         return changed
 
-    def _bind_heading_column_selection(self,sheet,name):
-        """Keep native field headings visible; clicking a heading selects only its column."""
-        canvas=sheet.CH
-        if getattr(canvas,"_vcore_heading_select",False):return
-        canvas._vcore_heading_select=True
-
-        def choose_column(event):
+    def _install_column_letter_band(self,sheet,canvas,name):
+        """Draw A-G above native field headings using live column geometry."""
+        letters=("A","B","C","D","E","F","G")
+        def redraw(_event=None):
             try:
-                x=canvas.canvasx(event.x)
+                canvas.delete("column_letter")
                 positions=list(sheet.MT.col_positions)
-                for col in range(min(7,len(positions)-1)):
-                    left,right=positions[col],positions[col+1]
-                    # Do not steal clicks on the column resize divider.
-                    if col<len(positions)-2 and abs(x-right)<=5:
-                        return
-                    if left<=x<right:
-                        sheet.select_column(col)
-                        sheet.refresh()
-                        return "break"
-            except Exception:
-                return
+                offset=sheet.CH.canvasx(0)
+                for col,letter in enumerate(letters):
+                    if col+1>=len(positions):break
+                    left=positions[col]-offset
+                    right=positions[col+1]-offset
+                    canvas.create_rectangle(left,0,right,20,fill="#303030",
+                                            outline="#666666",tags="column_letter")
+                    canvas.create_text((left+right)/2,10,text=letter,
+                                       fill="#D7D7D7",font=("Segoe UI",8,"bold"),
+                                       tags="column_letter")
+            except (tk.TclError,IndexError,TypeError,AttributeError):
+                pass
+        canvas.bind("<Configure>",redraw,add="+")
+        sheet.MT.bind("<Configure>",redraw,add="+")
+        sheet.CH.bind("<Configure>",redraw,add="+")
+        def choose_letter(event):
+            col=self._column_at_x(sheet,canvas.canvasx(event.x))
+            if col is not None:
+                self._select_sheet_column(name,col)
+                return "break"
             return "break"
+        canvas.bind("<Button-1>",choose_letter)
+        sheet.after_idle(redraw)
 
-        # No canvas redraw override or painted overlay: tksheet draws the
-        # actual SL/BADGE/NAME/PPT NO/NAT/CAT/AGENT headings itself.
-        canvas.bind("<Button-1>",choose_column,add="+")
+    def _column_at_x(self,sheet,x):
+        try:
+            positions=list(sheet.MT.col_positions)
+            for col in range(min(7,len(positions)-1)):
+                if positions[col]<=x<positions[col+1]:return col
+        except Exception:pass
+        return None
+
+    def _bind_heading_column_selection(self,sheet,name):
+        """Clicking SL/BADGE/NAME/etc selects only that column."""
+        canvas=sheet.CH
+        def choose_column(event):
+            col=self._column_at_x(sheet,canvas.canvasx(event.x))
+            if col is not None:
+                self._select_sheet_column(name,col)
+            return "break"
+        # Run before the widget's class binding and stop default row/cell handling.
+        canvas.bind("<Button-1>",choose_column)
 
     def _select_sheet_all(self,name):
         sheet=self.pages.get(name+"_tree")
@@ -450,9 +480,12 @@ class App(tk.Tk):
 
     def _select_sheet_column(self,name,col):
         sheet=self.pages.get(name+"_tree")
-        if sheet:
+        if sheet and col is not None and 0<=col<7:
+            sheet.deselect("all")
             sheet.select_column(col)
             sheet.refresh()
+            self.remember_sheet_target(name)
+            self.select_worker(name)
 
     def _sheet_context_menu(self,name,event):
         sheet=self.pages.get(name+"_tree")
