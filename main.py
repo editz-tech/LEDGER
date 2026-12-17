@@ -300,7 +300,9 @@ class App(tk.Tk):
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
         sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
-                    show_row_index=False,theme="dark",font=("Arial",10,"normal"),
+                    show_row_index=True,row_index_width=48,row_index_align="center",
+                    row_index_bg="#252525",row_index_fg="#FFFFFF",
+                    theme="dark",font=("Arial",10,"normal"),
                     header_font=("Segoe UI",10,"bold"),default_column_width=150,
                     show_vertical_grid=True,show_horizontal_grid=True,
                     table_bg="#111111",table_fg="#FFFFFF",table_grid_fg="#666666",
@@ -317,8 +319,9 @@ class App(tk.Tk):
         sheet.extra_bindings("column_select",lambda event,n=name:self.remember_sheet_target(n,event))
         sheet.pack(fill="both",expand=True)
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
-        tk.Button(actions,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
-        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
+        tk.Button(actions,text="EDIT SELECTED",command=lambda n=name:self.edit_selected_worker(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
+        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
+        tk.Button(actions,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
         self.pages[name+"_tree"]=sheet; self.pages[name+"_search"]=tk.StringVar()
         self.ledger_row_ids=getattr(self,"ledger_row_ids",{})
         self.ledger_row_ids[name]=[]
@@ -372,22 +375,13 @@ class App(tk.Tk):
         self._ribbon_btn(g,"Top Align",lambda:self._set_vertical_alignment(name,"top"))
         self._ribbon_btn(g,"Middle Align",lambda:self._set_vertical_alignment(name,"middle"))
         self._ribbon_btn(g,"Bottom Align",lambda:self._set_vertical_alignment(name,"bottom"))
-        g=self._ribbon_group(bar,"NUMBER")
-        self._ribbon_btn(g,"Currency",lambda:self.ribbon_number_format(name,"Currency"))
-        self._ribbon_btn(g,"Percent",lambda:self.ribbon_number_format(name,"Percent"))
-        self._ribbon_btn(g,"Decimal",lambda:self.ribbon_number_format(name,"Decimal"))
-        g=self._ribbon_group(bar,"STYLES")
-        self._ribbon_btn(g,"Conditional",lambda:self.ribbon_conditional(name))
-        self._ribbon_btn(g,"Format table",lambda:self.ribbon_format_table(name))
-        self._ribbon_btn(g,"Cell styles",lambda:self.ribbon_cell_styles(name))
         g=self._ribbon_group(bar,"CELLS")
         self._ribbon_btn(g,"Insert row",self.add_worker)
         self._ribbon_btn(g,"Delete row",lambda:self.delete_selected_workers(name))
         self._ribbon_btn(g,"Auto fit",lambda:self.ribbon_autofit(name))
         g=self._ribbon_group(bar,"EDITING")
-        self._ribbon_btn(g,"AutoSum",lambda:self.ribbon_autosum(name))
         self._ribbon_btn(g,"Fill down",lambda:self.ribbon_fill_down(name))
-        self._ribbon_btn(g,"Clear",lambda:self.ribbon_clear(name))
+        self._ribbon_btn(g,"Clear ▾",lambda:self.ribbon_clear_menu(name))
         self._ribbon_btn(g,"Sort",lambda:self.ribbon_sort(name))
         self._ribbon_btn(g,"Find",lambda:self.ribbon_find(name))
 
@@ -437,11 +431,64 @@ class App(tk.Tk):
         count=self._ribbon_write_cells(name,updates)
         messagebox.showinfo("Paste",f"Pasted {count} cell value(s).",parent=self)
 
-    def ribbon_clear(self,name):
-        cells=self._ribbon_cells(name)
-        if not cells:messagebox.showinfo("Clear","Select cells or rows first.",parent=self);return
+    def ribbon_clear_menu(self,name):
+        menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
+                     activebackground="#454545",activeforeground="#FFFFFF")
+        menu.add_command(label="Clear selected cells",command=lambda:self.ribbon_clear_scope(name,"cells"))
+        menu.add_command(label="Clear current row",command=lambda:self.ribbon_clear_scope(name,"current_row"))
+        menu.add_command(label="Clear selected rows",command=lambda:self.ribbon_clear_scope(name,"rows"))
+        menu.add_separator()
+        menu.add_command(label="Clear current column",command=lambda:self.ribbon_clear_scope(name,"current_column"))
+        menu.add_command(label="Clear selected columns",command=lambda:self.ribbon_clear_scope(name,"columns"))
+        try:menu.tk_popup(self.winfo_pointerx(),self.winfo_pointery())
+        finally:menu.grab_release()
+
+    def ribbon_clear_scope(self,name,scope):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        row_ids=self.ledger_row_ids.get(name,[])
+        targets=self._selection_targets(name)
+        current=sheet.get_currently_selected()
+        rows=set();cols=set();cells=set()
+        if scope=="cells":
+            cells=set(targets["cells"])
+            if not cells and current:cells.add((current.row,current.column))
+        elif scope=="current_row":
+            if current:rows={current.row}
+            else:rows=set(targets["rows"])
+        elif scope=="rows":
+            rows=set(targets["rows"])
+            if not rows and current:rows={current.row}
+        elif scope=="current_column":
+            if current:cols={current.column}
+            else:cols=set(targets["columns"])
+        elif scope=="columns":
+            cols=set(targets["columns"])
+            if not cols and current:cols={current.column}
+        if rows:cells.update((r,c) for r in rows for c in range(1,7))
+        if cols:cells.update((r,c) for r in range(len(row_ids)) for c in cols if c>0)
+        cells={(r,c) for r,c in cells if 0<=r<len(row_ids) and 0<c<7}
+        if not cells:
+            messagebox.showinfo("Clear","Select a row, column or cell first.",parent=self);return
         count=self._ribbon_write_cells(name,{cell:"" for cell in cells})
         messagebox.showinfo("Clear",f"Cleared {count} cell value(s).",parent=self)
+
+    def ribbon_clear(self,name):
+        self.ribbon_clear_scope(name,"cells")
+
+    def edit_selected_worker(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        rows=sorted(sheet.get_selected_rows())
+        if not rows:
+            current=sheet.get_currently_selected()
+            rows=[current.row] if current else []
+        row_ids=self.ledger_row_ids.get(name,[])
+        ids=[row_ids[r] for r in rows if 0<=r<len(row_ids)]
+        if len(ids)!=1:
+            messagebox.showinfo("Edit worker","Select exactly one worker row using the selection column, then click EDIT SELECTED.",parent=self);return
+        self.selected_id=ids[0]
+        self.worker_form(self.selected_id)
 
     def ribbon_change_font_size(self,name,step):
         row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
