@@ -429,6 +429,30 @@ class App(tk.Tk):
             self.refresh_page(name)
         return changed
 
+    def _saved_sheet_column_widths(self,name):
+        """Return this ledger view's saved column widths, or its standard defaults."""
+        defaults=[65,120,240,180,130,130,190]
+        row=self.c.execute("SELECT value FROM settings WHERE key=?",
+                           ("column_widths:"+str(name),)).fetchone()
+        if not row:
+            return defaults
+        try:
+            saved=json.loads(row["value"])
+            if not isinstance(saved,list) or len(saved)!=7:
+                return defaults
+            return [max(45,int(value)) for value in saved]
+        except (TypeError,ValueError,json.JSONDecodeError):
+            return defaults
+
+    def _save_sheet_column_widths(self,name,sheet):
+        """Persist the seven displayed widths in the local SQLite settings database."""
+        widths=[max(45,int(sheet.column_width(column=i))) for i in range(7)]
+        self.c.execute(
+            "INSERT INTO settings(key,value) VALUES(?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            ("column_widths:"+str(name),json.dumps(widths)))
+        self.c.commit()
+
     def _set_sheet_column_width(self,sheet,col,width):
         """Set one shared tksheet column width for header and every data row."""
         width=max(45,int(width))
@@ -516,6 +540,13 @@ class App(tk.Tk):
             return "break"
         def release(_event):
             if resize["column"] is not None:
+                # Save only after the drag is complete. SQLite keeps these
+                # widths across refreshes and application restarts.
+                try:
+                    self._save_sheet_column_widths(name,sheet)
+                    self.set_toolbar_hint("Column widths saved as your default")
+                except Exception as exc:
+                    self.set_toolbar_hint("Could not save column widths: "+str(exc))
                 resize["column"]=None
                 resize["widths"]=None
                 redraw()
@@ -1287,7 +1318,9 @@ class App(tk.Tk):
         # Explicitly unhide all data rows in case a previous view/format action
         # left a row hidden. Reapply saved row/cell formatting below.
         sheet.display_rows("all",redraw=False)
-        sheet.set_column_widths([65,120,240,180,130,130,190])
+        # Restore this view's saved widths after every data refresh. The
+        # saved values override defaults and remain in SQLite after app restart.
+        sheet.set_column_widths(self._saved_sheet_column_widths(name))
         sheet.table_align("center",redraw=False)
         # Reapply persistent view-level font preferences.
         view=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
