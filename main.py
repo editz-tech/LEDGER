@@ -479,9 +479,10 @@ class App(tk.Tk):
             try:
                 positions=list(sheet.MT.col_positions)
                 offset=sheet.CH.canvasx(0)
-                # A boundary after column A is index 1, etc. Do not resize
-                # the outside edges of the first/last column.
-                for boundary in range(1,min(7,len(positions)-1)):
+                # Each letter-band separator controls the column on
+                # its left, including the final right edge of column G.
+                # This band is the only resize handle; keep the grid itself inert.
+                for boundary in range(1,min(8,len(positions))):
                     if abs(x-(positions[boundary]-offset))<=6:
                         return boundary-1
             except Exception:
