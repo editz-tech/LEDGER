@@ -531,39 +531,83 @@ class App(tk.Tk):
         return None
 
     def _bind_heading_column_selection(self,sheet,name):
-        """Select headings without blocking native full-column resize drags."""
+        """Excel-like header selection plus real drag resizing on the table header."""
         canvas=sheet.CH
+        drag={"column":None,"start_x":0,"start_width":0,"moved":False}
 
-        def on_separator(event):
+        def positions():
+            return list(sheet.MT.col_positions)
+
+        def boundary_at(event):
             try:
                 x=canvas.canvasx(event.x)
-                positions=list(sheet.MT.col_positions)
-                # Let tksheet's native column_width_resize binding receive
-                # separator clicks. It updates the header and every body row
-                # together, just like an Excel column-width drag.
-                return any(abs(x-positions[i])<=7
-                           for i in range(1,min(7,len(positions)-1)))
+                pos=positions()
+                # Separator N is the right edge of column N-1.
+                for boundary in range(1,min(7,len(pos)-1)):
+                    if abs(x-pos[boundary])<=7:
+                        return boundary-1
             except Exception:
-                return False
+                pass
+            return None
 
-        def choose_column(event):
-            if on_separator(event):
-                return None
-            col=self._column_at_x(sheet,canvas.canvasx(event.x))
-            if col is not None:
-                self._select_sheet_column(name,col)
+        def hover(event):
+            canvas.configure(cursor="sb_h_double_arrow" if boundary_at(event) is not None else "")
+
+        def press(event):
+            col=boundary_at(event)
+            if col is None:
+                drag["column"]=None
+                drag["moved"]=False
+                return
+            pos=positions()
+            drag["column"]=col
+            drag["start_x"]=canvas.canvasx(event.x)
+            drag["start_width"]=max(45,pos[col+1]-pos[col])
+            drag["moved"]=False
+            canvas.configure(cursor="sb_h_double_arrow")
+            # Claim the press so the widget's cell/header selection handlers
+            # cannot turn a resize gesture into a header selection.
             return "break"
 
-        def show_resize_cursor(event):
-            if on_separator(event):
-                canvas.configure(cursor="sb_h_double_arrow")
-            else:
-                canvas.configure(cursor="")
+        def motion(event):
+            col=drag["column"]
+            if col is None:
+                return
+            dx=canvas.canvasx(event.x)-drag["start_x"]
+            if abs(dx)>=1:
+                drag["moved"]=True
+            if drag["moved"]:
+                pos=positions()
+                widths=[max(45,pos[i+1]-pos[i]) for i in range(min(7,len(pos)-1))]
+                if col<len(widths):
+                    widths[col]=max(45,drag["start_width"]+dx)
+                    # tksheet applies these widths to the header and every
+                    # body row, so the complete column stays aligned.
+                    sheet.set_column_widths(widths)
+                    sheet.refresh()
+            return "break"
 
-        # Keep heading-only selection, but allow native separator dragging.
-        canvas.bind("<Button-1>",choose_column)
-        canvas.bind("<Motion>",show_resize_cursor,add="+")
+        def release(event):
+            col=drag["column"]
+            moved=drag["moved"]
+            drag["column"]=None
+            drag["moved"]=False
+            canvas.configure(cursor="")
+            if col is not None and moved:
+                return "break"
+            if col is not None:
+                return "break"
+            # A normal click selects just the heading; toolbar targets the
+            # full logical column through _selection_targets().
+            selected=self._column_at_x(sheet,canvas.canvasx(event.x))
+            if selected is not None:
+                self._select_sheet_column(name,selected)
+                return "break"
 
+        canvas.bind("<Motion>",hover,add="+")
+        canvas.bind("<Button-1>",press)
+        canvas.bind("<B1-Motion>",motion)
+        canvas.bind("<ButtonRelease-1>",release)
     def _select_sheet_all(self,name):
         sheet=self.pages.get(name+"_tree")
         if sheet:sheet.select_all()
