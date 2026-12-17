@@ -445,16 +445,25 @@ class App(tk.Tk):
         canvas.redraw_grid_and_text=redraw_with_letters
         canvas._vcore_letter_overlay=True
         def choose_column(event):
-            if event.y>19:return
+            # The A-G strip and the actual field-heading area both select
+            # the whole data column. They must never trigger row selection.
             try:
                 x=canvas.canvasx(event.x)
                 positions=sheet.MT.col_positions
                 for col in range(min(7,len(positions)-1)):
-                    if positions[col]<=x<positions[col+1]:
+                    left,right=positions[col],positions[col+1]
+                    # Leave the resize hit-zone to tksheet.
+                    if abs(x-right)<=4 and col<len(positions)-2:
+                        return
+                    if left<=x<right:
                         sheet.select_column(col)
+                        sheet.refresh()
                         return "break"
-            except Exception:pass
+            except Exception:
+                pass
             return "break"
+        # Bind to header canvas so clicking A-G OR the visible heading
+        # (SL, BADGE, NAME, etc.) selects that column only.
         canvas.bind("<Button-1>",choose_column,add="+")
 
     def _select_sheet_all(self,name):
