@@ -489,7 +489,7 @@ class App(tk.Tk):
         if targets["cells"]:
             start_row=min(r for r,c in targets["cells"]);start_col=min(c for r,c in targets["cells"])
         elif targets["rows"]:
-            start_row=min(targets["rows"]);start_col=1
+            start_row=min(targets["rows"]);start_col=0
         elif targets["columns"]:
             start_row=0;start_col=min(targets["columns"])
         elif cur:
