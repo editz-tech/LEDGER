@@ -968,8 +968,14 @@ class App(tk.Tk):
         fs=field_rows(self.c); by={f["name"]:f["id"] for f in fs}
         total=0; active=0; approaching=0
         for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
-            wid=r["id"]; agent=getv(self.c,wid,by.get("AGENT",-1))
-            if name!="ALL" and agent.casefold()!=name.casefold():continue
+            wid=r["id"]
+            # Ignore only truly empty worker records in this view. A record
+            # with any saved field remains counted and visible; nothing is
+            # deleted or modified in the database.
+            if not any(str(getv(self.c,wid,f["id"]) or "").strip() for f in fs):
+                continue
+            agent=getv(self.c,wid,by.get("AGENT",-1))
+            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():continue
             total+=1
             left=counters(getv(self.c,wid,by.get("JOINING DATE",-1)))[1]
             if left!="":
@@ -1011,12 +1017,13 @@ class App(tk.Tk):
         data=[]; row_ids=[]
         for wid in all_ids:
             values_by_name={field["name"]:getv(self.c,wid,field["id"]) for field in fields}
+            # Skip rows only when every saved field is empty. Do not remove
+            # the underlying worker, values, resumes, photos, or audit data.
+            if not any(str(value or "").strip() for value in values_by_name.values()):
+                continue
             agent=values_by_name.get("AGENT","")
             if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():continue
-            if term and term not in " ".join(values_by_name.values()).casefold():continue
-            # Keep every active worker assigned to this view visible, even if
-            # some optional detail fields are empty. The summary card counts
-            # these records too, so filtering blank rows here caused a mismatch.
+            if term and term not in " ".join(str(v or "") for v in values_by_name.values()).casefold():continue
             vals=[str(len(data)+1)]
             for key,label,field_name,width in columns[1:]:
                 vals.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
