@@ -492,15 +492,22 @@ class App(tk.Tk):
         region=sheet.identify_region(event)
         if region=="header":
             col=sheet.identify_column(event,allow_end=False)
-            if col is not None:sheet.select_column(col)
+            if col is not None:self._select_sheet_column(name,col)
         elif region=="index":
             row=sheet.identify_row(event,allow_end=False)
-            if row is not None:sheet.select_row(row)
+            if row is not None:
+                sheet.deselect("all")
+                sheet.select_row(row)
+                self._mark_sheet_selection(name,"row")
+                sheet.refresh()
         elif region=="table":
             row=sheet.identify_row(event,exclude_index=True,allow_end=False)
             col=sheet.identify_column(event,exclude_header=True,allow_end=False)
             if row is not None and col is not None:
+                sheet.deselect("all")
                 sheet.select_cell(row,col)
+                self._mark_sheet_selection(name,"cell")
+                sheet.refresh()
         menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
                      activebackground="#454545",activeforeground="#FFFFFF")
         menu.add_command(label="Copy",command=lambda:self.ribbon_copy(name))
@@ -739,6 +746,9 @@ class App(tk.Tk):
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
         self._vcore_selection_kind[name]=kind
         self.remember_sheet_target(name)
+        if kind!="column":
+            # A row/cell click ends the previous full-column selection mode.
+            self.select_worker(name)
 
     def _selection_targets(self,name):
         sheet=self.pages.get(name+"_tree")
