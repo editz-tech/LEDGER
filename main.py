@@ -567,7 +567,7 @@ class App(tk.Tk):
         canvas.bind("<Button-1>",choose_heading)
 
     def _bind_excel_row_height_resize(self,sheet):
-        """Excel-style row-height drag: one horizontal separator resizes the whole row."""
+        """Dragging any row separator sets one uniform height for header and all rows."""
         canvas=sheet.RI
         drag={"row":None,"start_y":0,"start_height":0,"moved":False}
 
@@ -580,7 +580,6 @@ class App(tk.Tk):
             try:
                 y=canvas.canvasy(event.y)
                 positions=list(sheet.MT.row_positions)
-                # A horizontal divider is the bottom edge of a data row.
                 for boundary in range(1,len(positions)-1):
                     if abs(y-positions[boundary])<=6:
                         return boundary-1
@@ -608,6 +607,20 @@ class App(tk.Tk):
             canvas.configure(cursor="sb_v_double_arrow")
             return "break"
 
+        def apply_uniform_height(new_height):
+            new_height=max(18,int(new_height))
+            # Keep the SL/BADGE/... header and every A-G data cell the
+            # same height. tksheet maintains one shared row geometry across
+            # columns, so every column boundary remains aligned.
+            row_count=max(0,len(sheet.MT.row_positions)-1)
+            for row in range(row_count):
+                sheet.row_height(row=row,height=new_height,redraw=False)
+            try:
+                sheet.set_header_height(height=new_height,redraw=False)
+            except TypeError:
+                sheet.set_header_height(new_height)
+            sheet.refresh()
+
         def motion(event):
             row=drag["row"]
             if row is None:
@@ -618,12 +631,9 @@ class App(tk.Tk):
             if drag["moved"]:
                 new_height=max(18,int(drag["start_height"]+dy))
                 try:
-                    # tksheet stores row geometry once; this changes the
-                    # height of that row across every column/cell.
-                    sheet.row_height(row=row,height=new_height,redraw=True)
-                    sheet.refresh()
+                    apply_uniform_height(new_height)
                 except Exception as exc:
-                    self.set_toolbar_hint("Row height resize failed: "+str(exc))
+                    self.set_toolbar_hint("Uniform row height resize failed: "+str(exc))
             return "break"
 
         def release(_event):
@@ -634,8 +644,8 @@ class App(tk.Tk):
             if had_drag:
                 return "break"
 
-        # Bind directly to the row-number gutter where Excel exposes row
-        # separators. A drag changes one shared row height across A-G.
+        # Row-number gutter is the single resize control. Whichever row
+        # separator is dragged applies the resulting height to the full sheet.
         canvas.bind("<Motion>",hover,add="+")
         canvas.bind("<Button-1>",press)
         canvas.bind("<B1-Motion>",motion)
