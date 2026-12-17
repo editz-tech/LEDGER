@@ -322,9 +322,9 @@ class App(tk.Tk):
                               "ctrl_select","copy","column_width_resize",
                               "double_click_column_resize","arrowkeys","select_all")
         sheet.extra_bindings("all_select_events",lambda event,n=name:self.select_worker(n))
-        sheet.extra_bindings("cell_select",lambda event,n=name:self.remember_sheet_target(n,event))
-        sheet.extra_bindings("row_select",lambda event,n=name:self.remember_sheet_target(n,event))
-        sheet.extra_bindings("column_select",lambda event,n=name:self.remember_sheet_target(n,event))
+        sheet.extra_bindings("cell_select",lambda event,n=name:self._mark_sheet_selection(n,"cell"))
+        sheet.extra_bindings("row_select",lambda event,n=name:self._mark_sheet_selection(n,"row"))
+        sheet.extra_bindings("column_select",lambda event,n=name:self._mark_sheet_selection(n,"column"))
         sheet.MT.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.CH.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.RI.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
@@ -483,9 +483,8 @@ class App(tk.Tk):
         if sheet and col is not None and 0<=col<7:
             sheet.deselect("all")
             sheet.select_column(col)
+            self._mark_sheet_selection(name,"column")
             sheet.refresh()
-            self.remember_sheet_target(name)
-            self.select_worker(name)
 
     def _sheet_context_menu(self,name,event):
         sheet=self.pages.get(name+"_tree")
@@ -736,19 +735,28 @@ class App(tk.Tk):
         try:menu.tk_popup(self.winfo_pointerx(),self.winfo_pointery())
         finally:menu.grab_release()
 
+    def _mark_sheet_selection(self,name,kind):
+        self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
+        self._vcore_selection_kind[name]=kind
+        self.remember_sheet_target(name)
+
     def _selection_targets(self,name):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return {"rows":[],"columns":[],"cells":[]}
         row_count=len(self.ledger_row_ids.get(name,[]))
         rows=sorted(r for r in sheet.get_selected_rows() if 0<=r<row_count)
         cols=sorted(c for c in sheet.get_selected_columns() if 0<=c<7)
-        # Treat full-row and full-column selections as exclusive targets.
-        # tksheet may also report their covered cells; those must not override
-        # the row/column operation or shift an edit to a neighbouring row.
-        if rows:
-            return {"rows":rows,"columns":[],"cells":[]}
-        if cols:
+        kind=getattr(self,"_vcore_selection_kind",{}).get(name)
+        # Keep selection types exclusive. tksheet can report the covered
+        # cells/rows of a column selection as well as the column itself.
+        if kind=="column" and cols:
             return {"rows":[],"columns":cols,"cells":[]}
+        if kind=="row" and rows:
+            return {"rows":rows,"columns":[],"cells":[]}
+        if cols and not rows:
+            return {"rows":[],"columns":cols,"cells":[]}
+        if rows and not cols:
+            return {"rows":rows,"columns":[],"cells":[]}
         cells=sorted((r,c) for r,c in sheet.get_selected_cells()
                      if 0<=r<row_count and 0<=c<7)
         if not cells:
@@ -1102,7 +1110,7 @@ class App(tk.Tk):
 
     def select_worker(self,name):
         sheet=self.pages.get(name+"_tree")
-        if sheet is None:return
+        if sheet is None or getattr(self,"_vcore_selection_kind",{}).get(name)=="column":return
         rows=sorted(sheet.get_selected_rows())
         if not rows:
             current=sheet.get_currently_selected()
