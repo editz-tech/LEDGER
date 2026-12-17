@@ -315,7 +315,7 @@ class App(tk.Tk):
                     table_bg="#111111",table_fg="#FFFFFF",table_grid_fg="#666666",
                     header_bg="#252525",header_fg="#FFFFFF",header_grid_fg="#888888",
                     header_align="center",table_align="center",default_header_height=58,
-                    default_row_height=34,auto_resize_columns=95,
+                    default_row_height=34,auto_resize_columns=None,
                     frame_bg="#000000")
         self._bind_heading_column_selection(sheet,name)
         self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name)
@@ -425,15 +425,30 @@ class App(tk.Tk):
             self.refresh_page(name)
         return changed
 
+    def _set_sheet_column_width(self,sheet,col,width):
+        """Set one shared tksheet column width for header and every data row."""
+        width=max(45,int(width))
+        try:
+            # column_width updates tksheet's shared column positions, which
+            # drive the header canvas and every visible body row.
+            sheet.column_width(column=col,width=width,redraw=True)
+        except (AttributeError,TypeError):
+            positions=list(sheet.MT.col_positions)
+            widths=[max(45,positions[i+1]-positions[i])
+                    for i in range(min(7,len(positions)-1))]
+            if 0<=col<len(widths):
+                widths[col]=width
+                sheet.set_column_widths(widths)
+        sheet.refresh()
+
     def _install_column_letter_band(self,sheet,canvas,spacer,name):
         """Keep A-G labels aligned with native headers and allow Excel-like resizing."""
         letters=("A","B","C","D","E","F","G")
         resize={"column":None,"start_x":0,"widths":None}
 
         def widths_now():
-            positions=list(sheet.MT.col_positions)
-            return [max(45,positions[i+1]-positions[i])
-                    for i in range(min(7,len(positions)-1))]
+            return [max(45,int(sheet.column_width(column=i)))
+                    for i in range(7)]
 
         def redraw(_event=None):
             try:
@@ -486,14 +501,13 @@ class App(tk.Tk):
             col=resize["column"]
             if col is None:
                 return
-            widths=list(resize["widths"])
-            if col<len(widths):
-                widths[col]=max(45,widths[col]+(event.x-resize["start_x"]))
+            if col<7:
+                new_width=max(45,resize["widths"][col]+(event.x-resize["start_x"]))
                 try:
-                    sheet.set_column_widths(widths)
+                    self._set_sheet_column_width(sheet,col,new_width)
                     redraw()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    self.set_toolbar_hint("Column resize failed: "+str(exc))
             return "break"
         def release(_event):
             if resize["column"] is not None:
@@ -577,14 +591,10 @@ class App(tk.Tk):
             if abs(dx)>=1:
                 drag["moved"]=True
             if drag["moved"]:
-                pos=positions()
-                widths=[max(45,pos[i+1]-pos[i]) for i in range(min(7,len(pos)-1))]
-                if col<len(widths):
-                    widths[col]=max(45,drag["start_width"]+dx)
-                    # tksheet applies these widths to the header and every
-                    # body row, so the complete column stays aligned.
-                    sheet.set_column_widths(widths)
-                    sheet.refresh()
+                new_width=max(45,drag["start_width"]+dx)
+                # Update the shared column geometry, not just the heading.
+                # This resizes the selected column in every worker row too.
+                self._set_sheet_column_width(sheet,col,new_width)
             return "break"
 
         def release(event):
