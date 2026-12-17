@@ -531,15 +531,38 @@ class App(tk.Tk):
         return None
 
     def _bind_heading_column_selection(self,sheet,name):
-        """Clicking SL/BADGE/NAME/etc selects only that column."""
+        """Select headings without blocking native full-column resize drags."""
         canvas=sheet.CH
+
+        def on_separator(event):
+            try:
+                x=canvas.canvasx(event.x)
+                positions=list(sheet.MT.col_positions)
+                # Let tksheet's native column_width_resize binding receive
+                # separator clicks. It updates the header and every body row
+                # together, just like an Excel column-width drag.
+                return any(abs(x-positions[i])<=7
+                           for i in range(1,min(7,len(positions)-1)))
+            except Exception:
+                return False
+
         def choose_column(event):
+            if on_separator(event):
+                return None
             col=self._column_at_x(sheet,canvas.canvasx(event.x))
             if col is not None:
                 self._select_sheet_column(name,col)
             return "break"
-        # Run before the widget's class binding and stop default row/cell handling.
+
+        def show_resize_cursor(event):
+            if on_separator(event):
+                canvas.configure(cursor="sb_h_double_arrow")
+            else:
+                canvas.configure(cursor="")
+
+        # Keep heading-only selection, but allow native separator dragging.
         canvas.bind("<Button-1>",choose_column)
+        canvas.bind("<Motion>",show_resize_cursor,add="+")
 
     def _select_sheet_all(self,name):
         sheet=self.pages.get(name+"_tree")
