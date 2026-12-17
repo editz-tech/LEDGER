@@ -482,11 +482,26 @@ class App(tk.Tk):
     def ribbon_paste(self,name):
         try:raw=self.clipboard_get()
         except tk.TclError:messagebox.showinfo("Paste","Clipboard is empty.",parent=self);return
-        sheet=self.pages.get(name+"_tree");cur=sheet.get_currently_selected() if sheet else None
-        if not cur:messagebox.showinfo("Paste","Select the first destination cell.",parent=self);return
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        targets=self._selection_targets(name)
+        cur=sheet.get_currently_selected()
+        if targets["cells"]:
+            start_row=min(r for r,c in targets["cells"]);start_col=min(c for r,c in targets["cells"])
+        elif targets["rows"]:
+            start_row=min(targets["rows"]);start_col=1
+        elif targets["columns"]:
+            start_row=0;start_col=min(targets["columns"])
+        elif cur:
+            start_row=cur.row;start_col=cur.column
+        else:
+            messagebox.showinfo("Paste","Select a destination cell, row or column first.",parent=self);return
         matrix=[line.split("\t") for line in raw.rstrip("\r\n").splitlines()];updates={}
+        max_rows=len(self.ledger_row_ids.get(name,[]))
         for dr,line in enumerate(matrix):
-            for dc,value in enumerate(line):updates[(cur.row+dr,cur.column+dc)]=value
+            for dc,value in enumerate(line):
+                r=start_row+dr;c=start_col+dc
+                if r<max_rows and c<7:updates[(r,c)]=value
         count=self._ribbon_write_cells(name,updates)
         messagebox.showinfo("Paste",f"Pasted {count} cell value(s).",parent=self)
 
