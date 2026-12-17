@@ -320,9 +320,11 @@ class App(tk.Tk):
         self._bind_heading_column_selection(sheet,name)
         self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name)
         sheet.enable_bindings("single_select","drag_select","row_select","column_select",
-                              "ctrl_select","copy","column_width_resize","row_height_resize",
-                              "double_click_column_resize","double_click_row_resize",
-                              "arrowkeys","select_all")
+                              "ctrl_select","copy","row_height_resize",
+                              "double_click_row_resize","arrowkeys","select_all")
+        # Column resizing is deliberately available ONLY from the A-G letter band.
+        # Disable native header/body separator resizing to avoid competing geometry.
+        sheet.disable_bindings("column_width_resize","double_click_column_resize")
         self._bind_excel_row_height_resize(sheet)
         sheet.extra_bindings("all_select_events",lambda event,n=name:self.select_worker(n))
         sheet.extra_bindings("cell_select",lambda event,n=name:self._mark_sheet_selection(n,"cell"))
@@ -547,79 +549,22 @@ class App(tk.Tk):
         return None
 
     def _bind_heading_column_selection(self,sheet,name):
-        """Excel-like header selection plus real drag resizing on the table header."""
+        """A click selects only the heading; resizing is reserved for the A-G band."""
         canvas=sheet.CH
-        drag={"column":None,"start_x":0,"start_width":0,"moved":False}
 
-        def positions():
-            return list(sheet.MT.col_positions)
-
-        def boundary_at(event):
+        def choose_heading(event):
             try:
-                x=canvas.canvasx(event.x)
-                pos=positions()
-                # Separator N is the right edge of column N-1.
-                for boundary in range(1,min(7,len(pos)-1)):
-                    if abs(x-pos[boundary])<=7:
-                        return boundary-1
+                col=self._column_at_x(sheet,canvas.canvasx(event.x))
+                if col is not None:
+                    self._select_sheet_column(name,col)
+                    return "break"
             except Exception:
                 pass
-            return None
 
-        def hover(event):
-            canvas.configure(cursor="sb_h_double_arrow" if boundary_at(event) is not None else "")
+        # No resize cursor or drag handlers on the actual heading/data grid.
+        # The letter band above is the single, exclusive resize control.
+        canvas.bind("<Button-1>",choose_heading)
 
-        def press(event):
-            col=boundary_at(event)
-            if col is None:
-                drag["column"]=None
-                drag["moved"]=False
-                return
-            pos=positions()
-            drag["column"]=col
-            drag["start_x"]=canvas.canvasx(event.x)
-            drag["start_width"]=max(45,pos[col+1]-pos[col])
-            drag["moved"]=False
-            canvas.configure(cursor="sb_h_double_arrow")
-            # Claim the press so the widget's cell/header selection handlers
-            # cannot turn a resize gesture into a header selection.
-            return "break"
-
-        def motion(event):
-            col=drag["column"]
-            if col is None:
-                return
-            dx=canvas.canvasx(event.x)-drag["start_x"]
-            if abs(dx)>=1:
-                drag["moved"]=True
-            if drag["moved"]:
-                new_width=max(45,drag["start_width"]+dx)
-                # Update the shared column geometry, not just the heading.
-                # This resizes the selected column in every worker row too.
-                self._set_sheet_column_width(sheet,col,new_width)
-            return "break"
-
-        def release(event):
-            col=drag["column"]
-            moved=drag["moved"]
-            drag["column"]=None
-            drag["moved"]=False
-            canvas.configure(cursor="")
-            if col is not None and moved:
-                return "break"
-            if col is not None:
-                return "break"
-            # A normal click selects just the heading; toolbar targets the
-            # full logical column through _selection_targets().
-            selected=self._column_at_x(sheet,canvas.canvasx(event.x))
-            if selected is not None:
-                self._select_sheet_column(name,selected)
-                return "break"
-
-        canvas.bind("<Motion>",hover,add="+")
-        canvas.bind("<Button-1>",press)
-        canvas.bind("<B1-Motion>",motion)
-        canvas.bind("<ButtonRelease-1>",release)
     def _bind_excel_row_height_resize(self,sheet):
         """Excel-style row-height drag: one horizontal separator resizes the whole row."""
         canvas=sheet.RI
