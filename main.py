@@ -310,7 +310,7 @@ class App(tk.Tk):
                     header_align="center",table_align="center",default_header_height=58,
                     default_row_height=34,auto_resize_columns=95,
                     frame_bg="#000000")
-        self._install_column_letter_overlay(sheet,name)
+        self._bind_heading_column_selection(sheet,name)
         sheet.enable_bindings("single_select","drag_select","row_select","column_select",
                               "ctrl_select","copy","column_width_resize",
                               "double_click_column_resize","arrowkeys","select_all")
@@ -417,53 +417,31 @@ class App(tk.Tk):
             self.refresh_page(name)
         return changed
 
-    def _install_column_letter_overlay(self,sheet,name):
-        """Draw A-G selector letters inside the real tksheet header canvas."""
+    def _bind_heading_column_selection(self,sheet,name):
+        """Keep native field headings visible; clicking a heading selects only its column."""
         canvas=sheet.CH
-        if getattr(canvas,"_vcore_letter_overlay",False):return
-        original=canvas.redraw_grid_and_text
-        def redraw_with_letters(*args,**kwargs):
-            result=original(*args,**kwargs)
-            try:
-                canvas.delete("vcore_column_letters")
-                positions=list(sheet.MT.col_positions)
-                letters=("A","B","C","D","E","F","G")
-                band_height=19
-                for idx,letter in enumerate(letters):
-                    if idx+1>=len(positions):break
-                    x1=positions[idx];x2=positions[idx+1]
-                    canvas.create_rectangle(x1,0,x2,band_height,
-                        fill="#303030",outline="#666666",
-                        tags=("vcore_column_letters",))
-                    canvas.create_text((x1+x2)/2,band_height/2,text=letter,
-                        fill="#AABBDD",font=("Segoe UI",8,"bold"),
-                        tags=("vcore_column_letters",))
-                canvas.tag_raise("vcore_column_letters")
-            except (tk.TclError,IndexError,TypeError):
-                pass
-            return result
-        canvas.redraw_grid_and_text=redraw_with_letters
-        canvas._vcore_letter_overlay=True
+        if getattr(canvas,"_vcore_heading_select",False):return
+        canvas._vcore_heading_select=True
+
         def choose_column(event):
-            # The A-G strip and the actual field-heading area both select
-            # the whole data column. They must never trigger row selection.
             try:
                 x=canvas.canvasx(event.x)
-                positions=sheet.MT.col_positions
+                positions=list(sheet.MT.col_positions)
                 for col in range(min(7,len(positions)-1)):
                     left,right=positions[col],positions[col+1]
-                    # Leave the resize hit-zone to tksheet.
-                    if abs(x-right)<=4 and col<len(positions)-2:
+                    # Do not steal clicks on the column resize divider.
+                    if col<len(positions)-2 and abs(x-right)<=5:
                         return
                     if left<=x<right:
                         sheet.select_column(col)
                         sheet.refresh()
                         return "break"
             except Exception:
-                pass
+                return
             return "break"
-        # Bind to header canvas so clicking A-G OR the visible heading
-        # (SL, BADGE, NAME, etc.) selects that column only.
+
+        # No canvas redraw override or painted overlay: tksheet draws the
+        # actual SL/BADGE/NAME/PPT NO/NAT/CAT/AGENT headings itself.
         canvas.bind("<Button-1>",choose_column,add="+")
 
     def _select_sheet_all(self,name):
