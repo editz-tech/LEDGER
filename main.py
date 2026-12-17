@@ -320,8 +320,9 @@ class App(tk.Tk):
         self._bind_heading_column_selection(sheet,name)
         self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name)
         sheet.enable_bindings("single_select","drag_select","row_select","column_select",
-                              "ctrl_select","copy","column_width_resize",
-                              "double_click_column_resize","arrowkeys","select_all")
+                              "ctrl_select","copy","column_width_resize","row_height_resize",
+                              "double_click_column_resize","double_click_row_resize",
+                              "arrowkeys","select_all")
         sheet.extra_bindings("all_select_events",lambda event,n=name:self.select_worker(n))
         sheet.extra_bindings("cell_select",lambda event,n=name:self._mark_sheet_selection(n,"cell"))
         sheet.extra_bindings("row_select",lambda event,n=name:self._mark_sheet_selection(n,"row"))
