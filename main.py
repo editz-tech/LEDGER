@@ -454,7 +454,7 @@ class App(tk.Tk):
             value=getv(self.c,self.ledger_row_ids[name][r],field["id"]).strip()
             try:
                 number=float(value.replace("$","").replace(",","").replace("%",""))
-                if kind=="Currency":formatted=f"\${number:,.2f}"
+                if kind=="Currency":formatted=f"${number:,.2f}"
                 elif kind=="Percent":formatted=f"{number if '%' in value else number*100:.2f}%"
                 else:formatted=f"{number:.2f}"
                 updates[(r,col)]=formatted
