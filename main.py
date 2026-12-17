@@ -567,19 +567,21 @@ class App(tk.Tk):
         canvas.bind("<Button-1>",choose_heading)
 
     def _bind_excel_row_height_resize(self,sheet):
-        """Dragging any row separator sets one uniform height for header and all rows."""
-        canvas=sheet.RI
-        drag={"row":None,"start_y":0,"start_height":0,"moved":False}
+        """Smooth Excel-like uniform row-height resize with live guide and size label."""
+        gutter=sheet.RI
+        body=sheet.MT
+        drag={"row":None,"start_y":0,"start_height":0,"preview_height":None,
+              "line_id":None,"gutter_line":None,"label_id":None}
 
         def row_heights():
-            positions=list(sheet.MT.row_positions)
+            positions=list(body.row_positions)
             return [max(18,int(positions[i+1]-positions[i]))
                     for i in range(max(0,len(positions)-1))]
 
         def boundary_at(event):
             try:
-                y=canvas.canvasy(event.y)
-                positions=list(sheet.MT.row_positions)
+                y=gutter.canvasy(event.y)
+                positions=list(body.row_positions)
                 for boundary in range(1,len(positions)-1):
                     if abs(y-positions[boundary])<=6:
                         return boundary-1
@@ -587,33 +589,63 @@ class App(tk.Tk):
                 pass
             return None
 
+        def clear_preview():
+            for widget,key in ((body,"line_id"),(gutter,"gutter_line"),(gutter,"label_id")):
+                item=drag.get(key)
+                if item is not None:
+                    try:widget.delete(item)
+                    except Exception:pass
+                drag[key]=None
+
+        def draw_preview(height):
+            clear_preview()
+            try:
+                row=drag["row"]
+                positions=list(body.row_positions)
+                # Show the proposed bottom edge of the selected reference row
+                # as a full-width guide without changing any real row geometry.
+                y=positions[row]+height
+                visible_y=y-body.canvasy(0)
+                drag["line_id"]=body.create_line(
+                    0,visible_y,max(body.winfo_width(),800),visible_y,
+                    fill="#39A7FF",width=2,dash=(5,3),tags=("row_resize_preview",))
+                drag["gutter_line"]=gutter.create_line(
+                    0,visible_y,gutter.winfo_width(),visible_y,
+                    fill="#39A7FF",width=2,tags=("row_resize_preview",))
+                drag["label_id"]=gutter.create_text(
+                    max(4,gutter.winfo_width()-4),max(10,visible_y-10),
+                    text=f"{height} px",anchor="e",fill="#FFFFFF",
+                    font=("Segoe UI",9,"bold"),tags=("row_resize_preview",))
+                body.tag_raise("row_resize_preview")
+                gutter.tag_raise("row_resize_preview")
+            except Exception:
+                pass
+
         def hover(event):
-            canvas.configure(cursor="sb_v_double_arrow"
+            gutter.configure(cursor="sb_v_double_arrow"
                              if boundary_at(event) is not None else "")
 
         def press(event):
             row=boundary_at(event)
             if row is None:
                 drag["row"]=None
-                drag["moved"]=False
                 return
             heights=row_heights()
-            if row>=len(heights):
-                return
+            if row>=len(heights):return
             drag["row"]=row
-            drag["start_y"]=canvas.canvasy(event.y)
+            drag["start_y"]=gutter.canvasy(event.y)
             drag["start_height"]=heights[row]
-            drag["moved"]=False
-            canvas.configure(cursor="sb_v_double_arrow")
+            drag["preview_height"]=heights[row]
+            gutter.configure(cursor="sb_v_double_arrow")
+            draw_preview(heights[row])
             return "break"
 
         def apply_uniform_height(new_height):
             new_height=max(18,int(new_height))
-            # Keep the SL/BADGE/... header and every A-G data cell the
-            # same height. tksheet maintains one shared row geometry across
-            # columns, so every column boundary remains aligned.
-            row_count=max(0,len(sheet.MT.row_positions)-1)
-            for row in range(row_count):
+            count=max(0,len(body.row_positions)-1)
+            # Commit once on mouse release: every data row in A-G and the
+            # header row receive the same shared height.
+            for row in range(count):
                 sheet.row_height(row=row,height=new_height,redraw=False)
             try:
                 sheet.set_header_height(height=new_height,redraw=False)
@@ -622,34 +654,34 @@ class App(tk.Tk):
             sheet.refresh()
 
         def motion(event):
-            row=drag["row"]
-            if row is None:
-                return
-            dy=canvas.canvasy(event.y)-drag["start_y"]
-            if abs(dy)>=1:
-                drag["moved"]=True
-            if drag["moved"]:
-                new_height=max(18,int(drag["start_height"]+dy))
-                try:
-                    apply_uniform_height(new_height)
-                except Exception as exc:
-                    self.set_toolbar_hint("Uniform row height resize failed: "+str(exc))
+            if drag["row"] is None:return
+            dy=gutter.canvasy(event.y)-drag["start_y"]
+            height=max(18,int(drag["start_height"]+dy))
+            drag["preview_height"]=height
+            draw_preview(height)
             return "break"
 
         def release(_event):
-            had_drag=drag["row"] is not None
+            if drag["row"] is None:return
+            height=drag["preview_height"]
+            clear_preview()
+            try:
+                if height is not None:
+                    apply_uniform_height(height)
+                    self.set_toolbar_hint(f"All rows and headings resized to {height} px")
+            except Exception as exc:
+                self.set_toolbar_hint("Uniform row height resize failed: "+str(exc))
             drag["row"]=None
-            drag["moved"]=False
-            canvas.configure(cursor="")
-            if had_drag:
-                return "break"
+            drag["preview_height"]=None
+            gutter.configure(cursor="")
+            return "break"
 
-        # Row-number gutter is the single resize control. Whichever row
-        # separator is dragged applies the resulting height to the full sheet.
-        canvas.bind("<Motion>",hover,add="+")
-        canvas.bind("<Button-1>",press)
-        canvas.bind("<B1-Motion>",motion)
-        canvas.bind("<ButtonRelease-1>",release)
+        # Preview follows the pointer smoothly; actual table geometry changes
+        # only once on release, preventing lag and sudden post-drag jumps.
+        gutter.bind("<Motion>",hover,add="+")
+        gutter.bind("<Button-1>",press)
+        gutter.bind("<B1-Motion>",motion)
+        gutter.bind("<ButtonRelease-1>",release)
 
     def _select_sheet_all(self,name):
         sheet=self.pages.get(name+"_tree")
