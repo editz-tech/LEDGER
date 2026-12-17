@@ -302,7 +302,8 @@ class App(tk.Tk):
         letter_band=tk.Frame(tablewrap,bg="#303030",height=20)
         letter_band.pack(fill="x",side="top")
         letter_band.pack_propagate(False)
-        tk.Frame(letter_band,bg="#252525",width=48).pack(side="left",fill="y")
+        letter_spacer=tk.Frame(letter_band,bg="#252525",width=48)
+        letter_spacer.pack(side="left",fill="y")
         letter_canvas=tk.Canvas(letter_band,bg="#303030",height=20,highlightthickness=0,bd=0)
         letter_canvas.pack(side="left",fill="both",expand=True)
         sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
@@ -317,7 +318,7 @@ class App(tk.Tk):
                     default_row_height=34,auto_resize_columns=95,
                     frame_bg="#000000")
         self._bind_heading_column_selection(sheet,name)
-        self._install_column_letter_band(sheet,letter_canvas,name)
+        self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name)
         sheet.enable_bindings("single_select","drag_select","row_select","column_select",
                               "ctrl_select","copy","column_width_resize",
                               "double_click_column_resize","arrowkeys","select_all")
@@ -424,11 +425,22 @@ class App(tk.Tk):
             self.refresh_page(name)
         return changed
 
-    def _install_column_letter_band(self,sheet,canvas,name):
-        """Draw A-G above native field headings using live column geometry."""
+    def _install_column_letter_band(self,sheet,canvas,spacer,name):
+        """Keep A-G labels aligned with native headers and allow Excel-like resizing."""
         letters=("A","B","C","D","E","F","G")
+        resize={"column":None,"start_x":0,"widths":None}
+
+        def widths_now():
+            positions=list(sheet.MT.col_positions)
+            return [max(45,positions[i+1]-positions[i])
+                    for i in range(min(7,len(positions)-1))]
+
         def redraw(_event=None):
             try:
+                # Tk scaling can make the actual row-index canvas narrower than
+                # the configured width. Match the spacer to the rendered index.
+                index_width=max(1,sheet.RI.winfo_width())
+                spacer.configure(width=index_width)
                 canvas.delete("column_letter")
                 positions=list(sheet.MT.col_positions)
                 offset=sheet.CH.canvasx(0)
@@ -443,16 +455,71 @@ class App(tk.Tk):
                                        tags="column_letter")
             except (tk.TclError,IndexError,TypeError,AttributeError):
                 pass
-        canvas.bind("<Configure>",redraw,add="+")
-        sheet.MT.bind("<Configure>",redraw,add="+")
-        sheet.CH.bind("<Configure>",redraw,add="+")
+
+        def boundary_at(x):
+            try:
+                positions=list(sheet.MT.col_positions)
+                offset=sheet.CH.canvasx(0)
+                # A boundary after column A is index 1, etc. Do not resize
+                # the outside edges of the first/last column.
+                for boundary in range(1,min(7,len(positions)-1)):
+                    if abs(x-(positions[boundary]-offset))<=6:
+                        return boundary-1
+            except Exception:
+                pass
+            return None
+
+        def hover(event):
+            if resize["column"] is not None:
+                return
+            canvas.configure(cursor="sb_h_double_arrow" if boundary_at(event.x) is not None else "")
+        def press(event):
+            col=boundary_at(event.x)
+            if col is None:
+                return
+            resize["column"]=col
+            resize["start_x"]=event.x
+            resize["widths"]=widths_now()
+            canvas.configure(cursor="sb_h_double_arrow")
+            return "break"
+        def drag(event):
+            col=resize["column"]
+            if col is None:
+                return
+            widths=list(resize["widths"])
+            if col<len(widths):
+                widths[col]=max(45,widths[col]+(event.x-resize["start_x"]))
+                try:
+                    sheet.set_column_widths(widths)
+                    redraw()
+                except Exception:
+                    pass
+            return "break"
+        def release(_event):
+            if resize["column"] is not None:
+                resize["column"]=None
+                resize["widths"]=None
+                redraw()
+                return "break"
+
         def choose_letter(event):
+            if boundary_at(event.x) is not None:
+                return "break"
             col=self._column_at_x(sheet,canvas.canvasx(event.x))
             if col is not None:
                 self._select_sheet_column(name,col)
-                return "break"
             return "break"
-        canvas.bind("<Button-1>",choose_letter)
+
+        canvas.bind("<Configure>",redraw,add="+")
+        sheet.MT.bind("<Configure>",redraw,add="+")
+        sheet.CH.bind("<Configure>",redraw,add="+")
+        sheet.RI.bind("<Configure>",redraw,add="+")
+        canvas.bind("<Motion>",hover,add="+")
+        canvas.bind("<Button-1>",press,add="+")
+        canvas.bind("<B1-Motion>",drag,add="+")
+        canvas.bind("<ButtonRelease-1>",release,add="+")
+        # A normal click selects a letter; a drag on a separator resizes.
+        canvas.bind("<ButtonRelease-1>",choose_letter,add="+")
         sheet.after_idle(redraw)
 
     def _column_at_x(self,sheet,x):
