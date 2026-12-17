@@ -299,6 +299,21 @@ class App(tk.Tk):
         toolbar.pack(fill="x",padx=0,pady=(0,7))
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
+        selector_band=tk.Frame(tablewrap,bg="#252525",height=19)
+        selector_band.pack(fill="x",side="top")
+        selector_band.pack_propagate(False)
+        select_all=tk.Button(selector_band,text="◢",bg="#252525",fg="#AABBDD",
+                             activebackground="#454545",relief="flat",bd=0,
+                             command=lambda n=name:self._select_sheet_all(n))
+        select_all.place(x=0,y=0,width=48,height=19)
+        x_pos=48
+        for col_idx,(letter,col_width) in enumerate(zip("ABCDEFG",(65,120,240,180,130,130,190))):
+            btn=tk.Button(selector_band,text=letter,bg="#303030",fg="#AABBDD",
+                          activebackground="#454545",relief="flat",bd=0,
+                          font=("Segoe UI",8,"bold"),
+                          command=lambda c=col_idx,n=name:self._select_sheet_column(n,c))
+            btn.place(x=x_pos,y=0,width=col_width,height=19)
+            x_pos+=col_width
         sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
                     show_row_index=True,row_index_width=48,row_index_align="center",
                     row_index_bg="#252525",row_index_fg="#FFFFFF",
@@ -317,6 +332,9 @@ class App(tk.Tk):
         sheet.extra_bindings("cell_select",lambda event,n=name:self.remember_sheet_target(n,event))
         sheet.extra_bindings("row_select",lambda event,n=name:self.remember_sheet_target(n,event))
         sheet.extra_bindings("column_select",lambda event,n=name:self.remember_sheet_target(n,event))
+        sheet.MT.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
+        sheet.CH.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
+        sheet.RI.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.pack(fill="both",expand=True)
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
         tk.Button(actions,text="EDIT SELECTED",command=lambda n=name:self.edit_selected_worker(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
@@ -375,15 +393,8 @@ class App(tk.Tk):
         self._ribbon_btn(g,"Top Align",lambda:self._set_vertical_alignment(name,"top"))
         self._ribbon_btn(g,"Middle Align",lambda:self._set_vertical_alignment(name,"middle"))
         self._ribbon_btn(g,"Bottom Align",lambda:self._set_vertical_alignment(name,"bottom"))
-        g=self._ribbon_group(bar,"CELLS")
-        self._ribbon_btn(g,"Insert row",self.add_worker)
-        self._ribbon_btn(g,"Delete row",lambda:self.delete_selected_workers(name))
-        self._ribbon_btn(g,"Auto fit",lambda:self.ribbon_autofit(name))
         g=self._ribbon_group(bar,"EDITING")
         self._ribbon_btn(g,"Fill down",lambda:self.ribbon_fill_down(name))
-        self._ribbon_btn(g,"Clear ▾",lambda:self.ribbon_clear_menu(name))
-        self._ribbon_btn(g,"Sort",lambda:self.ribbon_sort(name))
-        self._ribbon_btn(g,"Find",lambda:self.ribbon_find(name))
 
     def _ribbon_field_map(self):
         return (None,"BADGE","NAME","PASSPORT","NAT","CATEGORY","AGENT")
@@ -402,12 +413,60 @@ class App(tk.Tk):
 
     def _ribbon_write_cells(self,name,updates):
         mapping=self._ribbon_field_map(); row_ids=self.ledger_row_ids.get(name,[]); changed=0
+        before={}
         for (r,col),value in updates.items():
-            if col==0 or r>=len(row_ids):continue
+            if col==0 or r>=len(row_ids) or col>=len(mapping):continue
             field=self.c.execute("SELECT id FROM fields WHERE name=? AND archived=0",(mapping[col],)).fetchone()
-            if field:setv(self.c,row_ids[r],field["id"],value);changed+=1
-        if changed:self.c.commit();self.refresh_page(name)
+            if not field:continue
+            wid=row_ids[r];old=getv(self.c,wid,field["id"])
+            if old==str(value):continue
+            before.setdefault(wid,{})[field["id"]]=old
+            setv(self.c,wid,field["id"],value);changed+=1
+        if changed:
+            self.c.commit()
+            after={}
+            for wid,fields in before.items():
+                after[wid]={fid:getv(self.c,wid,fid) for fid in fields}
+            self.undo_stack.append({"type":"grid_edit","view":name,"before":before,"after":after})
+            self.refresh_page(name)
         return changed
+
+    def _select_sheet_all(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet:sheet.select_all()
+
+    def _select_sheet_column(self,name,col):
+        sheet=self.pages.get(name+"_tree")
+        if sheet:
+            sheet.select_column(col)
+            sheet.refresh()
+
+    def _sheet_context_menu(self,name,event):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return "break"
+        region=sheet.identify_region(event)
+        if region=="header":
+            col=sheet.identify_column(event,allow_end=False)
+            if col is not None:sheet.select_column(col)
+        elif region=="index":
+            row=sheet.identify_row(event,allow_end=False)
+            if row is not None:sheet.select_row(row)
+        elif region=="table":
+            row=sheet.identify_row(event,exclude_index=True,allow_end=False)
+            col=sheet.identify_column(event,exclude_header=True,allow_end=False)
+            if row is not None and col is not None:
+                sheet.select_cell(row,col)
+        menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
+                     activebackground="#454545",activeforeground="#FFFFFF")
+        menu.add_command(label="Copy",command=lambda:self.ribbon_copy(name))
+        menu.add_command(label="Paste",command=lambda:self.ribbon_paste(name))
+        menu.add_command(label="Cut",command=lambda:self.ribbon_cut(name))
+        menu.add_separator()
+        menu.add_command(label="Clear",command=lambda:self.ribbon_clear(name))
+        menu.add_command(label="Undo",command=self.handle_undo)
+        try:menu.tk_popup(event.x_root,event.y_root)
+        finally:menu.grab_release()
+        return "break"
 
     def ribbon_copy(self,name):
         cells=self._ribbon_cells(name)
@@ -1050,7 +1109,12 @@ class App(tk.Tk):
             return "break"
         action = self.undo_stack.pop()
         try:
-            if action["type"] == "edit":
+            if action["type"] == "grid_edit":
+                for wid, fields in action["before"].items():
+                    for fid, value in fields.items():setv(self.c,wid,fid,value)
+                self.c.commit();self.refresh_page(action.get("view",self.current_view))
+                messagebox.showinfo("Undo","The last grid change was undone.",parent=self)
+            elif action["type"] == "edit":
                 for fid, value in action["before"].items():
                     setv(self.c, action["worker_id"], fid, value)
                 self.c.commit(); self.refresh_all()
