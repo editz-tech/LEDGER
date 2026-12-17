@@ -481,9 +481,27 @@ class App(tk.Tk):
     def _select_sheet_column(self,name,col):
         sheet=self.pages.get(name+"_tree")
         if sheet and col is not None and 0<=col<7:
+            # Keep the grid body unselected. Only the actual field heading
+            # receives the Excel-style active-header highlight.
+            previous=getattr(self,"_vcore_selected_column",{}).get(name)
+            if previous is not None:
+                try:
+                    sheet.span(None,previous,None,previous+1).options(
+                        table=False,header=True).dehighlight()
+                except Exception:
+                    pass
             sheet.deselect("all")
-            sheet.select_column(col)
+            self._vcore_selected_column=getattr(self,"_vcore_selected_column",{})
+            self._vcore_selected_column[name]=col
             self._mark_sheet_selection(name,"column")
+            try:
+                sheet.span(None,col,None,col+1).options(
+                    table=False,header=True).highlight(
+                        bg="#294F7D",fg="#FFFFFF",overwrite=True)
+            except Exception:
+                # Fallback to the dedicated header-canvas highlight API.
+                sheet.highlight_cells(row=0,column=col,canvas="header",
+                                      bg="#294F7D",fg="#FFFFFF",overwrite=True)
             sheet.refresh()
 
     def _sheet_context_menu(self,name,event):
@@ -586,8 +604,8 @@ class App(tk.Tk):
             rows=set(targets["rows"])
             if not rows and current:rows={current.row}
         elif scope=="current_column":
-            if current:cols={current.column}
-            else:cols=set(targets["columns"])
+            if targets["columns"]:cols=set(targets["columns"])
+            elif current:cols={current.column}
         elif scope=="columns":
             cols=set(targets["columns"])
             if not cols and current:cols={current.column}
@@ -745,9 +763,17 @@ class App(tk.Tk):
     def _mark_sheet_selection(self,name,kind):
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
         self._vcore_selection_kind[name]=kind
+        if kind!="column":
+            self._vcore_selected_column=getattr(self,"_vcore_selected_column",{})
+            previous=self._vcore_selected_column.pop(name,None)
+            sheet=self.pages.get(name+"_tree")
+            if previous is not None and sheet is not None:
+                try:
+                    sheet.span(None,previous,None,previous+1).options(
+                        table=False,header=True).dehighlight()
+                except Exception:pass
         self.remember_sheet_target(name)
         if kind!="column":
-            # A row/cell click ends the previous full-column selection mode.
             self.select_worker(name)
 
     def _selection_targets(self,name):
@@ -759,8 +785,10 @@ class App(tk.Tk):
         kind=getattr(self,"_vcore_selection_kind",{}).get(name)
         # Keep selection types exclusive. tksheet can report the covered
         # cells/rows of a column selection as well as the column itself.
-        if kind=="column" and cols:
-            return {"rows":[],"columns":cols,"cells":[]}
+        if kind=="column":
+            selected_col=getattr(self,"_vcore_selected_column",{}).get(name)
+            if selected_col is not None and 0<=selected_col<7:
+                return {"rows":[],"columns":[selected_col],"cells":[]}
         if kind=="row" and rows:
             return {"rows":rows,"columns":[],"cells":[]}
         if cols and not rows:
