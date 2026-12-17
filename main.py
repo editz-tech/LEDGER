@@ -542,15 +542,19 @@ class App(tk.Tk):
             agent=values_by_name.get("AGENT","")
             if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():continue
             if term and term not in " ".join(values_by_name.values()).casefold():continue
-            if not any(str(value or "").strip() for value in values_by_name.values()):continue
+            # Keep every active worker assigned to this view visible, even if
+            # some optional detail fields are empty. The summary card counts
+            # these records too, so filtering blank rows here caused a mismatch.
             vals=[str(len(data)+1)]
             for key,label,field_name,width in columns[1:]:
                 vals.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
             data.append(vals);row_ids.append(wid)
         self.ledger_row_ids[name]=row_ids
         sheet.headers(headers)
+        # Force a real redraw after replacing the grid data. Preserve the
+        # existing cell formatting; row/column/cell styles are reapplied below.
         sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=False,
-                             redraw=False,reset_highlights=True,keep_formatting=False)
+                             redraw=True,reset_highlights=False,keep_formatting=True)
         sheet.set_column_widths([65,120,240,180,130,130,190])
         sheet.table_align("center",redraw=False)
         # Reapply persistent view-level font preferences.
