@@ -235,12 +235,7 @@ class App(tk.Tk):
         }
         title=titles.get(name, f"{name} / WORKERS")
         self.section_title_label.configure(text=title)
-        for page_name,page in self.pages.items():
-            if page_name.endswith("_format_toolbar"):
-                page.pack_forget()
-        active_toolbar=self.pages.get(name+"_format_toolbar")
-        if active_toolbar is not None:
-            active_toolbar.pack(side="right",anchor="e",padx=(4,8))
+
 
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
@@ -298,10 +293,10 @@ class App(tk.Tk):
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,10))
         self.pages[name+"_cards"]=cards
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,5))
-        toolbar=tk.Frame(self.section_title_bar,bg="#000000",highlightthickness=0)
+        toolbar=tk.Frame(f,bg="#D9D9A8",highlightbackground="#777755",highlightthickness=1,bd=0)
         self.pages[name+"_format_toolbar"]=toolbar
         self._build_format_toolbar(name,toolbar)
-        toolbar.pack(side="right",anchor="e",padx=(4,8)); toolbar.pack_forget()
+        toolbar.pack(fill="x",padx=0,pady=(0,7))
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
         sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
@@ -344,16 +339,201 @@ class App(tk.Tk):
     def set_toolbar_hint(self,text):
         self.title(APP_NAME + ("  |  "+text if text else ""))
 
+    def _ribbon_group(self,bar,title):
+        group=tk.Frame(bar,bg="#D9D9A8",padx=3,pady=1)
+        group.pack(side="left",fill="y",padx=2,pady=2)
+        tk.Label(group,text=title,bg="#D9D9A8",fg="#555533",font=("Segoe UI",7)).pack(side="bottom")
+        return group
+
+    def _ribbon_btn(self,parent,text,command):
+        tk.Button(parent,text=text,command=command,bg="#ECECCB",fg="#222222",
+                  activebackground="#FFF7A8",relief="flat",bd=0,
+                  font=("Segoe UI",8),padx=5,pady=4,cursor="hand2").pack(side="left",padx=1,pady=2)
+
     def _build_format_toolbar(self,name,bar):
-        self._icon_button(bar,"≡","Alignment",lambda n=name:self._format_menu(n,"align"))
-        self._icon_button(bar,"A","Font family",lambda n=name:self._format_menu(n,"font"))
-        self._icon_button(bar,"A⁺","Font size",lambda n=name:self._format_menu(n,"size"))
-        self._icon_button(bar,"▰","Cell fill colour",lambda n=name:self._format_menu(n,"fill"))
-        self._icon_button(bar,"B","Bold",lambda n=name:self._toggle_row_flag(n,"bold"))
-        self._icon_button(bar,"I","Italic",lambda n=name:self._toggle_row_flag(n,"italic"))
-        self._icon_button(bar,"U","Underline",lambda n=name:self._toggle_row_flag(n,"underline"))
-        self._icon_button(bar,"A̲","Font colour",lambda n=name:self._format_menu(n,"foreground"))
-        self._icon_button(bar,"🗑","Delete selected",lambda n=name:self.delete_selected_workers(n))
+        g=self._ribbon_group(bar,"CLIPBOARD")
+        self._ribbon_btn(g,"Paste",lambda:self.ribbon_paste(name))
+        self._ribbon_btn(g,"Cut",lambda:self.ribbon_cut(name))
+        self._ribbon_btn(g,"Copy",lambda:self.ribbon_copy(name))
+        g=self._ribbon_group(bar,"FONT")
+        self._ribbon_btn(g,"Font",lambda:self._format_menu(name,"font"))
+        self._ribbon_btn(g,"Size",lambda:self._format_menu(name,"size"))
+        self._ribbon_btn(g,"A−",lambda:self.ribbon_change_font_size(name,-1))
+        self._ribbon_btn(g,"A+",lambda:self.ribbon_change_font_size(name,1))
+        self._ribbon_btn(g,"B",lambda:self._toggle_row_flag(name,"bold"))
+        self._ribbon_btn(g,"I",lambda:self._toggle_row_flag(name,"italic"))
+        self._ribbon_btn(g,"U",lambda:self._toggle_row_flag(name,"underline"))
+        self._ribbon_btn(g,"Fill",lambda:self._format_menu(name,"fill"))
+        self._ribbon_btn(g,"Font colour",lambda:self._format_menu(name,"foreground"))
+        g=self._ribbon_group(bar,"ALIGNMENT")
+        self._ribbon_btn(g,"Left",lambda:self._set_column_alignment(name,"w"))
+        self._ribbon_btn(g,"Centre",lambda:self._set_column_alignment(name,"center"))
+        self._ribbon_btn(g,"Right",lambda:self._set_column_alignment(name,"e"))
+        g=self._ribbon_group(bar,"NUMBER")
+        self._ribbon_btn(g,"Currency",lambda:self.ribbon_number_format(name,"Currency"))
+        self._ribbon_btn(g,"Percent",lambda:self.ribbon_number_format(name,"Percent"))
+        self._ribbon_btn(g,"Decimal",lambda:self.ribbon_number_format(name,"Decimal"))
+        g=self._ribbon_group(bar,"STYLES")
+        self._ribbon_btn(g,"Conditional",lambda:self.ribbon_conditional(name))
+        self._ribbon_btn(g,"Format table",lambda:self.ribbon_format_table(name))
+        self._ribbon_btn(g,"Cell styles",lambda:self.ribbon_cell_styles(name))
+        g=self._ribbon_group(bar,"CELLS")
+        self._ribbon_btn(g,"Insert row",self.add_worker)
+        self._ribbon_btn(g,"Delete row",lambda:self.delete_selected_workers(name))
+        self._ribbon_btn(g,"Auto fit",lambda:self.ribbon_autofit(name))
+        g=self._ribbon_group(bar,"EDITING")
+        self._ribbon_btn(g,"AutoSum",lambda:self.ribbon_autosum(name))
+        self._ribbon_btn(g,"Fill down",lambda:self.ribbon_fill_down(name))
+        self._ribbon_btn(g,"Clear",lambda:self.ribbon_clear(name))
+        self._ribbon_btn(g,"Sort",lambda:self.ribbon_sort(name))
+        self._ribbon_btn(g,"Find",lambda:self.ribbon_find(name))
+
+    def _ribbon_field_map(self):
+        return (None,"BADGE","NAME","PASSPORT","NAT","CATEGORY","AGENT")
+
+    def _ribbon_cells(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return []
+        t=self._selection_targets(name); row_ids=self.ledger_row_ids.get(name,[])
+        cells=set(t["cells"])
+        if t["rows"]: cells.update((r,c) for r in t["rows"] for c in range(7))
+        if t["columns"]: cells.update((r,c) for r in range(len(row_ids)) for c in t["columns"])
+        if not cells:
+            cur=sheet.get_currently_selected()
+            if cur:cells.add((cur.row,cur.column))
+        return sorted((r,c) for r,c in cells if 0<=r<len(row_ids) and 0<=c<7)
+
+    def _ribbon_write_cells(self,name,updates):
+        mapping=self._ribbon_field_map(); row_ids=self.ledger_row_ids.get(name,[]); changed=0
+        for (r,col),value in updates.items():
+            if col==0 or r>=len(row_ids):continue
+            field=self.c.execute("SELECT id FROM fields WHERE name=? AND archived=0",(mapping[col],)).fetchone()
+            if field:setv(self.c,row_ids[r],field["id"],value);changed+=1
+        if changed:self.c.commit();self.refresh_page(name)
+        return changed
+
+    def ribbon_copy(self,name):
+        cells=self._ribbon_cells(name)
+        if not cells:messagebox.showinfo("Copy","Select cells, rows or columns first.",parent=self);return
+        rows=sorted({r for r,c in cells});cols=sorted({c for r,c in cells});sheet=self.pages[name+"_tree"]
+        selected=set(cells)
+        payload="\n".join("\t".join(str(sheet.get_cell_data(r,c) or "") if (r,c) in selected else "" for c in cols) for r in rows)
+        self.clipboard_clear();self.clipboard_append(payload);self.update();return "break"
+
+    def ribbon_cut(self,name):
+        self.ribbon_copy(name);self.ribbon_clear(name);return "break"
+
+    def ribbon_paste(self,name):
+        try:raw=self.clipboard_get()
+        except tk.TclError:messagebox.showinfo("Paste","Clipboard is empty.",parent=self);return
+        sheet=self.pages.get(name+"_tree");cur=sheet.get_currently_selected() if sheet else None
+        if not cur:messagebox.showinfo("Paste","Select the first destination cell.",parent=self);return
+        matrix=[line.split("\t") for line in raw.rstrip("\r\n").splitlines()];updates={}
+        for dr,line in enumerate(matrix):
+            for dc,value in enumerate(line):updates[(cur.row+dr,cur.column+dc)]=value
+        count=self._ribbon_write_cells(name,updates)
+        messagebox.showinfo("Paste",f"Pasted {count} cell value(s).",parent=self)
+
+    def ribbon_clear(self,name):
+        cells=self._ribbon_cells(name)
+        if not cells:messagebox.showinfo("Clear","Select cells or rows first.",parent=self);return
+        count=self._ribbon_write_cells(name,{cell:"" for cell in cells})
+        messagebox.showinfo("Clear",f"Cleared {count} cell value(s).",parent=self)
+
+    def ribbon_change_font_size(self,name,step):
+        row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
+        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
+        self._set_view_font(name,size=max(7,min(36,int(style.get("size",10))+step)))
+
+    def ribbon_number_format(self,name,kind):
+        cells=self._ribbon_cells(name);mapping=self._ribbon_field_map();updates={}
+        for r,col in cells:
+            if col==0:continue
+            field=self.c.execute("SELECT id FROM fields WHERE name=?",(mapping[col],)).fetchone()
+            if not field:continue
+            value=getv(self.c,self.ledger_row_ids[name][r],field["id"]).strip()
+            try:
+                number=float(value.replace("$","").replace(",","").replace("%",""))
+                if kind=="Currency":formatted=f"\${number:,.2f}"
+                elif kind=="Percent":formatted=f"{number if '%' in value else number*100:.2f}%"
+                else:formatted=f"{number:.2f}"
+                updates[(r,col)]=formatted
+            except Exception:pass
+        count=self._ribbon_write_cells(name,updates)
+        messagebox.showinfo("Number format",f"Formatted {count} numeric cell(s).",parent=self)
+
+    def ribbon_conditional(self,name):
+        cells=self._ribbon_cells(name)
+        if not cells:messagebox.showinfo("Conditional formatting","Select cells or rows first.",parent=self);return
+        threshold=simpledialog.askfloat("Conditional formatting","Highlight selected numeric cells greater than:",parent=self)
+        if threshold is None:return
+        sheet=self.pages[name+"_tree"]
+        for r,col in cells:
+            try:
+                value=float(str(sheet.get_cell_data(r,col)).replace("$","").replace(",",""))
+                if value>threshold:sheet.highlight_cells(cells=[(r,col)],bg="#FFF2CC",fg="#000000",redraw=False)
+            except Exception:pass
+        sheet.refresh()
+
+    def ribbon_format_table(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet:
+            for r in range(len(self.ledger_row_ids.get(name,[]))):
+                if r%2:sheet.highlight_rows([r],bg="#242424",fg="#FFFFFF",redraw=False)
+            sheet.refresh()
+
+    def ribbon_cell_styles(self,name):
+        menu=tk.Menu(self,tearoff=0)
+        for label,fill,fg in (("Normal","#111111","#FFFFFF"),("Good","#375623","#FFFFFF"),("Warning","#FFF2CC","#7F6000"),("Bad","#9C0006","#FFFFFF"),("Input","#DDEBF7","#1F1F1F")):
+            menu.add_command(label=label,command=lambda b=fill,f=fg:(self._apply_selection_style(name,"fill",b),self._apply_selection_style(name,"foreground",f)))
+        try:menu.tk_popup(self.winfo_pointerx(),self.winfo_pointery())
+        finally:menu.grab_release()
+
+    def ribbon_autofit(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet:sheet.set_column_widths([65,120,240,180,130,130,190]);sheet.refresh()
+
+    def ribbon_autosum(self,name):
+        sheet=self.pages.get(name+"_tree");values=[]
+        if sheet:
+            for r,c in self._ribbon_cells(name):
+                try:values.append(float(str(sheet.get_cell_data(r,c)).replace("$","").replace(",","").replace("%","")))
+                except Exception:pass
+        if not values:messagebox.showinfo("AutoSum","Select cells containing numeric values.",parent=self);return
+        messagebox.showinfo("AutoSum",f"SUM = {sum(values):,.2f}\nCOUNT = {len(values)}",parent=self)
+
+    def ribbon_fill_down(self,name):
+        cells=self._ribbon_cells(name)
+        if not cells:messagebox.showinfo("Fill down","Select a range with a top cell first.",parent=self);return
+        sheet=self.pages[name+"_tree"];rows=sorted({r for r,c in cells});cols=sorted({c for r,c in cells});updates={}
+        for col in cols:
+            source=next((r for r in rows if (r,col) in cells),None)
+            if source is not None:
+                for r in rows:
+                    if r>source:updates[(r,col)]=sheet.get_cell_data(source,col)
+        count=self._ribbon_write_cells(name,updates)
+        messagebox.showinfo("Fill down",f"Filled {count} cell(s).",parent=self)
+
+    def ribbon_sort(self,name):
+        sheet=self.pages.get(name+"_tree");cur=sheet.get_currently_selected() if sheet else None
+        if not cur or cur.column==0:messagebox.showinfo("Sort","Select a cell in the column to sort.",parent=self);return
+        col=cur.column;field=self.c.execute("SELECT id FROM fields WHERE name=?",(self._ribbon_field_map()[col],)).fetchone()
+        if not field:return
+        ids=list(self.ledger_row_ids.get(name,[]));descending=not getattr(self,"ribbon_sort_desc",{}).get((name,col),False)
+        ids.sort(key=lambda wid:getv(self.c,wid,field["id"]).casefold(),reverse=descending)
+        self.ribbon_sort_desc=getattr(self,"ribbon_sort_desc",{});self.ribbon_sort_desc[(name,col)]=descending
+        data=[]
+        for i,wid in enumerate(ids):
+            vals=[str(i+1)]
+            for field_name in self._ribbon_field_map()[1:]:
+                f=self.c.execute("SELECT id FROM fields WHERE name=? AND archived=0",(field_name,)).fetchone()
+                vals.append(getv(self.c,wid,f["id"]) if f else "")
+            data.append(vals)
+        self.ledger_row_ids[name]=ids;sheet.set_sheet_data(data,redraw=True,reset_row_positions=True)
+
+    def ribbon_find(self,name):
+        query=simpledialog.askstring("Find","Find text in this worker list:",parent=self)
+        if query is not None:self.pages[name+"_search"].set(query);self.refresh_page(name)
 
     def remember_sheet_target(self,name,event=None):
         sheet=self.pages.get(name+"_tree")
