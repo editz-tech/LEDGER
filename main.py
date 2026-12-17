@@ -299,21 +299,6 @@ class App(tk.Tk):
         toolbar.pack(fill="x",padx=0,pady=(0,7))
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
-        selector_band=tk.Frame(tablewrap,bg="#252525",height=19)
-        selector_band.pack(fill="x",side="top")
-        selector_band.pack_propagate(False)
-        select_all=tk.Button(selector_band,text="◢",bg="#252525",fg="#AABBDD",
-                             activebackground="#454545",relief="flat",bd=0,
-                             command=lambda n=name:self._select_sheet_all(n))
-        select_all.place(x=0,y=0,width=48,height=19)
-        x_pos=48
-        for col_idx,(letter,col_width) in enumerate(zip("ABCDEFG",(65,120,240,180,130,130,190))):
-            btn=tk.Button(selector_band,text=letter,bg="#303030",fg="#AABBDD",
-                          activebackground="#454545",relief="flat",bd=0,
-                          font=("Segoe UI",8,"bold"),
-                          command=lambda c=col_idx,n=name:self._select_sheet_column(n,c))
-            btn.place(x=x_pos,y=0,width=col_width,height=19)
-            x_pos+=col_width
         sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
                     show_row_index=True,row_index_width=48,row_index_align="center",
                     row_index_bg="#252525",row_index_fg="#FFFFFF",
@@ -322,9 +307,10 @@ class App(tk.Tk):
                     show_vertical_grid=True,show_horizontal_grid=True,
                     table_bg="#111111",table_fg="#FFFFFF",table_grid_fg="#666666",
                     header_bg="#252525",header_fg="#FFFFFF",header_grid_fg="#888888",
-                    header_align="center",table_align="center",default_header_height=38,
+                    header_align="center",table_align="center",default_header_height=58,
                     default_row_height=34,auto_resize_columns=95,
                     frame_bg="#000000")
+        self._install_column_letter_overlay(sheet,name)
         sheet.enable_bindings("single_select","drag_select","row_select","column_select",
                               "ctrl_select","copy","column_width_resize",
                               "double_click_column_resize","arrowkeys","select_all")
@@ -430,6 +416,46 @@ class App(tk.Tk):
             self.undo_stack.append({"type":"grid_edit","view":name,"before":before,"after":after})
             self.refresh_page(name)
         return changed
+
+    def _install_column_letter_overlay(self,sheet,name):
+        """Draw A-G selector letters inside the real tksheet header canvas."""
+        canvas=sheet.CH
+        if getattr(canvas,"_vcore_letter_overlay",False):return
+        original=canvas.redraw_grid_and_text
+        def redraw_with_letters(*args,**kwargs):
+            result=original(*args,**kwargs)
+            try:
+                canvas.delete("vcore_column_letters")
+                positions=list(sheet.MT.col_positions)
+                letters=("A","B","C","D","E","F","G")
+                band_height=19
+                for idx,letter in enumerate(letters):
+                    if idx+1>=len(positions):break
+                    x1=positions[idx];x2=positions[idx+1]
+                    canvas.create_rectangle(x1,0,x2,band_height,
+                        fill="#303030",outline="#666666",
+                        tags=("vcore_column_letters",))
+                    canvas.create_text((x1+x2)/2,band_height/2,text=letter,
+                        fill="#AABBDD",font=("Segoe UI",8,"bold"),
+                        tags=("vcore_column_letters",))
+                canvas.tag_raise("vcore_column_letters")
+            except (tk.TclError,IndexError,TypeError):
+                pass
+            return result
+        canvas.redraw_grid_and_text=redraw_with_letters
+        canvas._vcore_letter_overlay=True
+        def choose_column(event):
+            if event.y>19:return
+            try:
+                x=canvas.canvasx(event.x)
+                positions=sheet.MT.col_positions
+                for col in range(min(7,len(positions)-1)):
+                    if positions[col]<=x<positions[col+1]:
+                        sheet.select_column(col)
+                        return "break"
+            except Exception:pass
+            return "break"
+        canvas.bind("<Button-1>",choose_column,add="+")
 
     def _select_sheet_all(self,name):
         sheet=self.pages.get(name+"_tree")
@@ -693,13 +719,23 @@ class App(tk.Tk):
     def _selection_targets(self,name):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return {"rows":[],"columns":[],"cells":[]}
-        rows=sorted(sheet.get_selected_rows())
-        cols=sorted(sheet.get_selected_columns())
-        cells=sorted(sheet.get_selected_cells())
-        if not rows and not cols and not cells:
+        row_count=len(self.ledger_row_ids.get(name,[]))
+        rows=sorted(r for r in sheet.get_selected_rows() if 0<=r<row_count)
+        cols=sorted(c for c in sheet.get_selected_columns() if 0<=c<7)
+        # Treat full-row and full-column selections as exclusive targets.
+        # tksheet may also report their covered cells; those must not override
+        # the row/column operation or shift an edit to a neighbouring row.
+        if rows:
+            return {"rows":rows,"columns":[],"cells":[]}
+        if cols:
+            return {"rows":[],"columns":cols,"cells":[]}
+        cells=sorted((r,c) for r,c in sheet.get_selected_cells()
+                     if 0<=r<row_count and 0<=c<7)
+        if not cells:
             current=sheet.get_currently_selected()
-            if current:cells=[(current.row,current.column)]
-        return {"rows":rows,"columns":cols,"cells":cells}
+            if current and 0<=current.row<row_count and 0<=current.column<7:
+                cells=[(current.row,current.column)]
+        return {"rows":[],"columns":[],"cells":cells}
 
     def _apply_selection_style(self,name,key,value):
         sheet=self.pages.get(name+"_tree")
