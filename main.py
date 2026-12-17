@@ -323,6 +323,7 @@ class App(tk.Tk):
                               "ctrl_select","copy","column_width_resize","row_height_resize",
                               "double_click_column_resize","double_click_row_resize",
                               "arrowkeys","select_all")
+        self._bind_excel_row_height_resize(sheet)
         sheet.extra_bindings("all_select_events",lambda event,n=name:self.select_worker(n))
         sheet.extra_bindings("cell_select",lambda event,n=name:self._mark_sheet_selection(n,"cell"))
         sheet.extra_bindings("row_select",lambda event,n=name:self._mark_sheet_selection(n,"row"))
@@ -619,6 +620,81 @@ class App(tk.Tk):
         canvas.bind("<Button-1>",press)
         canvas.bind("<B1-Motion>",motion)
         canvas.bind("<ButtonRelease-1>",release)
+    def _bind_excel_row_height_resize(self,sheet):
+        """Excel-style row-height drag: one horizontal separator resizes the whole row."""
+        canvas=sheet.RI
+        drag={"row":None,"start_y":0,"start_height":0,"moved":False}
+
+        def row_heights():
+            positions=list(sheet.MT.row_positions)
+            return [max(18,int(positions[i+1]-positions[i]))
+                    for i in range(max(0,len(positions)-1))]
+
+        def boundary_at(event):
+            try:
+                y=canvas.canvasy(event.y)
+                positions=list(sheet.MT.row_positions)
+                # A horizontal divider is the bottom edge of a data row.
+                for boundary in range(1,len(positions)-1):
+                    if abs(y-positions[boundary])<=6:
+                        return boundary-1
+            except Exception:
+                pass
+            return None
+
+        def hover(event):
+            canvas.configure(cursor="sb_v_double_arrow"
+                             if boundary_at(event) is not None else "")
+
+        def press(event):
+            row=boundary_at(event)
+            if row is None:
+                drag["row"]=None
+                drag["moved"]=False
+                return
+            heights=row_heights()
+            if row>=len(heights):
+                return
+            drag["row"]=row
+            drag["start_y"]=canvas.canvasy(event.y)
+            drag["start_height"]=heights[row]
+            drag["moved"]=False
+            canvas.configure(cursor="sb_v_double_arrow")
+            return "break"
+
+        def motion(event):
+            row=drag["row"]
+            if row is None:
+                return
+            dy=canvas.canvasy(event.y)-drag["start_y"]
+            if abs(dy)>=1:
+                drag["moved"]=True
+            if drag["moved"]:
+                new_height=max(18,int(drag["start_height"]+dy))
+                try:
+                    # tksheet stores row geometry once; this changes the
+                    # height of that row across every column/cell.
+                    sheet.row_height(row=row,height=new_height,redraw=True)
+                    sheet.refresh()
+                except Exception as exc:
+                    self.set_toolbar_hint("Row height resize failed: "+str(exc))
+            return "break"
+
+        def release(_event):
+            had_drag=drag["row"] is not None
+            drag["row"]=None
+            drag["moved"]=False
+            canvas.configure(cursor="")
+            if had_drag:
+                return "break"
+
+        # Bind directly to the row-number gutter where Excel exposes row
+        # separators. A drag changes one shared row height across A-G.
+        canvas.bind("<Motion>",hover,add="+")
+        canvas.bind("<Button-1>",press)
+        canvas.bind("<B1-Motion>",motion)
+        canvas.bind("<ButtonRelease-1>",release)
+
     def _select_sheet_all(self,name):
         sheet=self.pages.get(name+"_tree")
         if sheet:sheet.select_all()
