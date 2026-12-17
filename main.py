@@ -553,8 +553,14 @@ class App(tk.Tk):
         sheet.headers(headers)
         # Force a real redraw after replacing the grid data. Preserve the
         # existing cell formatting; row/column/cell styles are reapplied below.
-        sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=False,
+        # Reset displayed row positions on every refresh. Keeping the old
+        # row-position map can leave newly loaded records hidden in tksheet,
+        # even while the summary card correctly counts them.
+        sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=True,
                              redraw=True,reset_highlights=False,keep_formatting=True)
+        # Explicitly unhide all data rows in case a previous view/format action
+        # left a row hidden. Reapply saved row/cell formatting below.
+        sheet.display_rows("all",redraw=False)
         sheet.set_column_widths([65,120,240,180,130,130,190])
         sheet.table_align("center",redraw=False)
         # Reapply persistent view-level font preferences.
