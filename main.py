@@ -369,6 +369,9 @@ class App(tk.Tk):
         self._ribbon_btn(g,"Left",lambda:self._set_column_alignment(name,"w"))
         self._ribbon_btn(g,"Centre",lambda:self._set_column_alignment(name,"center"))
         self._ribbon_btn(g,"Right",lambda:self._set_column_alignment(name,"e"))
+        self._ribbon_btn(g,"Top Align",lambda:self._set_vertical_alignment(name,"top"))
+        self._ribbon_btn(g,"Middle Align",lambda:self._set_vertical_alignment(name,"middle"))
+        self._ribbon_btn(g,"Bottom Align",lambda:self._set_vertical_alignment(name,"bottom"))
         g=self._ribbon_group(bar,"NUMBER")
         self._ribbon_btn(g,"Currency",lambda:self.ribbon_number_format(name,"Currency"))
         self._ribbon_btn(g,"Percent",lambda:self.ribbon_number_format(name,"Percent"))
@@ -634,6 +637,109 @@ class App(tk.Tk):
         self.c.commit()
         self.pages[name+"_tree"].font((style.get("font","Arial"),int(style.get("size",10)),font_style))
 
+    def _set_vertical_alignment(self,name,vertical):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        targets=self._selection_targets(name)
+        row_ids=self.ledger_row_ids.get(name,[])
+        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        changed=False
+        if targets["rows"]:
+            for idx in targets["rows"]:
+                if idx>=len(row_ids):continue
+                wid=row_ids[idx]
+                row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+                style=json.loads(row["style_json"]) if row else {}
+                style["vertical_align"]=vertical
+                self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",(wid,json.dumps(style)))
+                changed=True
+        elif targets["columns"]:
+            for idx in targets["columns"]:
+                if idx>=len(keys):continue
+                col=keys[idx]
+                row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                style["vertical_align"]=vertical
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,col,"center",json.dumps(style)))
+                changed=True
+        elif targets["cells"]:
+            for ridx,cidx in targets["cells"]:
+                if ridx>=len(row_ids) or cidx>=len(keys):continue
+                wid=row_ids[ridx];col=keys[cidx]
+                row=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                style["vertical_align"]=vertical
+                self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(style)))
+                changed=True
+        else:
+            messagebox.showinfo("Vertical alignment","Select cells, rows or columns first.",parent=self);return
+        if changed:self.c.commit();self.refresh_page(name)
+
+    def _install_vertical_alignment_hook(self,sheet,name):
+        mt=getattr(sheet,"MT",None)
+        if mt is None or getattr(mt,"_vcore_vertical_hook",False):return
+        original=mt.main_table_redraw_grid_and_text
+        def redraw_with_vertical_alignment(*args,**kwargs):
+            result=original(*args,**kwargs)
+            try:self._apply_vertical_alignment(name)
+            except Exception:pass
+            return result
+        mt.main_table_redraw_grid_and_text=redraw_with_vertical_alignment
+        mt._vcore_vertical_hook=True
+
+    def _apply_vertical_alignment(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        mt=getattr(sheet,"MT",None)
+        if mt is None:return
+        row_ids=self.ledger_row_ids.get(name,[])
+        if not row_ids:return
+        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        styles={}
+        for ridx,wid in enumerate(row_ids):
+            row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+            style=json.loads(row["style_json"] or "{}") if row else {}
+            if style.get("vertical_align"):
+                for c in range(len(keys)):styles[(ridx,c)]=style["vertical_align"]
+        key_to_idx={key:i for i,key in enumerate(keys)}
+        for col,style_json in self.c.execute("SELECT column_key,style_json FROM column_styles WHERE view_name=?",(name,)).fetchall():
+            c=key_to_idx.get(col)
+            style=json.loads(style_json or "{}")
+            if c is not None and style.get("vertical_align"):
+                for r in range(len(row_ids)):styles[(r,c)]=style["vertical_align"]
+        for wid,col,style_json in self.c.execute("SELECT worker_id,column_key,style_json FROM cell_styles WHERE view_name=?",(name,)).fetchall():
+            r=row_ids.index(wid) if wid in row_ids else None;c=key_to_idx.get(col)
+            style=json.loads(style_json or "{}")
+            if r is not None and c is not None and style.get("vertical_align"):styles[(r,c)]=style["vertical_align"]
+        if not styles:return
+        cell_items={}
+        for iid in list(getattr(mt,"disp_text",{}).keys()):
+            try:
+                tags=mt.gettags(iid)
+                for tag in tags:
+                    if "_" in tag:
+                        left,right=tag.split("_",1)
+                        if left.isdigit() and right.isdigit():
+                            key=(int(left),int(right))
+                            if key in styles:cell_items.setdefault(key,[]).append(iid)
+                            break
+            except Exception:continue
+        for (r,c),items in cell_items.items():
+            if r+1>=len(mt.row_positions):continue
+            top=float(mt.row_positions[r]);bottom=float(mt.row_positions[r+1])
+            boxes=[mt.bbox(iid) for iid in items]
+            boxes=[b for b in boxes if b]
+            if not boxes:continue
+            text_top=min(b[1] for b in boxes);text_bottom=max(b[3] for b in boxes)
+            text_height=text_bottom-text_top;cell_height=bottom-top
+            mode=styles[(r,c)]
+            target_top=top+3 if mode=="top" else (bottom-3-text_height if mode=="bottom" else top+(cell_height-text_height)/2)
+            delta=target_top-text_top
+            if abs(delta)>0.5:
+                for iid in items:
+                    coords=mt.coords(iid)
+                    if len(coords)>=2:mt.coords(iid,coords[0],coords[1]+delta)
+
     def _set_column_alignment(self,name,anchor):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
@@ -696,6 +802,7 @@ class App(tk.Tk):
             if p==page and isinstance(n,str) and not n.endswith(("_tree","_search")): self.current_view=n; break
     def refresh_page(self,name):
         sheet=self.pages[name+"_tree"]
+        self._install_vertical_alignment_hook(sheet,name)
         fields=field_rows(self.c)
         by_name={f["name"]:f for f in fields}
         columns=[
