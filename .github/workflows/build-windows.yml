@@ -3,7 +3,7 @@ name: Build Windows Portable App
 on:
   workflow_dispatch:
   push:
-    branches: [main, "feature/ledger-complete-roadmap"]
+    branches: [main, "feature/ledger-complete-roadmap", "feature/jetbrains-mono-default"]
     paths:
       - "main.py"
       - "requirements.txt"
@@ -43,7 +43,8 @@ jobs:
           if (-not ($fontFiles | Where-Object { $_.Name -eq "JetBrainsMono-Regular.ttf" })) { throw "JetBrains Mono regular TTF was not found in the official archive." }
           $fontFiles | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $fontDir -Force }
           $license = Get-ChildItem -Path $extract -Recurse -File -Filter "OFL.txt" | Select-Object -First 1
-          if ($license) { Copy-Item -LiteralPath $license.FullName -Destination (Join-Path $fontDir "OFL.txt") -Force }
+          if (-not $license) { throw "The official JetBrains Mono OFL.txt license was not found in the font archive." }
+          Copy-Item -LiteralPath $license.FullName -Destination (Join-Path $fontDir "OFL.txt") -Force
       - name: Build portable executable
         run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --add-data "assets/fonts;assets/fonts" main.py
       - name: Create SHA256 manifest
