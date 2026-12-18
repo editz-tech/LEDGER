@@ -1437,14 +1437,19 @@ class App(tk.Tk):
                     col_anchor, col_style = column_styles[cidx]
                     fill = cell_style.get("fill", row_style.get("fill", col_style.get("fill", "#080808")))
                     fg = cell_style.get("foreground", row_style.get("foreground", col_style.get("foreground", "#FFFFFF")))
+                    is_bold = body_bold or bool(row_style.get("bold")) or bool(cell_style.get("bold")) or bool(col_style.get("bold"))
+                    is_italic = body_italic or bool(row_style.get("italic")) or bool(cell_style.get("italic")) or bool(col_style.get("italic"))
                     font = load_font(body_font_name, body_font_size,
-                                     "bold" if body_bold else "normal", body_italic)
+                                     "bold" if is_bold else "normal", is_italic)
                     value = sheet.get_cell_data(ridx, cidx)
                     if cidx == 0 and not value:
                         value = str(ridx + 1)
+                    valign = cell_style.get("vertical_align",
+                             row_style.get("vertical_align",
+                             col_style.get("vertical_align",
+                             view_style.get("vertical_align", "middle"))))
                     draw.rectangle((x, y, x + w - 1, y + h - 1), fill=fill, outline="#666666", width=scale)
-                    draw_text(value, x, y, w, h, font, fg, col_anchor,
-                              view_style.get("vertical_align", "middle"))
+                    draw_text(value, x, y, w, h, font, fg, col_anchor, valign)
                     x += w
                 y += h
             return image
