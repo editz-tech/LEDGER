@@ -871,7 +871,14 @@ class App(tk.Tk):
             dy=gutter.canvasy(event.y)-drag["start_y"]
             height=max(18,int(drag["start_height"]+dy))
             drag["preview_height"]=height
-            draw_preview(height)
+            try:
+                # Apply the same height to every worker row and the heading
+                # band on every pointer movement, not only on mouse release.
+                # This keeps the entire grid visually synchronized live.
+                apply_uniform_height(height)
+                draw_preview(height)
+            except Exception as exc:
+                self.set_toolbar_hint("Live row resize failed: "+str(exc))
             return "break"
 
         def release(_event):
@@ -880,6 +887,7 @@ class App(tk.Tk):
             clear_preview()
             try:
                 if height is not None:
+                    # Ensure the final pointer position is committed exactly.
                     apply_uniform_height(height)
                     self.set_toolbar_hint(f"All rows and headings resized to {height} px")
             except Exception as exc:
