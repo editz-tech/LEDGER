@@ -1480,8 +1480,9 @@ class App(tk.Tk):
             messagebox.showinfo("Vertical alignment","Select cells, rows or columns first.",parent=self);return
         if changed:
             self.c.commit()
+            # The installed redraw hook reapplies vertical positioning once.
             sheet.refresh()
-            self._apply_vertical_alignment(name)
+
     def _install_vertical_alignment_hook(self,sheet,name):
         mt=getattr(sheet,"MT",None)
         if mt is None or getattr(mt,"_vcore_vertical_hook",False):return
