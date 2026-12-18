@@ -803,7 +803,7 @@ class App(tk.Tk):
             self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
             self._vcore_selection_kind[name]="range"
             self._vcore_selected_headers=getattr(self,"_vcore_selected_headers",{})
-            self._vcore_selected_headers[name]=set()
+            self._vcore_selected_headers[name]=set(range(c1,c2+1))
             self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
             self._vcore_selected_body_columns[name]=set(range(c1,c2+1))
             sheet.refresh()
@@ -1131,7 +1131,7 @@ class App(tk.Tk):
         sheet=self.pages[name+"_tree"];selected=set(cells)
         # A whole-column copy includes its heading as the first clipboard row.
         # A whole-row copy also includes the column labels so pasted data stays identifiable.
-        include_headers=bool(targets["columns"] or targets["rows"])
+        include_headers=bool(targets["columns"] or targets["rows"] or targets.get("include_headers"))
         lines=[]
         if include_headers:
             labels=list(sheet.headers())
@@ -1399,6 +1399,8 @@ class App(tk.Tk):
         if kind=="header":
             empty["headers"]=sorted(c for c in getattr(self,"_vcore_selected_headers",{}).get(name,set()) if 0<=c<7)
             return empty
+        if kind=="range":
+            empty["include_headers"]=True
         row_count=len(self.ledger_row_ids.get(name,[]))
         rows=sorted(r for r in sheet.get_selected_rows() if 0<=r<row_count)
         cols=sorted(c for c in sheet.get_selected_columns() if 0<=c<7)
