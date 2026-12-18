@@ -311,7 +311,7 @@ class App(tk.Tk):
         header_band.pack(fill="x",side="top")
         header_spacer=tk.Frame(header_band,bg="#252525",width=48)
         header_spacer.pack(side="left",fill="y")
-        header_canvas=tk.Canvas(header_band,bg="#4A1E18",height=58,highlightthickness=0,bd=0)
+        header_canvas=tk.Canvas(header_band,bg="#4A1E18",height=58,highlightthickness=0,bd=0,takefocus=1)
         header_canvas.pack(side="left",fill="both",expand=True)
         saved_header_height=self.c.execute("SELECT value FROM settings WHERE key=?",
                                            ("header_height:"+str(name),)).fetchone()
@@ -1001,6 +1001,8 @@ class App(tk.Tk):
     def edit_selected_worker(self,name):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
+        if self._selection_targets(name).get("headers"):
+            messagebox.showinfo("Worker action","A heading is selected, not a worker row. Worker records were not changed.",parent=self);return
         rows=sorted(sheet.get_selected_rows())
         if not rows:
             current=sheet.get_currently_selected()
@@ -1615,6 +1617,7 @@ class App(tk.Tk):
         self.c.commit()
 
     def select_worker(self,name):
+        if getattr(self,"_vcore_selection_kind",{}).get(name)=="header":return
         sheet=self.pages.get(name+"_tree")
         if sheet is None or getattr(self,"_vcore_selection_kind",{}).get(name)=="column":return
         rows=sorted(sheet.get_selected_rows())
@@ -1623,7 +1626,6 @@ class App(tk.Tk):
             rows=[current.row] if current else []
         row_ids=self.ledger_row_ids.get(name,[])
         self.selected_id=row_ids[rows[0]] if rows and rows[0]<len(row_ids) else None
-
     def copy_tree_cell(self,event=None):
         name=getattr(self,"current_view","")
         sheet=self.pages.get(name+"_tree")
@@ -1635,6 +1637,8 @@ class App(tk.Tk):
 
     def copy_selected_rows(self,name=None):
         name=name or self.current_view
+        if self._selection_targets(name).get("headers"):
+            messagebox.showinfo("Copy rows","A heading is selected. Use the Copy command to copy only the selected heading.",parent=self);return
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
         rows=sorted(sheet.get_selected_rows())
@@ -1644,22 +1648,19 @@ class App(tk.Tk):
             rows=[current.row] if current else []
         if not rows:
             messagebox.showinfo("Copy","Select one or more rows or cells first.",parent=self);return
-        # Include the column-heading row before copied worker records.
         lines=["\t".join(str(v or "") for v in sheet.headers())]
         lines.extend("\t".join(str(v or "") for v in sheet.get_row_data(r)) for r in rows)
         self.clipboard_clear();self.clipboard_append("\n".join(lines));self.update()
-        messagebox.showinfo("Copied",f"Copied {len(lines)} selected row(s).",parent=self)
-
+        messagebox.showinfo("Copied",f"Copied {len(rows)} selected row(s).",parent=self)
     def handle_copy(self,event=None):
         name=getattr(self,"current_view","")
         if name+"_tree" in self.pages:
             targets=self._selection_targets(name)
-            if targets["columns"] or targets["cells"]:
-                return self.ribbon_copy(name)
+            if targets.get("headers"):return self.ribbon_copy(name)
+            if targets["columns"] or targets["cells"]:return self.ribbon_copy(name)
             self.copy_selected_rows(name)
             return "break"
         return None
-
     def track_entry_before(self, event=None):
         widget = getattr(event, "widget", None)
         if isinstance(widget, (tk.Entry, ttk.Entry)):
@@ -1731,6 +1732,8 @@ class App(tk.Tk):
     def delete_selected_workers(self,name):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
+        if self._selection_targets(name).get("headers"):
+            messagebox.showinfo("Worker action","A heading is selected, not a worker row. Worker records were not changed.",parent=self);return
         rows=sorted(sheet.get_selected_rows())
         if not rows:rows=sorted({r for r,c in sheet.get_selected_cells()})
         if not rows:
