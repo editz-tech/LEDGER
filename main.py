@@ -307,7 +307,14 @@ class App(tk.Tk):
         letter_spacer.pack(side="left",fill="y")
         letter_canvas=tk.Canvas(letter_band,bg="#303030",height=20,highlightthickness=0,bd=0)
         letter_canvas.pack(side="left",fill="both",expand=True)
-        sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],
+        header_canvas=tk.Canvas(tablewrap,bg="#4A1E18",height=58,highlightthickness=0,bd=0)
+        header_canvas.pack(fill="x",side="top")
+        saved_header_height=self.c.execute("SELECT value FROM settings WHERE key=?",
+                                           ("header_height:"+str(name),)).fetchone()
+        if saved_header_height:
+            try:header_canvas.configure(height=max(28,int(saved_header_height["value"])))
+            except (TypeError,ValueError):pass
+        sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],show_header=False,
                     show_row_index=True,row_index_width=48,row_index_align="center",
                     row_index_bg="#252525",row_index_fg="#FFFFFF",
                     theme="dark",font=("Arial",10,"normal"),
@@ -318,9 +325,10 @@ class App(tk.Tk):
                     header_align="center",table_align="center",default_header_height=58,
                     default_row_height=34,auto_resize_columns=None,
                     frame_bg="#000000")
-        self._bind_heading_column_selection(sheet,name)
-        self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name)
-        sheet.enable_bindings("single_select","drag_select","row_select","column_select",
+        self.pages[name+"_header_canvas"]=header_canvas
+        self._bind_custom_header_canvas(header_canvas,sheet,name)
+        self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name,header_canvas)
+        sheet.enable_bindings("single_select","drag_select","row_select",
                               "ctrl_select","copy","row_height_resize",
                               "double_click_row_resize","arrowkeys","select_all")
         # Column resizing is deliberately available ONLY from the A-G letter band.
@@ -330,14 +338,14 @@ class App(tk.Tk):
         sheet.extra_bindings("all_select_events",lambda event,n=name:self.select_worker(n))
         sheet.extra_bindings("cell_select",lambda event,n=name:self._mark_sheet_selection(n,"cell"))
         sheet.extra_bindings("row_select",lambda event,n=name:self._mark_sheet_selection(n,"row"))
-        sheet.extra_bindings("column_select",lambda event,n=name:self._mark_sheet_selection(n,"column"))
         sheet.MT.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
-        sheet.CH.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.RI.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.pack(fill="both",expand=True)
         # Refit the columns when the containing workspace changes size.
         tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
         sheet.after_idle(lambda n=name,s=sheet:self._fit_sheet_columns(n,s))
+        self._sync_header_horizontal_scroll(sheet,header_canvas,letter_canvas)
+        self._draw_header_workspace(name)
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
         tk.Button(actions,text="EDIT SELECTED",command=lambda n=name:self.edit_selected_worker(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
         tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
@@ -404,15 +412,16 @@ class App(tk.Tk):
     def _ribbon_cells(self,name):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return []
-        t=self._selection_targets(name); row_ids=self.ledger_row_ids.get(name,[])
-        cells=set(t["cells"])
-        if t["rows"]: cells.update((r,c) for r in t["rows"] for c in range(7))
-        if t["columns"]: cells.update((r,c) for r in range(len(row_ids)) for c in t["columns"])
+        targets=self._selection_targets(name)
+        if targets.get("headers"):return []
+        row_ids=self.ledger_row_ids.get(name,[])
+        cells=set(targets["cells"])
+        if targets["rows"]:cells.update((r,c) for r in targets["rows"] for c in range(7))
+        if targets["columns"]:cells.update((r,c) for r in range(len(row_ids)) for c in targets["columns"])
         if not cells:
-            cur=sheet.get_currently_selected()
-            if cur:cells.add((cur.row,cur.column))
+            current=sheet.get_currently_selected()
+            if current:cells.add((current.row,current.column))
         return sorted((r,c) for r,c in cells if 0<=r<len(row_ids) and 0<=c<7)
-
     def _ribbon_write_cells(self,name,updates):
         mapping=self._ribbon_field_map(); row_ids=self.ledger_row_ids.get(name,[]); changed=0
         before={}
@@ -503,109 +512,25 @@ class App(tk.Tk):
                 sheet.set_column_widths(widths)
         sheet.refresh()
 
-    def _install_column_letter_band(self,sheet,canvas,spacer,name):
-        """Keep A-G labels aligned with native headers and allow Excel-like resizing."""
-        letters=("A","B","C","D","E","F","G")
-        resize={"column":None,"start_x":0,"widths":None}
-
-        def widths_now():
-            return [max(45,int(sheet.column_width(column=i)))
-                    for i in range(7)]
-
+    def _install_column_letter_band(self,sheet,canvas,spacer,name,header_canvas):
+        self.pages[name+"_letter_canvas"]=canvas
         def redraw(_event=None):
             try:
-                # Tk scaling can make the actual row-index canvas narrower than
-                # the configured width. Match the spacer to the rendered index.
-                index_width=max(1,sheet.RI.winfo_width())
-                spacer.configure(width=index_width)
-                canvas.delete("column_letter")
-                positions=list(sheet.MT.col_positions)
-                offset=sheet.CH.canvasx(0)
-                for col,letter in enumerate(letters):
-                    if col+1>=len(positions):break
-                    left=positions[col]-offset
-                    right=positions[col+1]-offset
-                    canvas.create_rectangle(left,0,right,20,fill="#303030",
-                                            outline="#666666",tags="column_letter")
-                    canvas.create_text((left+right)/2,10,text=letter,
-                                       fill="#D7D7D7",font=("Segoe UI",8,"bold"),
-                                       tags="column_letter")
-            except (tk.TclError,IndexError,TypeError,AttributeError):
-                pass
-
-        def boundary_at(x):
-            try:
-                positions=list(sheet.MT.col_positions)
-                offset=sheet.CH.canvasx(0)
-                # Each letter-band separator controls the column on
-                # its left, including the final right edge of column G.
-                # This band is the only resize handle; keep the grid itself inert.
-                for boundary in range(1,min(8,len(positions))):
-                    if abs(x-(positions[boundary]-offset))<=6:
-                        return boundary-1
-            except Exception:
-                pass
-            return None
-
-        def hover(event):
-            if resize["column"] is not None:
-                return
-            canvas.configure(cursor="sb_h_double_arrow" if boundary_at(event.x) is not None else "")
-        def press(event):
-            col=boundary_at(event.x)
-            if col is None:
-                return
-            resize["column"]=col
-            resize["start_x"]=event.x
-            resize["widths"]=widths_now()
-            canvas.configure(cursor="sb_h_double_arrow")
-            return "break"
-        def drag(event):
-            col=resize["column"]
-            if col is None:
-                return
-            if col<7:
-                new_width=max(45,resize["widths"][col]+(event.x-resize["start_x"]))
-                try:
-                    self._set_sheet_column_width(sheet,col,new_width)
-                    redraw()
-                except Exception as exc:
-                    self.set_toolbar_hint("Column resize failed: "+str(exc))
-            return "break"
-        def release(_event):
-            if resize["column"] is not None:
-                # Save only after the drag is complete. SQLite keeps these
-                # widths across refreshes and application restarts.
-                try:
-                    self._save_sheet_column_widths(name,sheet)
-                    self.set_toolbar_hint("Column widths saved as your default")
-                except Exception as exc:
-                    self.set_toolbar_hint("Could not save column widths: "+str(exc))
-                resize["column"]=None
-                resize["widths"]=None
-                redraw()
-                return "break"
-
-        def choose_letter(event):
-            if boundary_at(event.x) is not None:
-                return "break"
-            col=self._column_at_x(sheet,canvas.canvasx(event.x))
+                spacer.configure(width=max(1,sheet.RI.winfo_width()))
+                self._draw_column_letters(name)
+                canvas.xview_moveto(header_canvas.xview()[0])
+            except Exception:pass
+        def choose(event):
+            col=self._header_column_at_x(name,canvas.canvasx(event.x))
             if col is not None:
-                self._select_sheet_column(name,col)
+                self._select_sheet_column(name,col,add=bool(event.state & 0x0004),
+                                          extend=bool(event.state & 0x0001))
             return "break"
-
         canvas.bind("<Configure>",redraw,add="+")
-        sheet.MT.bind("<Configure>",redraw,add="+")
-        sheet.CH.bind("<Configure>",redraw,add="+")
+        canvas.bind("<Button-1>",choose,add="+")
         sheet.RI.bind("<Configure>",redraw,add="+")
-        canvas.bind("<Motion>",hover,add="+")
-        canvas.bind("<Button-1>",press,add="+")
-        canvas.bind("<B1-Motion>",drag,add="+")
-        canvas.bind("<ButtonRelease-1>",release,add="+")
-        # A normal click selects a letter; a drag on a separator resizes.
-        canvas.bind("<ButtonRelease-1>",choose_letter,add="+")
+        sheet.MT.bind("<Configure>",redraw,add="+")
         sheet.after_idle(redraw)
-
     def _column_at_x(self,sheet,x):
         try:
             positions=list(sheet.MT.col_positions)
@@ -614,23 +539,141 @@ class App(tk.Tk):
         except Exception:pass
         return None
 
-    def _bind_heading_column_selection(self,sheet,name):
-        """A click selects only the heading; resizing is reserved for the A-G band."""
-        canvas=sheet.CH
-
-        def choose_heading(event):
+    def _saved_header_widths(self,name):
+        row=self.c.execute("SELECT value FROM settings WHERE key=?",
+                           ("header_widths:"+str(name),)).fetchone()
+        if row:
             try:
-                col=self._column_at_x(sheet,canvas.canvasx(event.x))
-                if col is not None:
-                    self._select_sheet_column(name,col)
-                    return "break"
-            except Exception:
-                pass
+                values=json.loads(row["value"])
+                if isinstance(values,list) and len(values)==7:return [max(45,int(v)) for v in values]
+            except (TypeError,ValueError,json.JSONDecodeError):pass
+        return [65,120,240,180,130,130,190]
 
-        # No resize cursor or drag handlers on the actual heading/data grid.
-        # The letter band above is the single, exclusive resize control.
-        canvas.bind("<Button-1>",choose_heading)
+    def _save_header_widths(self,name,widths):
+        self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       ("header_widths:"+str(name),json.dumps([max(45,int(v)) for v in widths[:7]])))
+        self.c.commit()
 
+    def _sync_header_horizontal_scroll(self,sheet,header_canvas,letter_canvas):
+        try:
+            old_command=sheet.MT.cget("xscrollcommand")
+            def sync(first,last):
+                try:
+                    if old_command:sheet.MT.tk.call(old_command,first,last)
+                except Exception:pass
+                try:
+                    header_canvas.xview_moveto(float(first));letter_canvas.xview_moveto(float(first))
+                except Exception:pass
+            sheet.MT.configure(xscrollcommand=sync)
+        except Exception:pass
+
+    def _draw_header_workspace(self,name):
+        canvas=self.pages.get(name+"_header_canvas");sheet=self.pages.get(name+"_tree")
+        if canvas is None or sheet is None:return
+        widths=self._saved_header_widths(name)
+        labels=list(sheet.headers())
+        selected=set(getattr(self,"_vcore_selected_headers",{}).get(name,set()))
+        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        canvas.delete("all");x=0
+        for idx in range(min(7,len(labels))):
+            row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,keys[idx])).fetchone()
+            style=json.loads(row["style_json"] or "{}") if row else {}
+            fill=style.get("header_fill","#4A1E18");fg=style.get("header_foreground","#FFFFFF")
+            if idx in selected:fill="#294F7D";fg="#FFFFFF"
+            width=widths[idx]
+            canvas.create_rectangle(x,0,x+width,canvas.winfo_height(),fill=fill,outline="#888888",width=1)
+            font=(style.get("header_font","Segoe UI"),int(style.get("header_size",10)),style.get("header_weight","bold"))
+            if style.get("header_italic"):font=(font[0],font[1],"italic" if font[2]=="normal" else "bold italic")
+            align=style.get("header_align","center");anchor={"w":"w","left":"w","e":"e","right":"e"}.get(align,"center")
+            tx=x+8 if anchor=="w" else (x+width-8 if anchor=="e" else x+width/2)
+            canvas.create_text(tx,canvas.winfo_height()/2,text=str(labels[idx] or ""),fill=fg,font=font,anchor=anchor,width=max(20,width-14))
+            x+=width
+        canvas.configure(scrollregion=(0,0,max(x,canvas.winfo_width()),canvas.winfo_height()))
+        self._draw_column_letters(name)
+
+    def _draw_column_letters(self,name):
+        canvas=self.pages.get(name+"_letter_canvas")
+        if canvas is None:return
+        canvas.delete("all");x=0
+        for idx,letter in enumerate(("A","B","C","D","E","F","G")):
+            width=self._saved_header_widths(name)[idx]
+            canvas.create_rectangle(x,0,x+width,20,fill="#303030",outline="#666666")
+            canvas.create_text(x+width/2,10,text=letter,fill="#D7D7D7",font=("Segoe UI",8,"bold"))
+            x+=width
+        canvas.configure(scrollregion=(0,0,max(x,canvas.winfo_width()),20))
+
+    def _header_column_at_x(self,name,x):
+        pos=[0]
+        for width in self._saved_header_widths(name):pos.append(pos[-1]+width)
+        return next((i for i in range(7) if pos[i]<=x<pos[i+1]),None)
+
+    def _install_column_letter_band(self,sheet,canvas,spacer,name,header_canvas):
+        self.pages[name+"_letter_canvas"]=canvas
+        def redraw(_event=None):
+            try:
+                spacer.configure(width=max(1,sheet.RI.winfo_width()))
+                self._draw_column_letters(name);canvas.xview_moveto(header_canvas.xview()[0])
+            except Exception:pass
+        def choose(event):
+            col=self._header_column_at_x(name,canvas.canvasx(event.x))
+            if col is not None:self._select_sheet_column(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
+            return "break"
+        canvas.bind("<Configure>",redraw,add="+");canvas.bind("<Button-1>",choose,add="+")
+        sheet.RI.bind("<Configure>",redraw,add="+");sheet.MT.bind("<Configure>",redraw,add="+")
+        sheet.after_idle(redraw)
+
+    def _bind_custom_header_canvas(self,canvas,sheet,name):
+        drag={"kind":None,"col":None,"x":0,"y":0,"width":0,"height":0}
+        def press(event):
+            x=canvas.canvasx(event.x);height=max(28,canvas.winfo_height())
+            if abs(event.y-height)<=6:
+                drag.update(kind="height",col=None,y=event.y,height=height);canvas.configure(cursor="sb_v_double_arrow");return "break"
+            widths=self._saved_header_widths(name);pos=[0]
+            for width in widths:pos.append(pos[-1]+width)
+            for boundary in range(1,8):
+                if abs(x-pos[boundary])<=6:
+                    drag.update(kind="width",col=boundary-1,x=x,width=widths[boundary-1]);canvas.configure(cursor="sb_h_double_arrow");return "break"
+            col=self._header_column_at_x(name,x)
+            if col is not None:self._select_sheet_column(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
+            return "break"
+        def motion(event):
+            if drag["kind"]=="width":
+                widths=self._saved_header_widths(name);col=drag["col"]
+                widths[col]=max(45,int(drag["width"]+canvas.canvasx(event.x)-drag["x"]))
+                self._save_header_widths(name,widths);self._draw_header_workspace(name);return "break"
+            if drag["kind"]=="height":
+                canvas.configure(height=max(28,int(drag["height"]+event.y-drag["y"])))
+                self._draw_header_workspace(name);return "break"
+        def release(_event):
+            if drag["kind"]=="height":
+                height=max(28,canvas.winfo_height())
+                self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                               ("header_height:"+str(name),str(height)));self.c.commit()
+            drag["kind"]=None;drag["col"]=None;canvas.configure(cursor="");return "break"
+        canvas.bind("<Button-1>",press);canvas.bind("<B1-Motion>",motion);canvas.bind("<ButtonRelease-1>",release)
+        def hover(event):
+            if abs(event.y-canvas.winfo_height())<=6:cursor="sb_v_double_arrow"
+            else:
+                x=canvas.canvasx(event.x);pos=[0]
+                for width in self._saved_header_widths(name):pos.append(pos[-1]+width)
+                cursor="sb_h_double_arrow" if any(abs(x-p)<=6 for p in pos[1:]) else ""
+            canvas.configure(cursor=cursor)
+        canvas.bind("<Motion>",hover,add="+")
+
+    def _header_context_menu(self,name,event):
+        canvas=self.pages[name+"_header_canvas"];col=self._header_column_at_x(name,canvas.canvasx(event.x))
+        if col is not None:
+            self._select_sheet_column(name,col)
+            menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF")
+            menu.add_command(label="Rename heading",command=lambda:self.rename_sheet_heading(name,col))
+            menu.add_command(label="Copy heading",command=lambda:self.ribbon_copy(name))
+            try:menu.tk_popup(event.x_root,event.y_root)
+            finally:menu.grab_release()
+        return "break"
+
+    def _bind_heading_column_selection(self,sheet,name):
+        # Native header is hidden. The separate header canvas owns all heading selection.
+        return
     def _bind_excel_row_height_resize(self,sheet):
         """Smooth Excel-like uniform row-height resize with live guide and size label."""
         gutter=sheet.RI
@@ -752,32 +795,26 @@ class App(tk.Tk):
         sheet=self.pages.get(name+"_tree")
         if sheet:sheet.select_all()
 
-    def _select_sheet_column(self,name,col):
+    def _select_sheet_column(self,name,col,add=False,extend=False):
+        if col is None or not 0<=col<7:return
+        selected=getattr(self,"_vcore_selected_headers",{})
+        current=set(selected.get(name,set()))
+        anchor=getattr(self,"_vcore_header_anchor",{}).get(name,col)
+        if extend:current=set(range(min(anchor,col),max(anchor,col)+1))
+        elif add:
+            if col in current:current.remove(col)
+            else:current.add(col)
+            anchor=col
+        else:current={col};anchor=col
+        if not current:current={col};anchor=col
+        self._vcore_selected_headers=selected;selected[name]=current
+        self._vcore_header_anchor=getattr(self,"_vcore_header_anchor",{})
+        self._vcore_header_anchor[name]=anchor
+        self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
+        self._vcore_selection_kind[name]="header"
         sheet=self.pages.get(name+"_tree")
-        if sheet and col is not None and 0<=col<7:
-            # Keep the grid body unselected. Only the actual field heading
-            # receives the Excel-style active-header highlight.
-            previous=getattr(self,"_vcore_selected_column",{}).get(name)
-            if previous is not None:
-                try:
-                    sheet.span(None,previous,None,previous+1).options(
-                        table=False,header=True).dehighlight()
-                except Exception:
-                    pass
-            sheet.deselect("all")
-            self._vcore_selected_column=getattr(self,"_vcore_selected_column",{})
-            self._vcore_selected_column[name]=col
-            self._mark_sheet_selection(name,"column")
-            try:
-                sheet.span(None,col,None,col+1).options(
-                    table=False,header=True).highlight(
-                        bg="#294F7D",fg="#FFFFFF",overwrite=True)
-            except Exception:
-                # Fallback to the dedicated header-canvas highlight API.
-                sheet.highlight_cells(row=0,column=col,canvas="header",
-                                      bg="#294F7D",fg="#FFFFFF",overwrite=True)
-            sheet.refresh()
-
+        if sheet:sheet.deselect("all")
+        self._draw_header_workspace(name)
     def _sheet_context_menu(self,name,event):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return "break"
@@ -833,10 +870,15 @@ class App(tk.Tk):
                        ("column_headers:"+str(name),json.dumps(labels)))
         self.c.commit()
         sheet.headers(labels)
+        self._draw_header_workspace(name)
         sheet.refresh()
 
     def ribbon_copy(self,name):
         targets=self._selection_targets(name)
+        if targets.get("headers"):
+            labels=list(self.pages[name+"_tree"].headers())
+            payload="\t".join(str(labels[c] or "") for c in targets["headers"])
+            self.clipboard_clear();self.clipboard_append(payload);self.update();return "break"
         cells=self._ribbon_cells(name)
         if not cells:
             messagebox.showinfo("Copy","Select cells, rows or columns first.",parent=self);return
@@ -854,6 +896,7 @@ class App(tk.Tk):
         self.clipboard_clear();self.clipboard_append(payload);self.update();return "break"
 
     def ribbon_cut(self,name):
+        if self._selection_targets(name).get("headers"):return self.ribbon_copy(name)
         self.ribbon_copy(name);self.ribbon_clear(name);return "break"
 
     def ribbon_paste(self,name):
@@ -1085,35 +1128,39 @@ class App(tk.Tk):
 
     def _selection_targets(self,name):
         sheet=self.pages.get(name+"_tree")
-        if sheet is None:return {"rows":[],"columns":[],"cells":[]}
+        empty={"rows":[],"columns":[],"cells":[],"headers":[]}
+        if sheet is None:return empty
+        kind=getattr(self,"_vcore_selection_kind",{}).get(name)
+        if kind=="header":
+            empty["headers"]=sorted(c for c in getattr(self,"_vcore_selected_headers",{}).get(name,set()) if 0<=c<7)
+            return empty
         row_count=len(self.ledger_row_ids.get(name,[]))
         rows=sorted(r for r in sheet.get_selected_rows() if 0<=r<row_count)
         cols=sorted(c for c in sheet.get_selected_columns() if 0<=c<7)
-        kind=getattr(self,"_vcore_selection_kind",{}).get(name)
-        # Keep selection types exclusive. tksheet can report the covered
-        # cells/rows of a column selection as well as the column itself.
-        if kind=="column":
-            selected_col=getattr(self,"_vcore_selected_column",{}).get(name)
-            if selected_col is not None and 0<=selected_col<7:
-                return {"rows":[],"columns":[selected_col],"cells":[]}
-        if kind=="row" and rows:
-            return {"rows":rows,"columns":[],"cells":[]}
-        if cols and not rows:
-            return {"rows":[],"columns":cols,"cells":[]}
-        if rows and not cols:
-            return {"rows":rows,"columns":[],"cells":[]}
-        cells=sorted((r,c) for r,c in sheet.get_selected_cells()
-                     if 0<=r<row_count and 0<=c<7)
+        if kind=="row" and rows:empty["rows"]=rows;return empty
+        if cols and not rows:empty["columns"]=cols;return empty
+        if rows and not cols:empty["rows"]=rows;return empty
+        cells=sorted((r,c) for r,c in sheet.get_selected_cells() if 0<=r<row_count and 0<=c<7)
         if not cells:
             current=sheet.get_currently_selected()
             if current and 0<=current.row<row_count and 0<=current.column<7:
                 cells=[(current.row,current.column)]
-        return {"rows":[],"columns":[],"cells":cells}
-
+        empty["cells"]=cells
+        return empty
     def _apply_selection_style(self,name,key,value):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
         targets=self._selection_targets(name)
+        if targets.get("headers"):
+            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            for idx in targets["headers"]:
+                col=keys[idx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                style["header_fill" if key=="fill" else "header_foreground"]=value
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",
+                               (name,col,row["anchor"] if row else "center",json.dumps(style)))
+            self.c.commit();self._draw_header_workspace(name);return
         row_ids=getattr(self,"ledger_row_ids",{}).get(name,[])
         if targets["rows"]:
             for idx in targets["rows"]:
@@ -1151,6 +1198,17 @@ class App(tk.Tk):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
         targets=self._selection_targets(name)
+        if targets.get("headers"):
+            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            for idx in targets["headers"]:
+                key=keys[idx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                if font is not None:style["header_font"]=font
+                if size is not None:style["header_size"]=int(size)
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",
+                               (name,key,row["anchor"] if row else "center",json.dumps(style)))
+            self.c.commit();self._draw_header_workspace(name);return
         if targets["columns"]:
             # Heading formatting is stored per selected column and survives refresh/restart.
             for idx in targets["columns"]:
@@ -1173,26 +1231,21 @@ class App(tk.Tk):
         sheet.font((style["font"],style["size"],style.get("weight","normal")))
 
     def _apply_header_fonts(self,name):
-        sheet=self.pages.get(name+"_tree")
-        if sheet is None:return
-        keys=("sl","badge","name","ppt_no","nat","cat","agent")
-        for idx,key in enumerate(keys):
-            row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
-            if not row:continue
-            style=json.loads(row["style_json"] or "{}")
-            font=style.get("header_font");size=style.get("header_size")
-            if not font and not size:continue
-            try:
-                current=("Arial",10,"bold")
-                sheet.span(None,idx,None,idx+1).options(table=False,header=True).font(
-                    (font or current[0],int(size or current[1]),style.get("header_weight","bold")))
-            except Exception:
-                try:
-                    sheet.set_options(header_font=(font or "Arial",int(size or 10),style.get("header_weight","bold")))
-                except Exception:pass
-
+        self._draw_header_workspace(name)
     def _toggle_row_flag(self,name,flag):
         targets=self._selection_targets(name)
+        if targets.get("headers"):
+            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            for idx in targets["headers"]:
+                key=keys[idx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                prop="header_"+flag
+                style[prop]=not bool(style.get(prop,False))
+                if flag=="bold":style["header_weight"]="bold" if style[prop] else "normal"
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",
+                               (name,key,row["anchor"] if row else "center",json.dumps(style)))
+            self.c.commit();self._draw_header_workspace(name);return
         if targets["columns"]:
             for idx in targets["columns"]:
                 key=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
@@ -1325,6 +1378,16 @@ class App(tk.Tk):
         targets=self._selection_targets(name)
         row_ids=self.ledger_row_ids.get(name,[])
         keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        if targets.get("headers"):
+            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            for idx in targets["headers"]:
+                col=keys[idx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                style["header_align"]=anchor
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",
+                               (name,col,row["anchor"] if row else "center",json.dumps(style)))
+            self.c.commit();self._draw_header_workspace(name);return
         if targets["rows"]:
             for idx in targets["rows"]:
                 if idx>=len(row_ids):continue
@@ -1468,12 +1531,6 @@ class App(tk.Tk):
             style=json.loads(style_json or "{}")
             if style.get("fill") or style.get("foreground"):
                 sheet.highlight_columns([idx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
-            if style.get("header_fill") or style.get("header_foreground"):
-                try:
-                    sheet.span(None,idx,None,idx+1).options(table=False,header=True).highlight(
-                        bg=style.get("header_fill"),fg=style.get("header_foreground"),overwrite=True)
-                except Exception:
-                    pass
         for wid,col,style_json in self.c.execute("SELECT worker_id,column_key,style_json FROM cell_styles WHERE view_name=?",(name,)).fetchall():
             if wid not in row_ids or col not in key_to_idx:continue
             style=json.loads(style_json or "{}")
@@ -1483,6 +1540,7 @@ class App(tk.Tk):
             if style.get("align"):
                 sheet.align_cells(cells=[(row_ids.index(wid),key_to_idx[col])],align=style["align"],redraw=False)
         self._apply_header_fonts(name)
+        self._draw_header_workspace(name)
         sheet.refresh()
         self.refresh_summary_cards(name)
     def refresh_all(self):
