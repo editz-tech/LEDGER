@@ -542,79 +542,87 @@ class App(tk.Tk):
         sheet.refresh()
 
     def _install_column_letter_band(self,sheet,canvas,spacer,name,header_canvas):
-        """A-G band selects worker columns and smoothly resizes only body columns."""
-        letters=("A","B","C","D","E","F","G")
+        """A-G selects complete worker columns; its dividers resize and save body columns."""
         drag={"column":None,"start_x":0,"start_width":0}
         self.pages[name+"_letter_canvas"]=canvas
-
-        def widths_now():
-            return [max(45,int(sheet.column_width(column=i))) for i in range(7)]
 
         def redraw(_event=None):
             try:
                 spacer.configure(width=max(1,sheet.RI.winfo_width()))
-                canvas.delete("column_letter")
-                positions=list(sheet.MT.col_positions)
-                for col,letter in enumerate(letters):
-                    if col+1>=len(positions):break
-                    left,right=positions[col],positions[col+1]
-                    canvas.create_rectangle(left,0,right,20,fill="#303030",outline="#666666",tags="column_letter")
-                    canvas.create_text((left+right)/2,10,text=letter,fill="#D7D7D7",
-                                       font=("Segoe UI",8,"bold"),tags="column_letter")
-                canvas.configure(scrollregion=(0,0,max(positions[-1],canvas.winfo_width()),20))
-            except (tk.TclError,IndexError,TypeError,AttributeError):pass
+                self._draw_column_letters(name)
+                # Keep the letter strip at precisely the same horizontal offset
+                # as the worker grid, independent of the heading's own widths.
+                first=sheet.MT.xview()[0]
+                canvas.xview_moveto(first)
+            except (tk.TclError,AttributeError,IndexError,TypeError):pass
 
         def boundary_at(x):
             try:
                 positions=list(sheet.MT.col_positions)
-                for boundary in range(1,min(8,len(positions))):
+                for boundary in range(1,min(8,len(positions)-1)+1):
                     if abs(x-positions[boundary])<=6:return boundary-1
-            except Exception:pass
+            except (tk.TclError,AttributeError,IndexError,TypeError):pass
             return None
 
         def hover(event):
             if drag["column"] is None:
-                canvas.configure(cursor="sb_h_double_arrow" if boundary_at(canvas.canvasx(event.x)) is not None else "")
+                x=canvas.canvasx(event.x)
+                canvas.configure(cursor="sb_h_double_arrow" if boundary_at(x) is not None else "")
 
         def press(event):
-            x=canvas.canvasx(event.x);col=boundary_at(x)
+            try:canvas.focus_set()
+            except tk.TclError:pass
+            x=canvas.canvasx(event.x)
+            col=boundary_at(x)
             if col is not None:
-                drag.update(column=col,start_x=x,start_width=widths_now()[col])
+                positions=list(sheet.MT.col_positions)
+                drag.update(column=col,start_x=x,
+                            start_width=int(positions[col+1]-positions[col]))
                 canvas.configure(cursor="sb_h_double_arrow")
                 return "break"
-            col=self._column_at_x(sheet,x)
+
+            positions=list(sheet.MT.col_positions)
+            col=next((i for i in range(min(7,len(positions)-1))
+                      if positions[i]<=x<positions[i+1]),None)
             if col is not None:
                 self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
                 self._vcore_selection_kind[name]="column"
                 self._vcore_selected_headers=getattr(self,"_vcore_selected_headers",{})
                 self._vcore_selected_headers.pop(name,None)
+                self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
+                self._vcore_selected_body_columns[name]={col}
                 sheet.deselect("all")
                 try:sheet.select_column(col)
-                except Exception:
-                    try:sheet.select_column(col,redraw=True)
-                    except Exception:pass
+                except TypeError:sheet.select_column(col,redraw=True)
                 sheet.refresh()
-                self._draw_header_workspace(name)
+                self._draw_column_letters(name)
                 self.remember_sheet_target(name)
             return "break"
 
         def motion(event):
             col=drag["column"]
             if col is None:return
-            new_width=max(45,int(drag["start_width"]+canvas.canvasx(event.x)-drag["start_x"]))
+            x=canvas.canvasx(event.x)
+            new_width=max(45,int(drag["start_width"]+x-drag["start_x"]))
             try:
                 self._set_sheet_column_width(sheet,col,new_width)
-                redraw()
-            except Exception as exc:self.set_toolbar_hint("Column resize failed: "+str(exc))
+                self._draw_column_letters(name)
+                # The heading workspace is deliberately independent and is
+                # not resized or reformatted by this body-column operation.
+            except Exception as exc:
+                self.set_toolbar_hint("Worker column resize failed: "+str(exc))
             return "break"
 
         def release(_event):
             if drag["column"] is not None:
                 try:
                     self._save_sheet_column_widths(name,sheet)
-                    self.set_toolbar_hint("Worker column widths saved")
-                except Exception as exc:self.set_toolbar_hint("Could not save worker column widths: "+str(exc))
-                drag["column"]=None;canvas.configure(cursor="");redraw()
+                    self.set_toolbar_hint("Worker column width saved")
+                except Exception as exc:
+                    self.set_toolbar_hint("Could not save worker column width: "+str(exc))
+                drag["column"]=None
+                canvas.configure(cursor="")
+                redraw()
                 return "break"
 
         canvas.bind("<Configure>",redraw,add="+")
@@ -686,16 +694,22 @@ class App(tk.Tk):
         self._draw_column_letters(name)
 
     def _draw_column_letters(self,name):
+        """Draw A-G using the worker grid's real column positions."""
         canvas=self.pages.get(name+"_letter_canvas")
-        if canvas is None:return
-        canvas.delete("all");x=0
+        sheet=self.pages.get(name+"_tree")
+        if canvas is None or sheet is None:return
+        canvas.delete("all")
+        positions=list(sheet.MT.col_positions)
+        selected=set(getattr(self,"_vcore_selected_body_columns",{}).get(name,set()))
         for idx,letter in enumerate(("A","B","C","D","E","F","G")):
-            width=self._saved_header_widths(name)[idx]
-            canvas.create_rectangle(x,0,x+width,20,fill="#303030",outline="#666666")
-            canvas.create_text(x+width/2,10,text=letter,fill="#D7D7D7",font=("Segoe UI",8,"bold"))
-            x+=width
-        canvas.configure(scrollregion=(0,0,max(x,canvas.winfo_width()),20))
-
+            if idx+1>=len(positions):break
+            left,right=positions[idx],positions[idx+1]
+            fill="#315A86" if idx in selected else "#303030"
+            canvas.create_rectangle(left,0,right,20,fill=fill,outline="#666666",
+                                    tags=("column_letter",))
+            canvas.create_text((left+right)/2,10,text=letter,fill="#D7D7D7",
+                               font=("Segoe UI",8,"bold"),tags=("column_letter",))
+        canvas.configure(scrollregion=(0,0,max(positions[-1],canvas.winfo_width()),20))
     def _header_column_at_x(self,name,x):
         pos=[0]
         for width in self._saved_header_widths(name):pos.append(pos[-1]+width)
