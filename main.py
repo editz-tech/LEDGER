@@ -867,16 +867,12 @@ class App(tk.Tk):
                 sheet.set_header_height(new_height)
             # The visible heading band is a separate canvas because the
             # native tksheet header is hidden; keep its geometry live too.
-            header_canvas=self.pages.get(sheet.name+"_header_canvas")
-            if header_canvas is None:
-                for key,value in self.pages.items():
-                    if value is sheet:
-                        header_canvas=self.pages.get(key[:-5]+"_header_canvas")
-                        break
+            view_name=next((key[:-5] for key,value in self.pages.items()
+                            if key.endswith("_tree") and value is sheet),None)
+            header_canvas=self.pages.get(view_name+"_header_canvas") if view_name else None
             if header_canvas is not None:
                 header_canvas.configure(height=new_height)
-                self._draw_header_workspace(header_canvas.master.winfo_name()
-                                            if False else self._active_ledger_view_for_sheet(sheet))
+                self._draw_header_workspace(view_name)
             try:
                 body.update_idletasks()
                 gutter.update_idletasks()
