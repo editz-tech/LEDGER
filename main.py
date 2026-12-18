@@ -1194,13 +1194,254 @@ class App(tk.Tk):
         self._draw_header_workspace(name)
         sheet.refresh()
 
+    def _publish_grid_clipboard(self, text_payload, image):
+        """Publish a formatted table image and plain text together on Windows."""
+        if sys.platform != "win32" or image is None:
+            self.clipboard_clear()
+            self.clipboard_append(text_payload)
+            self.update()
+            return False
+        import ctypes
+        from ctypes import wintypes
+        bmp = io.BytesIO()
+        image.convert("RGB").save(bmp, format="BMP")
+        dib = bmp.getvalue()[14:]  # CF_DIB expects BITMAPINFOHEADER, not the BMP file header.
+        unicode_text = (text_payload + "\0").encode("utf-16-le")
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        GMEM_MOVEABLE = 0x0002
+        CF_DIB = 8
+        CF_UNICODETEXT = 13
+        allocated = []
+        opened = False
+        try:
+            if not user32.OpenClipboard(self.winfo_id()):
+                raise OSError("Windows clipboard is busy")
+            opened = True
+            if not user32.EmptyClipboard():
+                raise OSError("Could not clear Windows clipboard")
+            for fmt, payload in ((CF_DIB, dib), (CF_UNICODETEXT, unicode_text)):
+                handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(payload))
+                if not handle:
+                    raise MemoryError("Could not allocate clipboard memory")
+                pointer = kernel32.GlobalLock(handle)
+                if not pointer:
+                    kernel32.GlobalFree(handle)
+                    raise MemoryError("Could not lock clipboard memory")
+                ctypes.memmove(pointer, payload, len(payload))
+                kernel32.GlobalUnlock(handle)
+                if not user32.SetClipboardData(fmt, handle):
+                    kernel32.GlobalFree(handle)
+                    raise OSError("Could not publish clipboard format")
+                allocated.append(handle)  # Windows owns the handle after SetClipboardData.
+            return True
+        except Exception:
+            # Do not replace a successfully published bitmap with text-only data.
+            if not allocated:
+                try:
+                    self.clipboard_clear()
+                    self.clipboard_append(text_payload)
+                    self.update()
+                except Exception:
+                    pass
+            return bool(allocated)
+        finally:
+            if opened:
+                user32.CloseClipboard()
+
+    def _build_selection_clipboard_image(self, name, targets, cells=None):
+        """Render the selected worker-grid cells with saved dimensions and formatting."""
+        try:
+            from PIL import Image, ImageDraw, ImageFont
+            sheet = self.pages.get(name + "_tree")
+            if sheet is None:
+                return None
+            labels = [str(v or "") for v in sheet.headers()]
+            keys = ("sl", "badge", "name", "ppt_no", "nat", "cat", "agent")
+            row_ids = list(self.ledger_row_ids.get(name, []))
+            selected_headers = targets.get("headers", [])
+            if selected_headers:
+                cols = list(selected_headers)
+                rows = []
+                selected_cells = set()
+                include_headers = True
+            else:
+                selected_cells = set(cells if cells is not None else self._ribbon_cells(name))
+                if not selected_cells and targets.get("rows"):
+                    selected_cells = {(r, c) for r in targets["rows"] for c in range(7)}
+                if not selected_cells and targets.get("columns"):
+                    selected_cells = {(r, c) for r in range(len(row_ids)) for c in targets["columns"]}
+                if not selected_cells:
+                    return None
+                rows = sorted({r for r, _ in selected_cells if 0 <= r < len(row_ids)})
+                cols = sorted({c for _, c in selected_cells if 0 <= c < 7})
+                include_headers = bool(targets.get("rows") or targets.get("columns")
+                                       or targets.get("include_headers")
+                                       or getattr(self, "_vcore_selection_kind", {}).get(name) == "all")
+            if not cols:
+                return None
+
+            positions = list(sheet.MT.col_positions)
+            row_positions = list(sheet.MT.row_positions)
+            widths = {c: max(24, int(positions[c + 1] - positions[c]))
+                      for c in cols if c + 1 < len(positions)}
+            heights = {r: max(18, int(row_positions[r + 1] - row_positions[r]))
+                       for r in rows if r + 1 < len(row_positions)}
+            if len(widths) != len(cols):
+                return None
+            scale = 2
+            header_height_row = self.c.execute(
+                "SELECT value FROM settings WHERE key=?", ("header_height:" + str(name),)
+            ).fetchone()
+            header_height = max(28, int(header_height_row["value"])) if header_height_row else 36
+            total_w = sum(widths.values())
+            total_h = (header_height if include_headers else 0) + sum(heights.values())
+            if total_w <= 0 or total_h <= 0 or total_w * scale > 30000 or total_h * scale > 30000:
+                return None
+
+            image = Image.new("RGB", (total_w * scale, total_h * scale), "#080808")
+            draw = ImageDraw.Draw(image)
+            def load_font(family="Arial", size=10, weight="normal", italic=False):
+                size = max(6, int(size)) * scale
+                candidates = []
+                if sys.platform == "win32":
+                    base = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+                    stem = {"Segoe UI": "segoeui", "Arial": "arial", "Calibri": "calibri",
+                            "Times New Roman": "times", "Courier New": "cour"}.get(family, "arial")
+                    suffix = "bi" if weight == "bold" and italic else "b" if weight == "bold" else "i" if italic else ""
+                    candidates.append(os.path.join(base, stem + suffix + ".ttf"))
+                    candidates.append(os.path.join(base, stem + ".ttf"))
+                candidates.extend([family, "DejaVuSans.ttf"])
+                for candidate in candidates:
+                    try:
+                        return ImageFont.truetype(candidate, size=size)
+                    except Exception:
+                        continue
+                return ImageFont.load_default()
+
+            view_row = self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?", (name,)).fetchone()
+            view_style = json.loads(view_row["style_json"] or "{}") if view_row else {}
+            body_font_name = view_style.get("font", "Arial")
+            body_font_size = int(view_style.get("size", 10))
+            body_bold = bool(view_style.get("bold", False))
+            body_italic = bool(view_style.get("italic", False))
+            column_styles = {}
+            for cidx in cols:
+                saved = self.c.execute(
+                    "SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",
+                    (name, keys[cidx])
+                ).fetchone()
+                column_styles[cidx] = (
+                    saved["anchor"] if saved else "center",
+                    json.loads(saved["style_json"] or "{}") if saved else {}
+                )
+            row_styles = {}
+            cell_styles = {}
+            for ridx in rows:
+                wid = row_ids[ridx]
+                saved = self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?", (wid,)).fetchone()
+                row_styles[ridx] = json.loads(saved["style_json"] or "{}") if saved else {}
+                for cidx in cols:
+                    saved_cell = self.c.execute(
+                        "SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",
+                        (name, wid, keys[cidx])
+                    ).fetchone()
+                    cell_styles[(ridx, cidx)] = json.loads(saved_cell["style_json"] or "{}") if saved_cell else {}
+
+            def draw_text(text, x0, y0, cell_w, cell_h, font, color, anchor="center", valign="middle"):
+                text = str(text or "")
+                pad = 8 * scale
+                max_width = max(8, cell_w - 2 * pad)
+                lines = []
+                for raw_line in text.splitlines() or [""]:
+                    words = raw_line.split()
+                    if not words:
+                        lines.append("")
+                        continue
+                    current = ""
+                    for word in words:
+                        trial = (current + " " + word).strip()
+                        if current and draw.textbbox((0, 0), trial, font=font)[2] > max_width:
+                            lines.append(current)
+                            current = word
+                        else:
+                            current = trial
+                    lines.append(current)
+                line_heights = [max(1, draw.textbbox((0, 0), line or " ", font=font)[3]
+                                    - draw.textbbox((0, 0), line or " ", font=font)[1]) for line in lines]
+                line_gap = 2 * scale
+                text_h = sum(line_heights) + max(0, len(lines) - 1) * line_gap
+                if valign == "top":
+                    y = y0 + 4 * scale
+                elif valign == "bottom":
+                    y = y0 + cell_h - text_h - 4 * scale
+                else:
+                    y = y0 + (cell_h - text_h) // 2
+                for line, line_h in zip(lines, line_heights):
+                    bbox = draw.textbbox((0, 0), line or " ", font=font)
+                    line_w = bbox[2] - bbox[0]
+                    if anchor in ("w", "left"):
+                        x = x0 + pad
+                    elif anchor in ("e", "right"):
+                        x = x0 + cell_w - pad - line_w
+                    else:
+                        x = x0 + (cell_w - line_w) // 2
+                    if y + line_h <= y0 + cell_h:
+                        draw.text((x, y - bbox[1]), line, font=font, fill=color)
+                    y += line_h + line_gap
+
+            y = 0
+            if include_headers:
+                x = 0
+                for cidx in cols:
+                    _, style = column_styles[cidx]
+                    fill = style.get("header_fill", "#4A1E18")
+                    fg = style.get("header_foreground", "#FFFFFF")
+                    font = load_font(style.get("header_font", "Segoe UI"),
+                                     style.get("header_size", 10),
+                                     style.get("header_weight", "bold"),
+                                     style.get("header_italic", False))
+                    anchor = {"w": "w", "left": "w", "e": "e", "right": "e"}.get(
+                        style.get("header_align", "center"), "center")
+                    w = widths[cidx] * scale
+                    h = header_height * scale
+                    draw.rectangle((x, y, x + w - 1, y + h - 1), fill=fill, outline="#888888", width=scale)
+                    draw_text(labels[cidx], x, y, w, h, font, fg, anchor)
+                    x += w
+                y += header_height * scale
+
+            for ridx in rows:
+                x = 0
+                h = heights[ridx] * scale
+                row_style = row_styles.get(ridx, {})
+                for cidx in cols:
+                    w = widths[cidx] * scale
+                    cell_style = cell_styles.get((ridx, cidx), {})
+                    col_anchor, col_style = column_styles[cidx]
+                    fill = cell_style.get("fill", row_style.get("fill", col_style.get("fill", "#080808")))
+                    fg = cell_style.get("foreground", row_style.get("foreground", col_style.get("foreground", "#FFFFFF")))
+                    font = load_font(body_font_name, body_font_size,
+                                     "bold" if body_bold else "normal", body_italic)
+                    value = sheet.get_cell_data(ridx, cidx)
+                    if cidx == 0 and not value:
+                        value = str(ridx + 1)
+                    draw.rectangle((x, y, x + w - 1, y + h - 1), fill=fill, outline="#666666", width=scale)
+                    draw_text(value, x, y, w, h, font, fg, col_anchor,
+                              view_style.get("vertical_align", "middle"))
+                    x += w
+                y += h
+            return image
+        except Exception:
+            return None
+
     def ribbon_copy(self,name):
         targets=self._selection_targets(name)
         if targets.get("headers"):
             labels=list(self.pages[name+"_tree"].headers())
             payload="\t".join(str(labels[c] or "") for c in targets["headers"])
-            self.clipboard_clear();self.clipboard_append(payload);self.update()
-            self.set_toolbar_hint("Copied selected heading(s) only")
+            image = self._build_selection_clipboard_image(name, targets)
+            self._publish_grid_clipboard(payload, image)
+            self.set_toolbar_hint("Copied selected heading(s) as formatted image and plain text")
             return "break"
         cells=self._ribbon_cells(name)
         if not cells:
@@ -1216,7 +1457,9 @@ class App(tk.Tk):
             lines.append("\t".join(str(labels[c] or "") for c in cols))
         lines.extend("\t".join(str(sheet.get_cell_data(r,c) or "") if (r,c) in selected else "" for c in cols) for r in rows)
         payload="\n".join(lines)
-        self.clipboard_clear();self.clipboard_append(payload);self.update();return "break"
+        image = self._build_selection_clipboard_image(name, targets, cells)
+        self._publish_grid_clipboard(payload, image)
+        return "break"
 
     def ribbon_cut(self,name):
         if self._selection_targets(name).get("headers"):return self.ribbon_copy(name)
@@ -2029,8 +2272,11 @@ class App(tk.Tk):
             messagebox.showinfo("Copy","Select one or more rows or cells first.",parent=self);return
         lines=["\t".join(str(v or "") for v in sheet.headers())]
         lines.extend("\t".join(str(v or "") for v in sheet.get_row_data(r)) for r in rows)
-        self.clipboard_clear();self.clipboard_append("\n".join(lines));self.update()
-        messagebox.showinfo("Copied",f"Copied {len(rows)} selected row(s).",parent=self)
+        payload="\n".join(lines)
+        targets={"rows":rows,"columns":[],"cells":[],"headers":[],"include_headers":True}
+        image=self._build_selection_clipboard_image(name,targets)
+        self._publish_grid_clipboard(payload,image)
+        messagebox.showinfo("Copied",f"Copied {len(rows)} selected row(s) as formatted image and plain text.",parent=self)
     def handle_copy(self,event=None):
         name=getattr(self,"current_view","")
         if name+"_tree" in self.pages:
