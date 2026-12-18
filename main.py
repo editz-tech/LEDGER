@@ -856,15 +856,32 @@ class App(tk.Tk):
         def apply_uniform_height(new_height):
             new_height=max(18,int(new_height))
             count=max(0,len(body.row_positions)-1)
-            # Commit once on mouse release: every data row in A-G and the
-            # header row receive the same shared height.
+            # Redraw each real data row as its height changes. The prior
+            # redraw=False + sheet.refresh() path could leave the canvases
+            # visually stale until the next cell interaction.
             for row in range(count):
-                sheet.row_height(row=row,height=new_height,redraw=False)
+                sheet.row_height(row=row,height=new_height,redraw=True)
             try:
-                sheet.set_header_height(height=new_height,redraw=False)
+                sheet.set_header_height(height=new_height,redraw=True)
             except TypeError:
                 sheet.set_header_height(new_height)
-            sheet.refresh()
+            # The visible heading band is a separate canvas because the
+            # native tksheet header is hidden; keep its geometry live too.
+            header_canvas=self.pages.get(sheet.name+"_header_canvas")
+            if header_canvas is None:
+                for key,value in self.pages.items():
+                    if value is sheet:
+                        header_canvas=self.pages.get(key[:-5]+"_header_canvas")
+                        break
+            if header_canvas is not None:
+                header_canvas.configure(height=new_height)
+                self._draw_header_workspace(header_canvas.master.winfo_name()
+                                            if False else self._active_ledger_view_for_sheet(sheet))
+            try:
+                body.update_idletasks()
+                gutter.update_idletasks()
+            except tk.TclError:
+                pass
 
         def motion(event):
             if drag["row"] is None:return
