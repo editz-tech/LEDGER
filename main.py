@@ -1435,7 +1435,8 @@ class App(tk.Tk):
                 tds.append(f'<td style="{css}">{html.escape(str(value or ""))}</td>')
             table_rows.append("<tr>" + "".join(tds) + "</tr>")
         table_style = "border-collapse:collapse;table-layout:fixed;font-family:Arial,sans-serif;"
-        return f'<table style="{table_style}"><colgroup>{"".join(f"<col style=\"width:{widths[c]}px\">" for c in cols)}</colgroup>{"".join(table_rows)}</table>'
+        colgroup = "".join('<col style="width:{}px">'.format(widths[c]) for c in cols)
+        return '<table style="{}"><colgroup>{}</colgroup>{}</table>'.format(table_style, colgroup, "".join(table_rows))
 
     def _build_selection_clipboard_image(self, name, targets, cells=None):
         """Render the selected worker-grid cells with saved dimensions and formatting."""
