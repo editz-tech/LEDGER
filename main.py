@@ -681,33 +681,51 @@ class App(tk.Tk):
         self.c.commit()
 
     def _sync_worker_band_geometry(self,name):
-        """Match custom heading/letter bands to the exact visible worker-grid viewport."""
+        """Schedule exact overlay alignment after Tk has completed its geometry pass."""
         try:
             sheet=self.pages.get(name+"_tree")
-            tablewrap=self.pages.get(name+"_tablewrap")
-            if sheet is None or tablewrap is None:return
-            grid_width=max(1,int(sheet.MT.winfo_width()))
-            for band_key,spacer_key,right_key in (
-                ("_header_canvas","_header_spacer","_header_right_spacer"),
-                ("_letter_canvas","_letter_spacer","_letter_right_spacer"),
-            ):
-                canvas=self.pages.get(name+band_key)
-                left=self.pages.get(name+spacer_key)
-                right=self.pages.get(name+right_key)
-                if canvas is None or left is None or right is None:continue
-                band=canvas.master
-                band_width=max(1,int(band.winfo_width()))
-                # Use the actual viewport origin, not RI's requested/reported
-                # width: Sheet adds internal offsets around its row-index canvas.
-                left_width=max(0,int(sheet.MT.winfo_rootx()-band.winfo_rootx()))
-                right_width=max(0,band_width-left_width-grid_width)
-                left.configure(width=left_width)
-                right.configure(width=right_width)
-                canvas.configure(width=grid_width)
-            self._draw_header_workspace(name)
-            self._draw_column_letters(name)
+            if sheet is None:return
+            pending=getattr(self,"_worker_band_sync_pending",set())
+            if name in pending:return
+            pending=set(pending);pending.add(name);self._worker_band_sync_pending=pending
+            def apply():
+                try:
+                    pending=getattr(self,"_worker_band_sync_pending",set())
+                    pending=set(pending);pending.discard(name);self._worker_band_sync_pending=pending
+                    self._apply_worker_band_geometry(name)
+                except (tk.TclError,AttributeError,TypeError,ValueError):
+                    pass
+            sheet.after_idle(apply)
         except (tk.TclError,AttributeError,TypeError,ValueError):
             pass
+
+    def _apply_worker_band_geometry(self,name):
+        """Place heading/letter canvases over the exact worker-cell viewport."""
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        grid_width=max(1,int(sheet.MT.winfo_width()))
+        for band_key,spacer_key,right_key in (
+            ("_header_canvas","_header_spacer","_header_right_spacer"),
+            ("_letter_canvas","_letter_spacer","_letter_right_spacer"),
+        ):
+            canvas=self.pages.get(name+band_key)
+            left=self.pages.get(name+spacer_key)
+            right=self.pages.get(name+right_key)
+            if canvas is None or left is None or right is None:continue
+            band=canvas.master
+            # Convert the worker grid's real screen origin into this band's
+            # local coordinates. Explicit place geometry avoids pack expansion
+            # and rounding differences between the two independently drawn bands.
+            grid_x=max(0,int(sheet.MT.winfo_rootx()-band.winfo_rootx()))
+            band_width=max(1,int(band.winfo_width()))
+            left.pack_forget();canvas.pack_forget();right.pack_forget()
+            left.place(x=0,y=0,width=grid_x,relheight=1)
+            canvas.place(x=grid_x,y=0,width=grid_width,relheight=1)
+            right.place(x=grid_x+grid_width,y=0,
+                        width=max(0,band_width-grid_x-grid_width),relheight=1)
+            canvas.configure(width=grid_width)
+        self._draw_header_workspace(name)
+        self._draw_column_letters(name)
 
     def _sync_header_horizontal_scroll(self,sheet,header_canvas,letter_canvas):
         try:
