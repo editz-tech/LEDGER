@@ -782,9 +782,12 @@ class App(tk.Tk):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return "break"
         region=sheet.identify_region(event)
+        header_col=None
         if region=="header":
             col=sheet.identify_column(event,allow_end=False)
-            if col is not None:self._select_sheet_column(name,col)
+            if col is not None:
+                header_col=col
+                self._select_sheet_column(name,col)
         elif region=="index":
             row=sheet.identify_row(event,allow_end=False)
             if row is not None:
@@ -802,6 +805,9 @@ class App(tk.Tk):
                 sheet.refresh()
         menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
                      activebackground="#454545",activeforeground="#FFFFFF")
+        if header_col is not None:
+            menu.add_command(label="Rename heading",command=lambda c=header_col:self.rename_sheet_heading(name,c))
+            menu.add_separator()
         menu.add_command(label="Copy",command=lambda:self.ribbon_copy(name))
         menu.add_command(label="Paste",command=lambda:self.ribbon_paste(name))
         menu.add_command(label="Cut",command=lambda:self.ribbon_cut(name))
@@ -811,6 +817,23 @@ class App(tk.Tk):
         try:menu.tk_popup(event.x_root,event.y_root)
         finally:menu.grab_release()
         return "break"
+
+    def rename_sheet_heading(self,name,col):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None or not 0<=col<7:return
+        labels=list(sheet.headers())
+        old=str(labels[col] or "")
+        value=simpledialog.askstring("Rename column heading","Enter a new heading:",initialvalue=old,parent=self)
+        if value is None:return
+        value=value.strip()
+        if not value:
+            messagebox.showwarning("Heading required","A column heading cannot be empty.",parent=self);return
+        labels[col]=value
+        self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       ("column_headers:"+str(name),json.dumps(labels)))
+        self.c.commit()
+        sheet.headers(labels)
+        sheet.refresh()
 
     def ribbon_copy(self,name):
         targets=self._selection_targets(name)
@@ -1400,6 +1423,14 @@ class App(tk.Tk):
                 vals.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
             data.append(vals);row_ids.append(wid)
         self.ledger_row_ids[name]=row_ids
+        saved_headers=self.c.execute("SELECT value FROM settings WHERE key=?",
+                                      ("column_headers:"+str(name),)).fetchone()
+        if saved_headers:
+            try:
+                custom=json.loads(saved_headers["value"])
+                if isinstance(custom,list) and len(custom)==len(headers):
+                    headers=[str(value) for value in custom]
+            except (TypeError,ValueError,json.JSONDecodeError):pass
         sheet.headers(headers)
         # Force a real redraw after replacing the grid data. Preserve the
         # existing cell formatting; row/column/cell styles are reapplied below.
