@@ -484,10 +484,11 @@ class App(tk.Tk):
             total=max(1,sum(preferred))
             widths=[max(45,int(available*v/total)) for v in preferred]
             widths[-1]=max(45,available-sum(widths[:-1]))
-            current=[int(sheet.column_width(column=i)) for i in range(count)]
+            current=[int(sheet.MT.col_positions[i+1]-sheet.MT.col_positions[i]) for i in range(count)]
             if any(abs(a-b)>2 for a,b in zip(current,widths)):
-                for i,width in enumerate(widths):
-                    sheet.column_width(column=i,width=width,redraw=False)
+                # Use the public bulk setter so tksheet updates its internal
+                # column positions and redraws the complete body grid together.
+                sheet.set_column_widths(widths)
                 sheet.refresh()
         except (tk.TclError,AttributeError,IndexError,TypeError,ValueError):
             pass
@@ -1648,6 +1649,9 @@ class App(tk.Tk):
         self._apply_header_fonts(name)
         self._draw_header_workspace(name)
         sheet.refresh()
+        # Data refresh can restore saved widths; refit only after every grid
+        # style/data operation is complete and the parent geometry is settled.
+        sheet.after_idle(lambda n=name,s=sheet:self._schedule_sheet_fit(n,s))
         self.refresh_summary_cards(name)
     def refresh_all(self):
         # self.pages also stores auxiliary widgets such as *_cards, *_tree and
