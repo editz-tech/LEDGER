@@ -159,6 +159,16 @@ class PageStack(ttk.Frame):
         self.event_generate("<<NotebookTabChanged>>", when="tail")
         return str(page)
 
+    def forget(self, page):
+        if isinstance(page, str):
+            page = self.nametowidget(page)
+        if page not in self._pages:
+            return
+        page.pack_forget()
+        self._pages.remove(page)
+        if self._current is page:
+            self._current = None
+
     def nametowidget(self, name):
         for page in self._pages:
             if str(page)==str(name):
@@ -3148,7 +3158,9 @@ class App(tk.Tk):
             agent_page = self.pages.pop(name,None)
             if agent_page is not None:
                 try: self.nb.forget(agent_page); agent_page.destroy()
-                except tk.TclError: pass
+                except (tk.TclError, AttributeError): pass
+            if getattr(self,"current_view",None) == name:
+                self.show_page("DASHBOARD")
             for key in list(self.pages):
                 if key.startswith(name+"_"): self.pages.pop(key,None)
             self.build_navigation()
