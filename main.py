@@ -305,12 +305,16 @@ class App(tk.Tk):
         letter_band.pack_propagate(False)
         letter_spacer=tk.Frame(letter_band,bg="#252525",width=48)
         letter_spacer.pack(side="left",fill="y")
+        letter_right_spacer=tk.Frame(letter_band,bg="#303030",width=0)
+        letter_right_spacer.pack(side="right",fill="y")
         letter_canvas=tk.Canvas(letter_band,bg="#303030",height=20,highlightthickness=0,bd=0)
         letter_canvas.pack(side="left",fill="both",expand=True)
         header_band=tk.Frame(tablewrap,bg="#252525")
         header_band.pack(fill="x",side="top")
         header_spacer=tk.Frame(header_band,bg="#252525",width=48,cursor="hand2")
         header_spacer.pack(side="left",fill="y")
+        header_right_spacer=tk.Frame(header_band,bg="#252525",width=0)
+        header_right_spacer.pack(side="right",fill="y")
         select_all_corner=tk.Label(header_spacer,text="◢",bg="#303030",fg="#D7D7D7",
                                    font=("Segoe UI Symbol",10),cursor="hand2",relief="flat")
         select_all_corner.pack(fill="both",expand=True)
@@ -336,6 +340,10 @@ class App(tk.Tk):
                     default_row_height=34,auto_resize_columns=None,
                     frame_bg="#000000")
         self.pages[name+"_header_canvas"]=header_canvas
+        self.pages[name+"_header_spacer"]=header_spacer
+        self.pages[name+"_header_right_spacer"]=header_right_spacer
+        self.pages[name+"_letter_spacer"]=letter_spacer
+        self.pages[name+"_letter_right_spacer"]=letter_right_spacer
         self.pages[name+"_tablewrap"]=tablewrap
         self._bind_custom_header_canvas(header_canvas,sheet,name)
         self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name,header_canvas)
@@ -358,7 +366,10 @@ class App(tk.Tk):
         sheet.bind("<Configure>",lambda event,n=name,s=sheet:self._schedule_sheet_fit(n,s),add="+")
         sheet.after_idle(lambda n=name,s=sheet:self._schedule_sheet_fit(n,s))
         self._sync_header_horizontal_scroll(sheet,header_canvas,letter_canvas)
-        sheet.RI.bind("<Configure>",lambda e:header_spacer.configure(width=max(1,sheet.RI.winfo_width())),add="+")
+        tablewrap.bind("<Configure>",lambda e,n=name:self._sync_worker_band_geometry(n),add="+")
+        sheet.MT.bind("<Configure>",lambda e,n=name:self._sync_worker_band_geometry(n),add="+")
+        sheet.RI.bind("<Configure>",lambda e,n=name:self._sync_worker_band_geometry(n),add="+")
+        sheet.after_idle(lambda n=name:self._sync_worker_band_geometry(n))
         # The first header draw can happen before Tk has assigned the canvas
         # its final height. Redraw on real geometry changes so heading text
         # is always vertically centred inside the visible header band.
@@ -668,6 +679,33 @@ class App(tk.Tk):
         self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                        ("header_widths:"+str(name),json.dumps([max(45,int(v)) for v in widths[:7]])))
         self.c.commit()
+
+    def _sync_worker_band_geometry(self,name):
+        """Match custom heading/letter bands to the exact visible worker-grid viewport."""
+        try:
+            sheet=self.pages.get(name+"_tree")
+            tablewrap=self.pages.get(name+"_tablewrap")
+            if sheet is None or tablewrap is None:return
+            row_index_width=max(1,int(sheet.RI.winfo_width()))
+            grid_width=max(1,int(sheet.MT.winfo_width()))
+            for band_key,spacer_key,right_key in (
+                ("_header_canvas","_header_spacer","_header_right_spacer"),
+                ("_letter_canvas","_letter_spacer","_letter_right_spacer"),
+            ):
+                canvas=self.pages.get(name+band_key)
+                left=self.pages.get(name+spacer_key)
+                right=self.pages.get(name+right_key)
+                if canvas is None or left is None or right is None:continue
+                band=canvas.master
+                band_width=max(1,int(band.winfo_width()))
+                right_width=max(0,band_width-row_index_width-grid_width)
+                left.configure(width=row_index_width)
+                right.configure(width=right_width)
+                canvas.configure(width=grid_width)
+            self._draw_header_workspace(name)
+            self._draw_column_letters(name)
+        except (tk.TclError,AttributeError,TypeError,ValueError):
+            pass
 
     def _sync_header_horizontal_scroll(self,sheet,header_canvas,letter_canvas):
         try:
