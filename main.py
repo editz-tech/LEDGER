@@ -307,8 +307,12 @@ class App(tk.Tk):
         letter_spacer.pack(side="left",fill="y")
         letter_canvas=tk.Canvas(letter_band,bg="#303030",height=20,highlightthickness=0,bd=0)
         letter_canvas.pack(side="left",fill="both",expand=True)
-        header_canvas=tk.Canvas(tablewrap,bg="#4A1E18",height=58,highlightthickness=0,bd=0)
-        header_canvas.pack(fill="x",side="top")
+        header_band=tk.Frame(tablewrap,bg="#252525")
+        header_band.pack(fill="x",side="top")
+        header_spacer=tk.Frame(header_band,bg="#252525",width=48)
+        header_spacer.pack(side="left",fill="y")
+        header_canvas=tk.Canvas(header_band,bg="#4A1E18",height=58,highlightthickness=0,bd=0)
+        header_canvas.pack(side="left",fill="both",expand=True)
         saved_header_height=self.c.execute("SELECT value FROM settings WHERE key=?",
                                            ("header_height:"+str(name),)).fetchone()
         if saved_header_height:
@@ -346,6 +350,7 @@ class App(tk.Tk):
         tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
         sheet.after_idle(lambda n=name,s=sheet:self._fit_sheet_columns(n,s))
         self._sync_header_horizontal_scroll(sheet,header_canvas,letter_canvas)
+        sheet.RI.bind("<Configure>",lambda e:header_spacer.configure(width=max(1,sheet.RI.winfo_width())),add="+")
         header_canvas.bind("<Button-3>",lambda event,n=name:self._header_context_menu(n,event),add="+")
         header_canvas.bind("<Control-c>",lambda event,n=name:self.ribbon_copy(n),add="+")
         header_canvas.bind("<Control-C>",lambda event,n=name:self.ribbon_copy(n),add="+")
@@ -525,6 +530,8 @@ class App(tk.Tk):
                 canvas.xview_moveto(header_canvas.xview()[0])
             except Exception:pass
         def choose(event):
+            try:self.pages[name+"_header_canvas"].focus_set()
+            except Exception:pass
             col=self._header_column_at_x(name,canvas.canvasx(event.x))
             if col is not None:
                 self._select_sheet_column(name,col,add=bool(event.state & 0x0004),
@@ -629,6 +636,8 @@ class App(tk.Tk):
     def _bind_custom_header_canvas(self,canvas,sheet,name):
         drag={"kind":None,"col":None,"x":0,"y":0,"width":0,"height":0}
         def press(event):
+            try:canvas.focus_set()
+            except Exception:pass
             x=canvas.canvasx(event.x);height=max(28,canvas.winfo_height())
             if abs(event.y-height)<=6:
                 drag.update(kind="height",col=None,y=event.y,height=height);canvas.configure(cursor="sb_v_double_arrow");return "break"
