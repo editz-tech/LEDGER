@@ -309,8 +309,14 @@ class App(tk.Tk):
         letter_canvas.pack(side="left",fill="both",expand=True)
         header_band=tk.Frame(tablewrap,bg="#252525")
         header_band.pack(fill="x",side="top")
-        header_spacer=tk.Frame(header_band,bg="#252525",width=48)
+        header_spacer=tk.Frame(header_band,bg="#252525",width=48,cursor="hand2")
         header_spacer.pack(side="left",fill="y")
+        select_all_corner=tk.Label(header_spacer,text="◢",bg="#303030",fg="#D7D7D7",
+                                   font=("Segoe UI Symbol",10),cursor="hand2",relief="flat")
+        select_all_corner.pack(fill="both",expand=True)
+        select_all_corner.bind("<Button-1>",lambda event,n=name:self._select_entire_worker_workspace(n))
+        header_spacer.bind("<Button-1>",lambda event,n=name:self._select_entire_worker_workspace(n))
+        self.pages[name+"_select_all_corner"]=select_all_corner
         header_canvas=tk.Canvas(header_band,bg="#4A1E18",height=58,highlightthickness=0,bd=0,takefocus=1)
         header_canvas.pack(side="left",fill="both",expand=True)
         saved_header_height=self.c.execute("SELECT value FROM settings WHERE key=?",
@@ -676,6 +682,23 @@ class App(tk.Tk):
             sheet.MT.configure(xscrollcommand=sync)
         except Exception:pass
 
+    def _select_entire_worker_workspace(self,name):
+        """Select every worker cell and heading; Copy exports the complete workspace."""
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
+        self._vcore_selection_kind[name]="all"
+        self._vcore_selected_headers=getattr(self,"_vcore_selected_headers",{})
+        self._vcore_selected_headers[name]=set(range(7))
+        self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
+        self._vcore_selected_body_columns[name]=set(range(7))
+        sheet.deselect("all")
+        sheet.select_all(redraw=False)
+        sheet.refresh()
+        self._draw_header_workspace(name)
+        self._draw_column_letters(name)
+        self.set_toolbar_hint("Entire worker workspace selected — Copy to copy all headings and worker details")
+
     def _draw_header_workspace(self,name):
         """Draw heading cells using worker-grid boundaries; heading widths are not independently resizable."""
         canvas=self.pages.get(name+"_header_canvas");sheet=self.pages.get(name+"_tree")
@@ -757,8 +780,36 @@ class App(tk.Tk):
         self._draw_header_workspace(name)
 
     def _bind_custom_header_canvas(self,canvas,sheet,name):
-        """Heading-band drag selects heading cells only; data-column selection is on A-G."""
-        drag={"kind":None,"y":0,"height":0,"start_col":None}
+        """Click selects a heading; dragging from a heading into the grid selects a cell range."""
+        drag={"kind":None,"y":0,"height":0,"start_col":None,"start_root_x":0}
+        def body_position(event):
+            mt=sheet.MT
+            try:
+                x=mt.canvasx(event.x_root-mt.winfo_rootx())
+                y=mt.canvasy(event.y_root-mt.winfo_rooty())
+                cols=list(mt.col_positions);rows=list(mt.row_positions)
+                col=next((i for i in range(min(7,len(cols)-1)) if cols[i]<=x<cols[i+1]),None)
+                row=next((i for i in range(len(rows)-1) if rows[i]<=y<rows[i+1]),None)
+                return row,col
+            except (tk.TclError,AttributeError,IndexError,TypeError):
+                return None,None
+        def select_header_to_body(event):
+            row,col=body_position(event)
+            if row is None or col is None:return False
+            first=drag["start_col"]
+            c1,c2=sorted((first,col))
+            sheet.deselect("all")
+            sheet.create_selection_box(0,c1,row,c2,type_="cells")
+            self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
+            self._vcore_selection_kind[name]="range"
+            self._vcore_selected_headers=getattr(self,"_vcore_selected_headers",{})
+            self._vcore_selected_headers[name]=set()
+            self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
+            self._vcore_selected_body_columns[name]=set(range(c1,c2+1))
+            sheet.refresh()
+            self._draw_header_workspace(name)
+            self._draw_column_letters(name)
+            return True
         def press(event):
             try:canvas.focus_set()
             except Exception:pass
@@ -771,6 +822,7 @@ class App(tk.Tk):
             if col is not None:
                 drag["kind"]="select"
                 drag["start_col"]=col
+                drag["start_root_x"]=event.x_root
                 self._select_header_columns(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
             return "break"
         def motion(event):
@@ -778,7 +830,12 @@ class App(tk.Tk):
                 canvas.configure(height=max(28,int(drag["height"]+event.y-drag["y"])))
                 self._draw_header_workspace(name)
                 return "break"
-            if drag["kind"]=="select":
+            if drag["kind"] in ("select","body_range"):
+                if select_header_to_body(event):
+                    drag["kind"]="body_range"
+                    return "break"
+                if drag["kind"]=="body_range":
+                    return "break"
                 col=self._header_column_at_x(name,canvas.canvasx(event.x))
                 if col is not None:
                     self._select_header_columns(name,col,extend=True)
@@ -789,6 +846,11 @@ class App(tk.Tk):
                 self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                                ("header_height:"+str(name),str(height)))
                 self.c.commit()
+            elif drag["kind"]=="body_range":
+                self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
+                self._vcore_selection_kind[name]="range"
+                self.remember_sheet_target(name)
+                self.select_worker(name)
             drag["kind"]=None
             drag["start_col"]=None
             canvas.configure(cursor="")
@@ -1330,6 +1392,10 @@ class App(tk.Tk):
         empty={"rows":[],"columns":[],"cells":[],"headers":[]}
         if sheet is None:return empty
         kind=getattr(self,"_vcore_selection_kind",{}).get(name)
+        if kind=="all":
+            empty["rows"]=list(range(len(self.ledger_row_ids.get(name,[]))))
+            empty["columns"]=list(range(7))
+            return empty
         if kind=="header":
             empty["headers"]=sorted(c for c in getattr(self,"_vcore_selected_headers",{}).get(name,set()) if 0<=c<7)
             return empty
