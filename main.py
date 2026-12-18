@@ -327,6 +327,7 @@ class App(tk.Tk):
         # Disable native header/body separator resizing to avoid competing geometry.
         sheet.disable_bindings("column_width_resize","double_click_column_resize")
         self._bind_excel_row_height_resize(sheet)
+        self._bind_excel_header_height_resize(sheet,name)
         sheet.extra_bindings("all_select_events",lambda event,n=name:self.select_worker(n))
         sheet.extra_bindings("cell_select",lambda event,n=name:self._mark_sheet_selection(n,"cell"))
         sheet.extra_bindings("row_select",lambda event,n=name:self._mark_sheet_selection(n,"row"))
@@ -436,6 +437,7 @@ class App(tk.Tk):
         """Fit once to the workspace, then preserve independently resized columns."""
         try:
             if not sheet.winfo_exists():return
+            if name in getattr(self,"_vcore_column_resize_active",set()):return
             count=max(0,len(sheet.MT.col_positions)-1)
             if not count:return
             fitted=self.c.execute("SELECT value FROM settings WHERE key=?",
@@ -554,6 +556,8 @@ class App(tk.Tk):
             if col is None:
                 return
             resize["column"]=col
+            self._vcore_column_resize_active=getattr(self,"_vcore_column_resize_active",set())
+            self._vcore_column_resize_active.add(name)
             resize["start_x"]=event.x
             resize["widths"]=widths_now()
             canvas.configure(cursor="sb_h_double_arrow")
@@ -581,6 +585,7 @@ class App(tk.Tk):
                     self.set_toolbar_hint("Could not save column widths: "+str(exc))
                 resize["column"]=None
                 resize["widths"]=None
+                getattr(self,"_vcore_column_resize_active",set()).discard(name)
                 redraw()
                 return "break"
 
@@ -589,7 +594,9 @@ class App(tk.Tk):
                 return "break"
             col=self._column_at_x(sheet,canvas.canvasx(event.x))
             if col is not None:
-                self._select_sheet_column(name,col)
+                self._select_sheet_column(name,col,
+                    add=bool(event.state & 0x0004),
+                    extend=bool(event.state & 0x0001))
             return "break"
 
         canvas.bind("<Configure>",redraw,add="+")
@@ -741,6 +748,41 @@ class App(tk.Tk):
         gutter.bind("<Button-1>",press)
         gutter.bind("<B1-Motion>",motion)
         gutter.bind("<ButtonRelease-1>",release)
+
+    def _bind_excel_header_height_resize(self,sheet,name):
+        """Resize only the heading band; persist its height independently of data rows."""
+        header=sheet.CH
+        drag={"start_y":0,"start_height":0,"active":False}
+        def hover(event):
+            try:
+                near=abs(event.y-header.winfo_height())<=6
+                header.configure(cursor="sb_v_double_arrow" if near else "")
+            except Exception:pass
+        def press(event):
+            if abs(event.y-header.winfo_height())>6:return
+            drag["active"]=True
+            drag["start_y"]=event.y
+            drag["start_height"]=max(20,int(header.winfo_height()))
+            return "break"
+        def motion(event):
+            if not drag["active"]:return
+            height=max(24,int(drag["start_height"]+event.y-drag["start_y"]))
+            try:
+                sheet.set_header_height(height,redraw=True)
+                self.set_toolbar_hint(f"Heading height: {height} px")
+            except Exception as exc:self.set_toolbar_hint("Heading resize failed: "+str(exc))
+            return "break"
+        def release(_event):
+            if not drag["active"]:return
+            height=max(24,int(header.winfo_height()))
+            self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                           ("header_height:"+str(name),str(height)))
+            self.c.commit();drag["active"]=False;header.configure(cursor="")
+            return "break"
+        header.bind("<Motion>",hover,add="+")
+        header.bind("<Button-1>",press,add="+")
+        header.bind("<B1-Motion>",motion,add="+")
+        header.bind("<ButtonRelease-1>",release,add="+")
 
     def _select_sheet_all(self,name):
         sheet=self.pages.get(name+"_tree")
@@ -1459,6 +1501,11 @@ class App(tk.Tk):
                     headers=[str(value) for value in custom]
             except (TypeError,ValueError,json.JSONDecodeError):pass
         sheet.headers(headers)
+        saved_header_height=self.c.execute("SELECT value FROM settings WHERE key=?",
+                                           ("header_height:"+str(name),)).fetchone()
+        if saved_header_height:
+            try:sheet.set_header_height(max(24,int(saved_header_height["value"])),redraw=False)
+            except (TypeError,ValueError):pass
         # Force a real redraw after replacing the grid data. Preserve the
         # existing cell formatting; row/column/cell styles are reapplied below.
         # Reset displayed row positions on every refresh. Keeping the old
