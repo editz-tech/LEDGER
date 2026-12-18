@@ -25,6 +25,13 @@ The existing local database and private files remain under `%LOCALAPPDATA%\Hirin
 - Password-protected Payment Details, prompting for the administrator password every time it is opened.
 - Worker payment and compensation amounts display with a dollar sign.
 
+## Application typography
+
+- JetBrains Mono is the default font throughout the application interface.
+- The Windows portable build downloads the official JetBrains Mono font package during the build and bundles the TTF files with the application. The font is loaded privately for the application process; it is not installed system-wide.
+- The worker workspace keeps its independent Font menu, allowing a different font to be selected for the grid without changing the rest of the interface.
+- JetBrains Mono is distributed under the SIL Open Font License 1.1; the font archive's OFL license is included with the bundled font files.
+
 ## Existing functionality retained
 
 - Local SQLite worker database with add, edit, archive and search.
