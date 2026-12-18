@@ -670,29 +670,30 @@ class App(tk.Tk):
         except Exception:pass
 
     def _draw_header_workspace(self,name):
+        """Draw heading cells using worker-grid boundaries; heading widths are not independently resizable."""
         canvas=self.pages.get(name+"_header_canvas");sheet=self.pages.get(name+"_tree")
         if canvas is None or sheet is None:return
-        widths=self._saved_header_widths(name)
         labels=list(sheet.headers())
+        positions=list(sheet.MT.col_positions)
         selected=set(getattr(self,"_vcore_selected_headers",{}).get(name,set()))
         keys=("sl","badge","name","ppt_no","nat","cat","agent")
-        canvas.delete("all");x=0
-        for idx in range(min(7,len(labels))):
+        canvas.delete("all")
+        for idx in range(min(7,len(labels),len(positions)-1)):
             row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,keys[idx])).fetchone()
             style=json.loads(row["style_json"] or "{}") if row else {}
             fill=style.get("header_fill","#4A1E18");fg=style.get("header_foreground","#FFFFFF")
             if idx in selected:fill="#294F7D";fg="#FFFFFF"
-            width=widths[idx]
-            canvas.create_rectangle(x,0,x+width,canvas.winfo_height(),fill=fill,outline="#888888",width=1)
+            left,right=positions[idx],positions[idx+1]
+            width=max(1,right-left)
+            canvas.create_rectangle(left,0,right,canvas.winfo_height(),fill=fill,outline="#888888",width=1)
             font=(style.get("header_font","Segoe UI"),int(style.get("header_size",10)),style.get("header_weight","bold"))
             if style.get("header_italic"):font=(font[0],font[1],"italic" if font[2]=="normal" else "bold italic")
             align=style.get("header_align","center");anchor={"w":"w","left":"w","e":"e","right":"e"}.get(align,"center")
-            tx=x+8 if anchor=="w" else (x+width-8 if anchor=="e" else x+width/2)
+            tx=left+8 if anchor=="w" else (right-8 if anchor=="e" else (left+right)/2)
             canvas.create_text(tx,canvas.winfo_height()/2,text=str(labels[idx] or ""),fill=fg,font=font,anchor=anchor,width=max(20,width-14))
-            x+=width
-        canvas.configure(scrollregion=(0,0,max(x,canvas.winfo_width()),canvas.winfo_height()))
+        total=positions[min(7,len(positions)-1)] if len(positions)>1 else canvas.winfo_width()
+        canvas.configure(scrollregion=(0,0,max(total,canvas.winfo_width()),canvas.winfo_height()))
         self._draw_column_letters(name)
-
     def _draw_column_letters(self,name):
         """Draw A-G using the worker grid's real column positions."""
         canvas=self.pages.get(name+"_letter_canvas")
@@ -711,50 +712,51 @@ class App(tk.Tk):
                                font=("Segoe UI",8,"bold"),tags=("column_letter",))
         canvas.configure(scrollregion=(0,0,max(positions[-1],canvas.winfo_width()),20))
     def _header_column_at_x(self,name,x):
-        pos=[0]
-        for width in self._saved_header_widths(name):pos.append(pos[-1]+width)
-        return next((i for i in range(7) if pos[i]<=x<pos[i+1]),None)
-
+        """Map a heading click to the worker column boundaries, never private header widths."""
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return None
+        try:
+            positions=list(sheet.MT.col_positions)
+            return next((i for i in range(min(7,len(positions)-1))
+                         if positions[i]<=x<positions[i+1]),None)
+        except (tk.TclError,AttributeError,IndexError,TypeError):
+            return None
     def _bind_custom_header_canvas(self,canvas,sheet,name):
-        drag={"kind":None,"col":None,"x":0,"y":0,"width":0,"height":0}
+        """Allow heading selection and independent height changes, but no heading-only column resizing."""
+        drag={"kind":None,"y":0,"height":0}
         def press(event):
             try:canvas.focus_set()
             except Exception:pass
-            x=canvas.canvasx(event.x);height=max(28,canvas.winfo_height())
+            height=max(28,canvas.winfo_height())
             if abs(event.y-height)<=6:
-                drag.update(kind="height",col=None,y=event.y,height=height);canvas.configure(cursor="sb_v_double_arrow");return "break"
-            widths=self._saved_header_widths(name);pos=[0]
-            for width in widths:pos.append(pos[-1]+width)
-            for boundary in range(1,8):
-                if abs(x-pos[boundary])<=6:
-                    drag.update(kind="width",col=boundary-1,x=x,width=widths[boundary-1]);canvas.configure(cursor="sb_h_double_arrow");return "break"
-            col=self._header_column_at_x(name,x)
-            if col is not None:self._select_sheet_column(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
+                drag.update(kind="height",y=event.y,height=height)
+                canvas.configure(cursor="sb_v_double_arrow")
+                return "break"
+            col=self._header_column_at_x(name,canvas.canvasx(event.x))
+            if col is not None:
+                self._select_sheet_column(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
             return "break"
         def motion(event):
-            if drag["kind"]=="width":
-                widths=self._saved_header_widths(name);col=drag["col"]
-                widths[col]=max(45,int(drag["width"]+canvas.canvasx(event.x)-drag["x"]))
-                self._save_header_widths(name,widths);self._draw_header_workspace(name);return "break"
             if drag["kind"]=="height":
                 canvas.configure(height=max(28,int(drag["height"]+event.y-drag["y"])))
-                self._draw_header_workspace(name);return "break"
+                self._draw_header_workspace(name)
+                return "break"
         def release(_event):
             if drag["kind"]=="height":
                 height=max(28,canvas.winfo_height())
                 self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                               ("header_height:"+str(name),str(height)));self.c.commit()
-            drag["kind"]=None;drag["col"]=None;canvas.configure(cursor="");return "break"
-        canvas.bind("<Button-1>",press);canvas.bind("<B1-Motion>",motion);canvas.bind("<ButtonRelease-1>",release)
+                               ("header_height:"+str(name),str(height)))
+                self.c.commit()
+            drag["kind"]=None
+            canvas.configure(cursor="")
+            return "break"
         def hover(event):
-            if abs(event.y-canvas.winfo_height())<=6:cursor="sb_v_double_arrow"
-            else:
-                x=canvas.canvasx(event.x);pos=[0]
-                for width in self._saved_header_widths(name):pos.append(pos[-1]+width)
-                cursor="sb_h_double_arrow" if any(abs(x-p)<=6 for p in pos[1:]) else ""
-            canvas.configure(cursor=cursor)
+            canvas.configure(cursor="sb_v_double_arrow"
+                             if abs(event.y-canvas.winfo_height())<=6 else "")
+        canvas.bind("<Button-1>",press)
+        canvas.bind("<B1-Motion>",motion)
+        canvas.bind("<ButtonRelease-1>",release)
         canvas.bind("<Motion>",hover,add="+")
-
     def _header_context_menu(self,name,event):
         canvas=self.pages[name+"_header_canvas"];col=self._header_column_at_x(name,canvas.canvasx(event.x))
         if col is not None:
