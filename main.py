@@ -457,11 +457,9 @@ class App(tk.Tk):
             if not sheet.winfo_exists():return
             count=max(0,len(sheet.MT.col_positions)-1)
             if not count:return
-            # Use the actual table canvas width, not the outer Sheet frame's
-            # transient width during Tk layout.
-            available=max(count*45,int(sheet.MT.winfo_width())-4)
-            if available<=count*45:
-                available=max(count*45,int(sheet.winfo_width())-sheet.RI.winfo_width()-8)
+            # The Sheet frame spans the full workspace. The inner MT canvas
+            # may report only its content width while horizontal scrolling is active.
+            available=max(count*45,int(sheet.winfo_width())-sheet.RI.winfo_width()-12)
             preferred=self._saved_sheet_column_widths(name)[:count]
             if len(preferred)<count:
                 preferred.extend([120]*(count-len(preferred)))
