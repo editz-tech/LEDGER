@@ -902,6 +902,12 @@ class App(tk.Tk):
                 if height is not None:
                     # Ensure the final pointer position is committed exactly.
                     apply_uniform_height(height)
+                    view_name=next((key[:-5] for key,value in self.pages.items()
+                                    if key.endswith("_tree") and value is sheet),None)
+                    if view_name:
+                        self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                                       ("header_height:"+str(view_name),str(height)))
+                        self.c.commit()
                     self.set_toolbar_hint(f"All rows and headings resized to {height} px")
             except Exception as exc:
                 self.set_toolbar_hint("Uniform row height resize failed: "+str(exc))
