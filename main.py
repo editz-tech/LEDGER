@@ -1194,9 +1194,9 @@ class App(tk.Tk):
         self._draw_header_workspace(name)
         sheet.refresh()
 
-    def _publish_grid_clipboard(self, text_payload, image):
-        """Publish a formatted table image and plain text together on Windows."""
-        if sys.platform != "win32" or image is None:
+    def _publish_grid_clipboard(self, text_payload, image, html_payload=None):
+        """Publish rich HTML, image fallback, and Unicode text together on Windows."""
+        if sys.platform != "win32":
             self.clipboard_clear()
             self.clipboard_append(text_payload)
             self.update()
@@ -1204,12 +1204,15 @@ class App(tk.Tk):
         import ctypes
         from ctypes import wintypes
         bmp = io.BytesIO()
-        image.convert("RGB").save(bmp, format="BMP")
-        dib = bmp.getvalue()[14:]  # CF_DIB expects BITMAPINFOHEADER, not the BMP file header.
+        if image is not None:
+            image.convert("RGB").save(bmp, format="BMP")
+            dib = bmp.getvalue()[14:]  # CF_DIB excludes the BMP file header.
+        else:
+            dib = None
         unicode_text = (text_payload + "\0").encode("utf-16-le")
+        html_bytes = self._cf_html_bytes(html_payload) if html_payload else None
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        # Declare pointer-sized Win32 signatures explicitly for 64-bit Windows.
         user32.OpenClipboard.argtypes = [wintypes.HWND]
         user32.OpenClipboard.restype = wintypes.BOOL
         user32.EmptyClipboard.argtypes = []
@@ -1218,6 +1221,8 @@ class App(tk.Tk):
         user32.SetClipboardData.restype = wintypes.HANDLE
         user32.CloseClipboard.argtypes = []
         user32.CloseClipboard.restype = wintypes.BOOL
+        user32.RegisterClipboardFormatW.argtypes = [wintypes.LPCWSTR]
+        user32.RegisterClipboardFormatW.restype = wintypes.UINT
         kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
         kernel32.GlobalAlloc.restype = wintypes.HANDLE
         kernel32.GlobalLock.argtypes = [wintypes.HANDLE]
@@ -1229,6 +1234,14 @@ class App(tk.Tk):
         GMEM_MOVEABLE = 0x0002
         CF_DIB = 8
         CF_UNICODETEXT = 13
+        formats = []
+        if html_bytes:
+            html_format = user32.RegisterClipboardFormatW("HTML Format")
+            if html_format:
+                formats.append((html_format, html_bytes))
+        if dib:
+            formats.append((CF_DIB, dib))
+        formats.append((CF_UNICODETEXT, unicode_text))
         allocated = []
         opened = False
         try:
@@ -1237,7 +1250,7 @@ class App(tk.Tk):
             opened = True
             if not user32.EmptyClipboard():
                 raise OSError("Could not clear Windows clipboard")
-            for fmt, payload in ((CF_DIB, dib), (CF_UNICODETEXT, unicode_text)):
+            for fmt, payload in formats:
                 handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(payload))
                 if not handle:
                     raise MemoryError("Could not allocate clipboard memory")
@@ -1250,21 +1263,179 @@ class App(tk.Tk):
                 if not user32.SetClipboardData(fmt, handle):
                     kernel32.GlobalFree(handle)
                     raise OSError("Could not publish clipboard format")
-                allocated.append(handle)  # Windows owns the handle after SetClipboardData.
-            return True
-        except Exception:
-            # Do not replace a successfully published bitmap with text-only data.
-            if not allocated:
-                try:
-                    self.clipboard_clear()
-                    self.clipboard_append(text_payload)
-                    self.update()
-                except Exception:
-                    pass
+                allocated.append(handle)  # Windows owns the handle after publication.
+            return bool(html_bytes and allocated)
+        except Exception as exc:
+            try:
+                messagebox.showwarning("Clipboard copy", f"Rich clipboard copy could not be completed: {exc}", parent=self)
+            except Exception:
+                pass
             return bool(allocated)
         finally:
             if opened:
                 user32.CloseClipboard()
+
+    @staticmethod
+    def _cf_html_bytes(fragment):
+        """Build the Windows CF_HTML payload with byte-accurate fragment offsets."""
+        import html
+        fragment = fragment or "<table></table>"
+        document = (
+            "<html><body><!--StartFragment-->"
+            + fragment
+            + "<!--EndFragment--></body></html>"
+        )
+        prefix = (
+            "Version:0.9\r\n"
+            "StartHTML:0000000000\r\n"
+            "EndHTML:0000000000\r\n"
+            "StartFragment:0000000000\r\n"
+            "EndFragment:0000000000\r\n"
+        )
+        prefix_bytes = prefix.encode("utf-8")
+        doc_bytes = document.encode("utf-8")
+        start_html = len(prefix_bytes)
+        start_marker = "<!--StartFragment-->".encode("utf-8")
+        end_marker = "<!--EndFragment-->".encode("utf-8")
+        start_fragment = start_html + doc_bytes.index(start_marker) + len(start_marker)
+        end_fragment = start_html + doc_bytes.index(end_marker)
+        end_html = start_html + len(doc_bytes)
+        header = (
+            f"Version:0.9\r\n"
+            f"StartHTML:{start_html:010d}\r\n"
+            f"EndHTML:{end_html:010d}\r\n"
+            f"StartFragment:{start_fragment:010d}\r\n"
+            f"EndFragment:{end_fragment:010d}\r\n"
+        )
+        return (header + document).encode("utf-8")
+
+    def _build_selection_clipboard_html(self, name, targets, cells=None):
+        """Build an HTML table preserving the selected grid dimensions and formatting."""
+        import html
+        sheet = self.pages.get(name + "_tree")
+        if sheet is None:
+            return None
+        labels = [str(v or "") for v in sheet.headers()]
+        keys = ("sl", "badge", "name", "ppt_no", "nat", "cat", "agent")
+        row_ids = list(self.ledger_row_ids.get(name, []))
+        selected_headers = targets.get("headers", [])
+        if selected_headers:
+            cols = list(selected_headers)
+            rows = []
+            selected_cells = set()
+            include_headers = True
+        else:
+            selected_cells = set(cells if cells is not None else self._ribbon_cells(name))
+            if not selected_cells and targets.get("rows"):
+                selected_cells = {(r, c) for r in targets["rows"] for c in range(7)}
+            if not selected_cells and targets.get("columns"):
+                selected_cells = {(r, c) for r in range(len(row_ids)) for c in targets["columns"]}
+            if not selected_cells:
+                return None
+            rows = sorted({r for r, _ in selected_cells if 0 <= r < len(row_ids)})
+            cols = sorted({c for _, c in selected_cells if 0 <= c < 7})
+            include_headers = bool(targets.get("rows") or targets.get("columns")
+                                   or targets.get("include_headers")
+                                   or getattr(self, "_vcore_selection_kind", {}).get(name) == "all")
+        if not cols:
+            return None
+        positions = list(sheet.MT.col_positions)
+        row_positions = list(sheet.MT.row_positions)
+        widths = {c: max(24, int(positions[c + 1] - positions[c]))
+                  for c in cols if c + 1 < len(positions)}
+        heights = {r: max(18, int(row_positions[r + 1] - row_positions[r]))
+                   for r in rows if r + 1 < len(row_positions)}
+        if len(widths) != len(cols):
+            return None
+        header_height_row = self.c.execute(
+            "SELECT value FROM settings WHERE key=?", ("header_height:" + str(name),)
+        ).fetchone()
+        header_height = max(28, int(header_height_row["value"])) if header_height_row else 36
+        view_row = self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?", (name,)).fetchone()
+        view_style = json.loads(view_row["style_json"] or "{}") if view_row else {}
+        column_styles = {}
+        for cidx in cols:
+            saved = self.c.execute(
+                "SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",
+                (name, keys[cidx])
+            ).fetchone()
+            column_styles[cidx] = (
+                saved["anchor"] if saved else "center",
+                json.loads(saved["style_json"] or "{}") if saved else {}
+            )
+        row_styles = {}
+        cell_styles = {}
+        for ridx in rows:
+            wid = row_ids[ridx]
+            saved = self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?", (wid,)).fetchone()
+            row_styles[ridx] = json.loads(saved["style_json"] or "{}") if saved else {}
+            for cidx in cols:
+                saved_cell = self.c.execute(
+                    "SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",
+                    (name, wid, keys[cidx])
+                ).fetchone()
+                cell_styles[(ridx, cidx)] = json.loads(saved_cell["style_json"] or "{}") if saved_cell else {}
+
+        def css_color(value, fallback):
+            value = str(value or fallback)
+            return value if value.startswith("#") or value.startswith("rgb(") else fallback
+
+        table_rows = []
+        if include_headers:
+            ths = []
+            for cidx in cols:
+                _, style = column_styles[cidx]
+                align = style.get("header_align", "center")
+                align = {"w": "left", "e": "right"}.get(align, align)
+                css = (
+                    f"width:{widths[cidx]}px;min-width:{widths[cidx]}px;"
+                    f"height:{header_height}px;background-color:{css_color(style.get('header_fill'), '#4A1E18')};"
+                    f"color:{css_color(style.get('header_foreground'), '#FFFFFF')};"
+                    f"font-family:{html.escape(str(style.get('header_font', 'Segoe UI')))};"
+                    f"font-size:{int(style.get('header_size', 10))}pt;"
+                    f"font-weight:{'bold' if style.get('header_weight', 'bold') == 'bold' else 'normal'};"
+                    f"font-style:{'italic' if style.get('header_italic') else 'normal'};"
+                    f"text-align:{align};vertical-align:middle;border:1px solid #888;padding:4px 8px;"
+                )
+                ths.append(f'<th style="{css}">{html.escape(labels[cidx])}</th>')
+            table_rows.append("<tr>" + "".join(ths) + "</tr>")
+
+        for ridx in rows:
+            tds = []
+            row_style = row_styles.get(ridx, {})
+            for cidx in cols:
+                cell_style = cell_styles.get((ridx, cidx), {})
+                col_anchor, col_style = column_styles[cidx]
+                align = cell_style.get("align", row_style.get("align", col_anchor))
+                align = {"w": "left", "e": "right"}.get(align, align)
+                valign = cell_style.get("vertical_align",
+                         row_style.get("vertical_align",
+                         col_style.get("vertical_align",
+                         view_style.get("vertical_align", "middle"))))
+                fill = cell_style.get("fill", row_style.get("fill", col_style.get("fill", "#080808")))
+                fg = cell_style.get("foreground", row_style.get("foreground", col_style.get("foreground", "#FFFFFF")))
+                bold = bool(view_style.get("bold", False) or row_style.get("bold")
+                            or cell_style.get("bold") or col_style.get("bold"))
+                italic = bool(view_style.get("italic", False) or row_style.get("italic")
+                              or cell_style.get("italic") or col_style.get("italic"))
+                font_name = view_style.get("font", "Arial")
+                font_size = int(view_style.get("size", 10))
+                value = sheet.get_cell_data(ridx, cidx)
+                if cidx == 0 and not value:
+                    value = str(ridx + 1)
+                css = (
+                    f"width:{widths[cidx]}px;min-width:{widths[cidx]}px;"
+                    f"height:{heights.get(ridx, 40)}px;background-color:{css_color(fill, '#080808')};"
+                    f"color:{css_color(fg, '#FFFFFF')};font-family:{html.escape(str(font_name))};"
+                    f"font-size:{font_size}pt;font-weight:{'bold' if bold else 'normal'};"
+                    f"font-style:{'italic' if italic else 'normal'};text-align:{align};"
+                    f"vertical-align:{valign};white-space:pre-wrap;overflow-wrap:anywhere;"
+                    "border:1px solid #666;padding:4px 8px;"
+                )
+                tds.append(f'<td style="{css}">{html.escape(str(value or ""))}</td>')
+            table_rows.append("<tr>" + "".join(tds) + "</tr>")
+        table_style = "border-collapse:collapse;table-layout:fixed;font-family:Arial,sans-serif;"
+        return f'<table style="{table_style}"><colgroup>{"".join(f"<col style=\"width:{widths[c]}px\">" for c in cols)}</colgroup>{"".join(table_rows)}</table>'
 
     def _build_selection_clipboard_image(self, name, targets, cells=None):
         """Render the selected worker-grid cells with saved dimensions and formatting."""
@@ -1462,7 +1633,8 @@ class App(tk.Tk):
             labels=list(self.pages[name+"_tree"].headers())
             payload="\t".join(str(labels[c] or "") for c in targets["headers"])
             image = self._build_selection_clipboard_image(name, targets)
-            self._publish_grid_clipboard(payload, image)
+            html_payload = self._build_selection_clipboard_html(name, targets)
+            self._publish_grid_clipboard(payload, image, html_payload)
             self.set_toolbar_hint("Copied selected heading(s) as formatted image and plain text")
             return "break"
         cells=self._ribbon_cells(name)
@@ -1480,7 +1652,8 @@ class App(tk.Tk):
         lines.extend("\t".join(str(sheet.get_cell_data(r,c) or "") if (r,c) in selected else "" for c in cols) for r in rows)
         payload="\n".join(lines)
         image = self._build_selection_clipboard_image(name, targets, cells)
-        self._publish_grid_clipboard(payload, image)
+        html_payload = self._build_selection_clipboard_html(name, targets, cells)
+        self._publish_grid_clipboard(payload, image, html_payload)
         return "break"
 
     def ribbon_cut(self,name):
@@ -2297,7 +2470,8 @@ class App(tk.Tk):
         payload="\n".join(lines)
         targets={"rows":rows,"columns":[],"cells":[],"headers":[],"include_headers":True}
         image=self._build_selection_clipboard_image(name,targets)
-        self._publish_grid_clipboard(payload,image)
+        html_payload=self._build_selection_clipboard_html(name,targets)
+        self._publish_grid_clipboard(payload,image,html_payload)
         messagebox.showinfo("Copied",f"Copied {len(rows)} selected row(s) as formatted image and plain text.",parent=self)
     def handle_copy(self,event=None):
         name=getattr(self,"current_view","")
