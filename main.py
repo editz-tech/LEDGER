@@ -624,6 +624,8 @@ class App(tk.Tk):
         canvas=sheet.CH
 
         def choose_heading(event):
+            # Leave the bottom edge free for the independent header-height handle.
+            if abs(event.y-canvas.winfo_height())<=6:return None
             try:
                 col=self._column_at_x(sheet,canvas.canvasx(event.x))
                 if col is not None:
