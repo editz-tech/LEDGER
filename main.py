@@ -364,10 +364,7 @@ class App(tk.Tk):
         self._draw_header_workspace(name)
         header_canvas.after_idle(lambda n=name:self._draw_header_workspace(n))
         letter_canvas.after_idle(lambda n=name:self._draw_column_letters(n))
-        actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
-        tk.Button(actions,text="EDIT SELECTED",command=lambda n=name:self.edit_selected_worker(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
-        tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
-        tk.Button(actions,text="DELETE SELECTED",command=lambda n=name:self.delete_selected_workers(n),bg="#6A2020",fg="#FFFFFF",activebackground="#8B3030",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
+        # Removed the redundant bottom action buttons; use the main toolbar/context menu.
         self.pages[name+"_tree"]=sheet; self.pages[name+"_search"]=tk.StringVar()
         self.ledger_row_ids=getattr(self,"ledger_row_ids",{})
         self.ledger_row_ids[name]=[]
@@ -953,9 +950,20 @@ class App(tk.Tk):
         self._vcore_header_anchor=getattr(self,"_vcore_header_anchor",{})
         self._vcore_header_anchor[name]=anchor
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
-        self._vcore_selection_kind[name]="header"
+        self._vcore_selection_kind[name]="column"
         sheet=self.pages.get(name+"_tree")
-        if sheet:sheet.deselect("all")
+        if sheet:
+            # The letter/header strip represents the whole spreadsheet column,
+            # not just its title. Select every body cell in each chosen column
+            # so the selection is visible and all toolbar actions target it.
+            sheet.deselect("all")
+            for selected_col in sorted(current):
+                try:
+                    sheet.select_column(selected_col,redraw=False)
+                except TypeError:
+                    sheet.select_column(selected_col)
+            try:sheet.refresh()
+            except Exception:pass
         self._draw_header_workspace(name)
     def _sheet_context_menu(self,name,event):
         sheet=self.pages.get(name+"_tree")
