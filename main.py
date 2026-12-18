@@ -452,34 +452,29 @@ class App(tk.Tk):
         return changed
 
     def _fit_sheet_columns(self,name,sheet):
-        """Use the full table width while preserving the user's saved column proportions."""
+        """Fill the worker-table workspace while retaining saved column proportions."""
         try:
-            if not sheet.winfo_exists():
-                return
+            if not sheet.winfo_exists():return
             count=max(0,len(sheet.MT.col_positions)-1)
-            if not count:
-                return
-            # The row-index gutter is outside the data columns. Use the actual
-            # rendered width so no unused panel remains on the right.
-            available=max(count*45,
-                          sheet.winfo_width()-sheet.RI.winfo_width()-20)
-            preferred=self._saved_sheet_column_widths(name)
+            if not count:return
+            # Use the actual table canvas width, not the outer Sheet frame's
+            # transient width during Tk layout.
+            available=max(count*45,int(sheet.MT.winfo_width())-4)
+            if available<=count*45:
+                available=max(count*45,int(sheet.winfo_width())-sheet.RI.winfo_width()-8)
+            preferred=self._saved_sheet_column_widths(name)[:count]
             if len(preferred)<count:
-                average=max(45,int(sum(preferred)/max(1,len(preferred))))
-                preferred.extend([average]*(count-len(preferred)))
-            preferred=preferred[:count]
+                preferred.extend([120]*(count-len(preferred)))
             total=max(1,sum(preferred))
-            widths=[max(45,int(available*value/total)) for value in preferred]
-            # Correct rounding on the last column so the grid ends exactly
-            # at the right edge of the available workspace.
+            widths=[max(45,int(available*v/total)) for v in preferred]
             widths[-1]=max(45,available-sum(widths[:-1]))
             current=[int(sheet.column_width(column=i)) for i in range(count)]
             if any(abs(a-b)>2 for a,b in zip(current,widths)):
-                sheet.set_column_widths(widths)
+                for i,width in enumerate(widths):
+                    sheet.column_width(column=i,width=width,redraw=False)
                 sheet.refresh()
         except (tk.TclError,AttributeError,IndexError,TypeError,ValueError):
             pass
-
     def _saved_sheet_column_widths(self,name):
         """Return this ledger view's saved column widths, or its standard defaults."""
         defaults=[120,120,120,120,120,120,120]
@@ -522,25 +517,88 @@ class App(tk.Tk):
         sheet.refresh()
 
     def _install_column_letter_band(self,sheet,canvas,spacer,name,header_canvas):
+        """A-G band selects worker columns and smoothly resizes only body columns."""
+        letters=("A","B","C","D","E","F","G")
+        drag={"column":None,"start_x":0,"start_width":0}
         self.pages[name+"_letter_canvas"]=canvas
+
+        def widths_now():
+            return [max(45,int(sheet.column_width(column=i))) for i in range(7)]
+
         def redraw(_event=None):
             try:
                 spacer.configure(width=max(1,sheet.RI.winfo_width()))
-                self._draw_column_letters(name)
-                canvas.xview_moveto(header_canvas.xview()[0])
+                canvas.delete("column_letter")
+                positions=list(sheet.MT.col_positions)
+                for col,letter in enumerate(letters):
+                    if col+1>=len(positions):break
+                    left,right=positions[col],positions[col+1]
+                    canvas.create_rectangle(left,0,right,20,fill="#303030",outline="#666666",tags="column_letter")
+                    canvas.create_text((left+right)/2,10,text=letter,fill="#D7D7D7",
+                                       font=("Segoe UI",8,"bold"),tags="column_letter")
+                canvas.configure(scrollregion=(0,0,max(positions[-1],canvas.winfo_width()),20))
+            except (tk.TclError,IndexError,TypeError,AttributeError):pass
+
+        def boundary_at(x):
+            try:
+                positions=list(sheet.MT.col_positions)
+                for boundary in range(1,min(8,len(positions))):
+                    if abs(x-positions[boundary])<=6:return boundary-1
             except Exception:pass
-        def choose(event):
-            try:self.pages[name+"_header_canvas"].focus_set()
-            except Exception:pass
-            col=self._header_column_at_x(name,canvas.canvasx(event.x))
+            return None
+
+        def hover(event):
+            if drag["column"] is None:
+                canvas.configure(cursor="sb_h_double_arrow" if boundary_at(canvas.canvasx(event.x)) is not None else "")
+
+        def press(event):
+            x=canvas.canvasx(event.x);col=boundary_at(x)
             if col is not None:
-                self._select_sheet_column(name,col,add=bool(event.state & 0x0004),
-                                          extend=bool(event.state & 0x0001))
+                drag.update(column=col,start_x=x,start_width=widths_now()[col])
+                canvas.configure(cursor="sb_h_double_arrow")
+                return "break"
+            col=self._column_at_x(sheet,x)
+            if col is not None:
+                self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
+                self._vcore_selection_kind[name]="column"
+                self._vcore_selected_headers=getattr(self,"_vcore_selected_headers",{})
+                self._vcore_selected_headers.pop(name,None)
+                sheet.deselect("all")
+                try:sheet.select_column(col)
+                except Exception:
+                    try:sheet.select_column(col,redraw=True)
+                    except Exception:pass
+                sheet.refresh()
+                self._draw_header_workspace(name)
+                self.remember_sheet_target(name)
             return "break"
+
+        def motion(event):
+            col=drag["column"]
+            if col is None:return
+            new_width=max(45,int(drag["start_width"]+canvas.canvasx(event.x)-drag["start_x"]))
+            try:
+                self._set_sheet_column_width(sheet,col,new_width)
+                redraw()
+            except Exception as exc:self.set_toolbar_hint("Column resize failed: "+str(exc))
+            return "break"
+
+        def release(_event):
+            if drag["column"] is not None:
+                try:
+                    self._save_sheet_column_widths(name,sheet)
+                    self.set_toolbar_hint("Worker column widths saved")
+                except Exception as exc:self.set_toolbar_hint("Could not save worker column widths: "+str(exc))
+                drag["column"]=None;canvas.configure(cursor="");redraw()
+                return "break"
+
         canvas.bind("<Configure>",redraw,add="+")
-        canvas.bind("<Button-1>",choose,add="+")
-        sheet.RI.bind("<Configure>",redraw,add="+")
         sheet.MT.bind("<Configure>",redraw,add="+")
+        sheet.RI.bind("<Configure>",redraw,add="+")
+        canvas.bind("<Motion>",hover,add="+")
+        canvas.bind("<Button-1>",press,add="+")
+        canvas.bind("<B1-Motion>",motion,add="+")
+        canvas.bind("<ButtonRelease-1>",release,add="+")
         sheet.after_idle(redraw)
     def _column_at_x(self,sheet,x):
         try:
