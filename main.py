@@ -1127,6 +1127,20 @@ class App(tk.Tk):
     def _set_view_font(self,name,font=None,size=None):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
+        targets=self._selection_targets(name)
+        if targets["columns"]:
+            # Heading formatting is stored per selected column and survives refresh/restart.
+            for idx in targets["columns"]:
+                key=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                if font is not None:style["header_font"]=font
+                if size is not None:style["header_size"]=int(size)
+                anchor=row["anchor"] if row else "center"
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,key,anchor,json.dumps(style)))
+            self.c.commit()
+            self._apply_header_fonts(name)
+            return
         row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
         style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
         if font is not None:style["font"]=font
@@ -1135,7 +1149,39 @@ class App(tk.Tk):
         self.c.commit()
         sheet.font((style["font"],style["size"],style.get("weight","normal")))
 
+    def _apply_header_fonts(self,name):
+        sheet=self.pages.get(name+"_tree")
+        if sheet is None:return
+        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        for idx,key in enumerate(keys):
+            row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
+            if not row:continue
+            style=json.loads(row["style_json"] or "{}")
+            font=style.get("header_font");size=style.get("header_size")
+            if not font and not size:continue
+            try:
+                current=("Arial",10,"bold")
+                sheet.span(None,idx,None,idx+1).options(table=False,header=True).font(
+                    (font or current[0],int(size or current[1]),style.get("header_weight","bold")))
+            except Exception:
+                try:
+                    sheet.set_options(header_font=(font or "Arial",int(size or 10),style.get("header_weight","bold")))
+                except Exception:pass
+
     def _toggle_row_flag(self,name,flag):
+        targets=self._selection_targets(name)
+        if targets["columns"]:
+            for idx in targets["columns"]:
+                key=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                style[flag]=not bool(style.get(flag,False))
+                style["header_weight"]="bold" if style.get("bold") else "normal"
+                anchor=row["anchor"] if row else "center"
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,key,anchor,json.dumps(style)))
+            self.c.commit()
+            self._apply_header_fonts(name)
+            return
         row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
         style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"bold":False,"italic":False,"underline":False}
         style[flag]=not bool(style.get(flag,False))
@@ -1405,6 +1451,7 @@ class App(tk.Tk):
                                       bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
             if style.get("align"):
                 sheet.align_cells(cells=[(row_ids.index(wid),key_to_idx[col])],align=style["align"],redraw=False)
+        self._apply_header_fonts(name)
         sheet.refresh()
         self.refresh_summary_cards(name)
     def refresh_all(self):
