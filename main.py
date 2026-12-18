@@ -341,10 +341,14 @@ class App(tk.Tk):
         sheet.MT.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.RI.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.pack(fill="both",expand=True)
+        self.pages[name+"_tree"]=sheet
         # Refit the columns when the containing workspace changes size.
         tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
         sheet.after_idle(lambda n=name,s=sheet:self._fit_sheet_columns(n,s))
         self._sync_header_horizontal_scroll(sheet,header_canvas,letter_canvas)
+        header_canvas.bind("<Button-3>",lambda event,n=name:self._header_context_menu(n,event),add="+")
+        header_canvas.bind("<Control-c>",lambda event,n=name:self.ribbon_copy(n),add="+")
+        header_canvas.bind("<Control-C>",lambda event,n=name:self.ribbon_copy(n),add="+")
         self._draw_header_workspace(name)
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
         tk.Button(actions,text="EDIT SELECTED",command=lambda n=name:self.edit_selected_worker(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
@@ -878,7 +882,9 @@ class App(tk.Tk):
         if targets.get("headers"):
             labels=list(self.pages[name+"_tree"].headers())
             payload="\t".join(str(labels[c] or "") for c in targets["headers"])
-            self.clipboard_clear();self.clipboard_append(payload);self.update();return "break"
+            self.clipboard_clear();self.clipboard_append(payload);self.update()
+            self.set_toolbar_hint("Copied selected heading(s) only")
+            return "break"
         cells=self._ribbon_cells(name)
         if not cells:
             messagebox.showinfo("Copy","Select cells, rows or columns first.",parent=self);return
@@ -900,6 +906,17 @@ class App(tk.Tk):
         self.ribbon_copy(name);self.ribbon_clear(name);return "break"
 
     def ribbon_paste(self,name):
+        targets=self._selection_targets(name)
+        if targets.get("headers"):
+            try:raw=self.clipboard_get()
+            except tk.TclError:messagebox.showinfo("Paste","Clipboard is empty.",parent=self);return
+            sheet=self.pages.get(name+"_tree");labels=list(sheet.headers())
+            values=raw.rstrip("\r\n").split("\t")
+            for idx,value in zip(targets["headers"],values):labels[idx]=value
+            sheet.headers(labels)
+            self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                           ("column_headers:"+str(name),json.dumps(labels)))
+            self.c.commit();self._draw_header_workspace(name);return
         try:raw=self.clipboard_get()
         except tk.TclError:messagebox.showinfo("Paste","Clipboard is empty.",parent=self);return
         sheet=self.pages.get(name+"_tree")
@@ -940,8 +957,10 @@ class App(tk.Tk):
     def ribbon_clear_scope(self,name,scope):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
-        row_ids=self.ledger_row_ids.get(name,[])
         targets=self._selection_targets(name)
+        if targets.get("headers"):
+            messagebox.showinfo("Clear","Use Rename heading to change heading text. Worker data was not touched.",parent=self);return
+        row_ids=self.ledger_row_ids.get(name,[])
         current=sheet.get_currently_selected()
         rows=set();cols=set();cells=set()
         if scope=="cells":
@@ -985,10 +1004,19 @@ class App(tk.Tk):
         self.worker_form(self.selected_id)
 
     def ribbon_change_font_size(self,name,step):
+        targets=self._selection_targets(name)
+        if targets.get("headers"):
+            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            for idx in targets["headers"]:
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,keys[idx])).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                style["header_size"]=max(7,min(36,int(style.get("header_size",10))+step))
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",
+                               (name,keys[idx],row["anchor"] if row else "center",json.dumps(style)))
+            self.c.commit();self._draw_header_workspace(name);return
         row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
         style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
         self._set_view_font(name,size=max(7,min(36,int(style.get("size",10))+step)))
-
     def ribbon_number_format(self,name,kind):
         cells=self._ribbon_cells(name);mapping=self._ribbon_field_map();updates={}
         for r,col in cells:
@@ -1113,19 +1141,11 @@ class App(tk.Tk):
     def _mark_sheet_selection(self,name,kind):
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
         self._vcore_selection_kind[name]=kind
-        if kind!="column":
-            self._vcore_selected_column=getattr(self,"_vcore_selected_column",{})
-            previous=self._vcore_selected_column.pop(name,None)
-            sheet=self.pages.get(name+"_tree")
-            if previous is not None and sheet is not None:
-                try:
-                    sheet.span(None,previous,None,previous+1).options(
-                        table=False,header=True).dehighlight()
-                except Exception:pass
-        self.remember_sheet_target(name)
-        if kind!="column":
+        if kind!="header":
+            selected=getattr(self,"_vcore_selected_headers",{})
+            if selected.pop(name,None) is not None:self._draw_header_workspace(name)
+            self.remember_sheet_target(name)
             self.select_worker(name)
-
     def _selection_targets(self,name):
         sheet=self.pages.get(name+"_tree")
         empty={"rows":[],"columns":[],"cells":[],"headers":[]}
