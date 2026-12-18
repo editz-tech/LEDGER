@@ -324,7 +324,13 @@ class App(tk.Tk):
         select_all_command=lambda event,n=name:self._select_entire_worker_workspace(n)
         select_all_corner.bind("<Button-1>",select_all_command)
         header_spacer.bind("<Button-1>",select_all_command)
+        # The visible top-left select-all square is the spacer in the A-G
+        # letter band (above the row-number gutter), not just the heading gutter.
+        # Bind both gutters because they form one visual corner in the workspace.
+        letter_spacer.configure(cursor="hand2")
+        letter_spacer.bind("<Button-1>",select_all_command)
         self.pages[name+"_select_all_corner"]=select_all_corner
+        self.pages[name+"_letter_select_all_corner"]=letter_spacer
         header_canvas=tk.Canvas(header_band,bg="#4A1E18",height=58,highlightthickness=0,bd=0,takefocus=1)
         header_canvas.pack(side="left",fill="both",expand=True)
         saved_header_height=self.c.execute("SELECT value FROM settings WHERE key=?",
