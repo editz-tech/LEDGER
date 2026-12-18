@@ -728,8 +728,33 @@ class App(tk.Tk):
                          if positions[i]<=x<positions[i+1]),None)
         except (tk.TclError,AttributeError,IndexError,TypeError):
             return None
+    def _select_header_columns(self,name,col,extend=False,add=False):
+        """Select only the visible heading cells; never include worker data rows."""
+        if col is None or not 0<=col<7:return
+        selected=getattr(self,"_vcore_selected_headers",{})
+        current=set(selected.get(name,set()))
+        anchors=getattr(self,"_vcore_header_anchor",{})
+        anchor=anchors.get(name,col)
+        if extend:
+            current=set(range(min(anchor,col),max(anchor,col)+1))
+        elif add:
+            if col in current:current.remove(col)
+            else:current.add(col)
+            anchor=col
+        else:
+            current={col};anchor=col
+        if not current:current={col};anchor=col
+        self._vcore_selected_headers=selected;selected[name]=current
+        self._vcore_header_anchor=anchors;anchors[name]=anchor
+        self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
+        self._vcore_selection_kind[name]="header"
+        sheet=self.pages.get(name+"_tree")
+        if sheet:
+            sheet.deselect("all")
+        self._draw_header_workspace(name)
+
     def _bind_custom_header_canvas(self,canvas,sheet,name):
-        """Allow heading selection and independent height changes, but no heading-only column resizing."""
+        """Heading-band drag selects heading cells only; data-column selection is on A-G."""
         drag={"kind":None,"y":0,"height":0,"start_col":None}
         def press(event):
             try:canvas.focus_set()
@@ -743,7 +768,7 @@ class App(tk.Tk):
             if col is not None:
                 drag["kind"]="select"
                 drag["start_col"]=col
-                self._select_sheet_column(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
+                self._select_header_columns(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
             return "break"
         def motion(event):
             if drag["kind"]=="height":
@@ -753,7 +778,7 @@ class App(tk.Tk):
             if drag["kind"]=="select":
                 col=self._header_column_at_x(name,canvas.canvasx(event.x))
                 if col is not None:
-                    self._select_sheet_column(name,col,extend=True)
+                    self._select_header_columns(name,col,extend=True)
                 return "break"
         def release(_event):
             if drag["kind"]=="height":
