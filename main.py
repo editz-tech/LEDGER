@@ -1433,22 +1433,39 @@ class App(tk.Tk):
         keys=("sl","badge","name","ppt_no","nat","cat","agent")
         changed=False
         if targets["rows"]:
-            for idx in targets["rows"]:
-                if idx>=len(row_ids):continue
-                wid=row_ids[idx]
+            # Row selection is the strongest range action: persist on the row
+            # and on each cell so existing column/cell styles cannot override it.
+            for ridx in targets["rows"]:
+                if ridx>=len(row_ids):continue
+                wid=row_ids[ridx]
                 row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
-                style=json.loads(row["style_json"]) if row else {}
-                style["vertical_align"]=vertical
-                self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",(wid,json.dumps(style)))
-                changed=True
-        elif targets["columns"]:
-            for idx in targets["columns"]:
-                if idx>=len(keys):continue
-                col=keys[idx]
-                row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
                 style=json.loads(row["style_json"] or "{}") if row else {}
                 style["vertical_align"]=vertical
-                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,col,"center",json.dumps(style)))
+                self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",(wid,json.dumps(style)))
+                for cidx,col in enumerate(keys):
+                    cell=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                    cstyle=json.loads(cell["style_json"] or "{}") if cell else {}
+                    cstyle["vertical_align"]=vertical
+                    self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(cstyle)))
+                changed=True
+        elif targets["columns"]:
+            # A column action supersedes stale cell-specific vertical settings.
+            for cidx in targets["columns"]:
+                if cidx>=len(keys):continue
+                col=keys[cidx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                style["vertical_align"]=vertical
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,col,row["anchor"] if row else "center",json.dumps(style)))
+                for wid in row_ids:
+                    cell=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                    if not cell:continue
+                    cstyle=json.loads(cell["style_json"] or "{}")
+                    cstyle.pop("vertical_align",None)
+                    if cstyle:
+                        self.c.execute("UPDATE cell_styles SET style_json=? WHERE view_name=? AND worker_id=? AND column_key=?",(json.dumps(cstyle),name,wid,col))
+                    else:
+                        self.c.execute("DELETE FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col))
                 changed=True
         elif targets["cells"]:
             for ridx,cidx in targets["cells"]:
@@ -1461,8 +1478,10 @@ class App(tk.Tk):
                 changed=True
         else:
             messagebox.showinfo("Vertical alignment","Select cells, rows or columns first.",parent=self);return
-        if changed:self.c.commit();self.refresh_page(name)
-
+        if changed:
+            self.c.commit()
+            sheet.refresh()
+            self._apply_vertical_alignment(name)
     def _install_vertical_alignment_hook(self,sheet,name):
         mt=getattr(sheet,"MT",None)
         if mt is None or getattr(mt,"_vcore_vertical_hook",False):return
@@ -1535,45 +1554,64 @@ class App(tk.Tk):
         row_ids=self.ledger_row_ids.get(name,[])
         keys=("sl","badge","name","ppt_no","nat","cat","agent")
         if targets.get("headers"):
-            keys=("sl","badge","name","ppt_no","nat","cat","agent")
             for idx in targets["headers"]:
                 col=keys[idx]
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
                 style=json.loads(row["style_json"] or "{}") if row else {}
                 style["header_align"]=anchor
-                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",
-                               (name,col,row["anchor"] if row else "center",json.dumps(style)))
-            self.c.commit();self._draw_header_workspace(name);return
+                self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,col,row["anchor"] if row else "center",json.dumps(style)))
+            self.c.commit()
+            self._draw_header_workspace(name)
+            return
         if targets["rows"]:
-            for idx in targets["rows"]:
-                if idx>=len(row_ids):continue
-                wid=row_ids[idx]
+            for ridx in targets["rows"]:
+                if ridx>=len(row_ids):continue
+                wid=row_ids[ridx]
                 row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
-                style=json.loads(row["style_json"]) if row else {}
+                style=json.loads(row["style_json"] or "{}") if row else {}
                 style["align"]=anchor
                 self.c.execute("INSERT INTO row_styles(worker_id,style_json) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET style_json=excluded.style_json",(wid,json.dumps(style)))
-            self.c.commit()
+                # Cell-level settings otherwise win over row and column styles.
+                for col in keys:
+                    cell=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                    cstyle=json.loads(cell["style_json"] or "{}") if cell else {}
+                    cstyle["align"]=anchor
+                    self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(cstyle)))
+            sheet.align_rows(rows=targets["rows"],align=anchor,redraw=False)
+            for ridx in targets["rows"]:
+                sheet.align_cells(cells=[(ridx,c) for c in range(len(keys))],align=anchor,redraw=False)
         elif targets["columns"]:
-            for idx in targets["columns"]:
-                if idx>=len(keys):continue
-                col=keys[idx]
-                row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
-                style=json.loads(row["style_json"]) if row else {}
+            for cidx in targets["columns"]:
+                if cidx>=len(keys):continue
+                col=keys[cidx]
+                row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(row["style_json"] or "{}") if row else {}
+                style["align"]=anchor
                 self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET anchor=excluded.anchor,style_json=excluded.style_json",(name,col,anchor,json.dumps(style)))
-            self.c.commit()
+                # Remove older cell overrides so the new column setting is visible.
+                for wid in row_ids:
+                    cell=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                    if not cell:continue
+                    cstyle=json.loads(cell["style_json"] or "{}")
+                    cstyle.pop("align",None)
+                    if cstyle:
+                        self.c.execute("UPDATE cell_styles SET style_json=? WHERE view_name=? AND worker_id=? AND column_key=?",(json.dumps(cstyle),name,wid,col))
+                    else:
+                        self.c.execute("DELETE FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col))
+                sheet.align_columns(columns=[cidx],align=anchor,redraw=False)
         elif targets["cells"]:
             for ridx,cidx in targets["cells"]:
                 if ridx>=len(row_ids) or cidx>=len(keys):continue
                 wid=row_ids[ridx];col=keys[cidx]
                 row=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
-                style=json.loads(row["style_json"]) if row else {}
+                style=json.loads(row["style_json"] or "{}") if row else {}
                 style["align"]=anchor
                 self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(style)))
-            self.c.commit()
+            sheet.align_cells(cells=targets["cells"],align=anchor,redraw=False)
         else:
             messagebox.showinfo("Alignment","Select a cell, row or column first.",parent=self);return
-        self.refresh_page(name)
-
+        self.c.commit()
+        sheet.refresh()
     def refresh_summary_cards(self,name):
         cards=self.pages.get(name+"_cards")
         if not cards:return
