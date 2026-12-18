@@ -781,6 +781,8 @@ class App(tk.Tk):
         labels=list(sheet.headers())
         positions=list(sheet.MT.col_positions)
         selected=set(getattr(self,"_vcore_selected_headers",{}).get(name,set()))
+        if getattr(self,"_vcore_selection_kind",{}).get(name)=="all":
+            selected=set(range(7))
         keys=("sl","badge","name","ppt_no","nat","cat","agent")
         canvas.delete("all")
         for idx in range(min(7,len(labels),len(positions)-1)):
@@ -807,6 +809,8 @@ class App(tk.Tk):
         canvas.delete("all")
         positions=list(sheet.MT.col_positions)
         selected=set(getattr(self,"_vcore_selected_body_columns",{}).get(name,set()))
+        if getattr(self,"_vcore_selection_kind",{}).get(name)=="all":
+            selected=set(range(7))
         for idx,letter in enumerate(("A","B","C","D","E","F","G")):
             if idx+1>=len(positions):break
             left,right=positions[idx],positions[idx+1]
