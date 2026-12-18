@@ -813,11 +813,21 @@ class App(tk.Tk):
         return "break"
 
     def ribbon_copy(self,name):
+        targets=self._selection_targets(name)
         cells=self._ribbon_cells(name)
-        if not cells:messagebox.showinfo("Copy","Select cells, rows or columns first.",parent=self);return
-        rows=sorted({r for r,c in cells});cols=sorted({c for r,c in cells});sheet=self.pages[name+"_tree"]
-        selected=set(cells)
-        payload="\n".join("\t".join(str(sheet.get_cell_data(r,c) or "") if (r,c) in selected else "" for c in cols) for r in rows)
+        if not cells:
+            messagebox.showinfo("Copy","Select cells, rows or columns first.",parent=self);return
+        rows=sorted({r for r,c in cells});cols=sorted({c for r,c in cells})
+        sheet=self.pages[name+"_tree"];selected=set(cells)
+        # A whole-column copy includes its heading as the first clipboard row.
+        # A whole-row copy also includes the column labels so pasted data stays identifiable.
+        include_headers=bool(targets["columns"] or targets["rows"])
+        lines=[]
+        if include_headers:
+            labels=list(sheet.headers())
+            lines.append("\t".join(str(labels[c] or "") for c in cols))
+        lines.extend("\t".join(str(sheet.get_cell_data(r,c) or "") if (r,c) in selected else "" for c in cols) for r in rows)
+        payload="\n".join(lines)
         self.clipboard_clear();self.clipboard_append(payload);self.update();return "break"
 
     def ribbon_cut(self,name):
@@ -1097,6 +1107,9 @@ class App(tk.Tk):
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
                 style=json.loads(row["style_json"]) if row else {}
                 style["fill" if key=="fill" else "foreground"]=value
+                # A selected heading is part of its column: persist matching
+                # formatting for the header canvas as well as the body cells.
+                style["header_fill" if key=="fill" else "header_foreground"]=value
                 anchor=row["anchor"] if row else "center"
                 self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET style_json=excluded.style_json",(name,col,anchor,json.dumps(style)))
             self.c.commit()
@@ -1378,6 +1391,12 @@ class App(tk.Tk):
             style=json.loads(style_json or "{}")
             if style.get("fill") or style.get("foreground"):
                 sheet.highlight_columns([idx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+            if style.get("header_fill") or style.get("header_foreground"):
+                try:
+                    sheet.span(None,idx,None,idx+1).options(table=False,header=True).highlight(
+                        bg=style.get("header_fill"),fg=style.get("header_foreground"),overwrite=True)
+                except Exception:
+                    pass
         for wid,col,style_json in self.c.execute("SELECT worker_id,column_key,style_json FROM cell_styles WHERE view_name=?",(name,)).fetchall():
             if wid not in row_ids or col not in key_to_idx:continue
             style=json.loads(style_json or "{}")
@@ -1460,13 +1479,18 @@ class App(tk.Tk):
             rows=[current.row] if current else []
         if not rows:
             messagebox.showinfo("Copy","Select one or more rows or cells first.",parent=self);return
-        lines=["\t".join(str(v) for v in sheet.get_row_data(r)) for r in rows]
+        # Include the column-heading row before copied worker records.
+        lines=["\t".join(str(v or "") for v in sheet.headers())]
+        lines.extend("\t".join(str(v or "") for v in sheet.get_row_data(r)) for r in rows)
         self.clipboard_clear();self.clipboard_append("\n".join(lines));self.update()
         messagebox.showinfo("Copied",f"Copied {len(lines)} selected row(s).",parent=self)
 
     def handle_copy(self,event=None):
         name=getattr(self,"current_view","")
         if name+"_tree" in self.pages:
+            targets=self._selection_targets(name)
+            if targets["columns"] or targets["cells"]:
+                return self.ribbon_copy(name)
             self.copy_selected_rows(name)
             return "break"
         return None
