@@ -606,9 +606,17 @@ class App(tk.Tk):
             new_width=max(45,int(drag["start_width"]+x-drag["start_x"]))
             try:
                 self._set_sheet_column_width(sheet,col,new_width)
+                # Redraw both companion strips from the updated worker-grid
+                # positions during every pointer movement. This keeps heading
+                # cell boundaries live with the resized data columns.
+                self._draw_header_workspace(name)
                 self._draw_column_letters(name)
-                # The heading workspace is deliberately independent and is
-                # not resized or reformatted by this body-column operation.
+                try:
+                    header_canvas=self.pages.get(name+"_header_canvas")
+                    if header_canvas is not None:
+                        header_canvas.xview_moveto(sheet.MT.xview()[0])
+                except (tk.TclError,AttributeError,IndexError,TypeError):
+                    pass
             except Exception as exc:
                 self.set_toolbar_hint("Worker column resize failed: "+str(exc))
             return "break"
