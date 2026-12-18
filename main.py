@@ -748,6 +748,9 @@ class App(tk.Tk):
         self._vcore_header_anchor=anchors;anchors[name]=anchor
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
         self._vcore_selection_kind[name]="header"
+        body_selected=getattr(self,"_vcore_selected_body_columns",{})
+        body_selected[name]=set()
+        self._vcore_selected_body_columns=body_selected
         sheet=self.pages.get(name+"_tree")
         if sheet:
             sheet.deselect("all")
@@ -800,7 +803,7 @@ class App(tk.Tk):
     def _header_context_menu(self,name,event):
         canvas=self.pages[name+"_header_canvas"];col=self._header_column_at_x(name,canvas.canvasx(event.x))
         if col is not None:
-            self._select_sheet_column(name,col)
+            self._select_header_columns(name,col)
             menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF")
             menu.add_command(label="Rename heading",command=lambda:self.rename_sheet_heading(name,col))
             menu.add_command(label="Copy heading",command=lambda:self.ribbon_copy(name))
@@ -976,6 +979,9 @@ class App(tk.Tk):
         self._vcore_header_anchor[name]=anchor
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
         self._vcore_selection_kind[name]="column"
+        # Keep the A-G letter strip state distinct from heading-only selection.
+        self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
+        self._vcore_selected_body_columns[name]=set(current)
         sheet=self.pages.get(name+"_tree")
         if sheet:
             # The letter/header strip represents the whole spreadsheet column,
