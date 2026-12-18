@@ -1207,8 +1207,25 @@ class App(tk.Tk):
         image.convert("RGB").save(bmp, format="BMP")
         dib = bmp.getvalue()[14:]  # CF_DIB expects BITMAPINFOHEADER, not the BMP file header.
         unicode_text = (text_payload + "\0").encode("utf-16-le")
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        # Declare pointer-sized Win32 signatures explicitly for 64-bit Windows.
+        user32.OpenClipboard.argtypes = [wintypes.HWND]
+        user32.OpenClipboard.restype = wintypes.BOOL
+        user32.EmptyClipboard.argtypes = []
+        user32.EmptyClipboard.restype = wintypes.BOOL
+        user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+        user32.SetClipboardData.restype = wintypes.HANDLE
+        user32.CloseClipboard.argtypes = []
+        user32.CloseClipboard.restype = wintypes.BOOL
+        kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = wintypes.HANDLE
+        kernel32.GlobalLock.argtypes = [wintypes.HANDLE]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [wintypes.HANDLE]
+        kernel32.GlobalUnlock.restype = wintypes.BOOL
+        kernel32.GlobalFree.argtypes = [wintypes.HANDLE]
+        kernel32.GlobalFree.restype = wintypes.HANDLE
         GMEM_MOVEABLE = 0x0002
         CF_DIB = 8
         CF_UNICODETEXT = 13
