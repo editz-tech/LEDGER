@@ -1589,17 +1589,15 @@ class App(tk.Tk):
                 style=json.loads(row["style_json"] or "{}") if row else {}
                 style["align"]=anchor
                 self.c.execute("INSERT INTO column_styles(view_name,column_key,anchor,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,column_key) DO UPDATE SET anchor=excluded.anchor,style_json=excluded.style_json",(name,col,anchor,json.dumps(style)))
-                # Remove older cell overrides so the new column setting is visible.
-                for wid in row_ids:
+                # Persist the column command onto every cell in that column.
+                # Cell styles are reapplied after column styles during refresh,
+                # so updating each cell prevents stale alignment overrides.
+                for ridx,wid in enumerate(row_ids):
                     cell=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
-                    if not cell:continue
-                    cstyle=json.loads(cell["style_json"] or "{}")
-                    cstyle.pop("align",None)
-                    if cstyle:
-                        self.c.execute("UPDATE cell_styles SET style_json=? WHERE view_name=? AND worker_id=? AND column_key=?",(json.dumps(cstyle),name,wid,col))
-                    else:
-                        self.c.execute("DELETE FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col))
-                sheet.align_columns(columns=[cidx],align=anchor,redraw=False)
+                    cstyle=json.loads(cell["style_json"] or "{}") if cell else {}
+                    cstyle["align"]=anchor
+                    self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(cstyle)))
+                sheet.align_cells(cells=[(ridx,cidx) for ridx in range(len(row_ids))],align=anchor,redraw=False)
         elif targets["cells"]:
             for ridx,cidx in targets["cells"]:
                 if ridx>=len(row_ids) or cidx>=len(keys):continue
