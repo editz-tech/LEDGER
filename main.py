@@ -335,7 +335,7 @@ class App(tk.Tk):
         sheet.CH.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.RI.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.pack(fill="both",expand=True)
-        # Refit the columns when the containing workspace changes size.\n        tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
+        # Refit the columns when the containing workspace changes size.        tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
         sheet.after_idle(lambda n=name,s=sheet:self._fit_sheet_columns(n,s))
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
         tk.Button(actions,text="EDIT SELECTED",command=lambda n=name:self.edit_selected_worker(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
@@ -1998,4 +1998,3 @@ class App(tk.Tk):
         except Exception as e:messagebox.showerror("Backup failed",str(e))
 
 if __name__=="__main__":
-    App().mainloop()
