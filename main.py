@@ -543,7 +543,7 @@ class App(tk.Tk):
 
     def _install_column_letter_band(self,sheet,canvas,spacer,name,header_canvas):
         """A-G selects complete worker columns; its dividers resize and save body columns."""
-        drag={"column":None,"start_x":0,"start_width":0}
+        drag={"column":None,"start_x":0,"start_width":0,"select_start":None}
         self.pages[name+"_letter_canvas"]=canvas
 
         def redraw(_event=None):
@@ -585,23 +585,22 @@ class App(tk.Tk):
             col=next((i for i in range(min(7,len(positions)-1))
                       if positions[i]<=x<positions[i+1]),None)
             if col is not None:
-                self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
-                self._vcore_selection_kind[name]="column"
-                self._vcore_selected_headers=getattr(self,"_vcore_selected_headers",{})
-                self._vcore_selected_headers.pop(name,None)
-                self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
-                self._vcore_selected_body_columns[name]={col}
-                sheet.deselect("all")
-                try:sheet.select_column(col)
-                except TypeError:sheet.select_column(col,redraw=True)
-                sheet.refresh()
-                self._draw_column_letters(name)
-                self.remember_sheet_target(name)
+                drag["select_start"]=col
+                self._select_sheet_column(name,col)
+                return "break"
             return "break"
 
         def motion(event):
             col=drag["column"]
-            if col is None:return
+            if col is None:
+                if drag["select_start"] is not None:
+                    x=canvas.canvasx(event.x)
+                    positions=list(sheet.MT.col_positions)
+                    current=next((i for i in range(min(7,len(positions)-1))
+                                  if positions[i]<=x<positions[i+1]),None)
+                    if current is not None:
+                        self._select_sheet_column(name,current,extend=True)
+                return "break"
             x=canvas.canvasx(event.x)
             new_width=max(45,int(drag["start_width"]+x-drag["start_x"]))
             try:
@@ -631,6 +630,9 @@ class App(tk.Tk):
                 drag["column"]=None
                 canvas.configure(cursor="")
                 redraw()
+                return "break"
+            if drag["select_start"] is not None:
+                drag["select_start"]=None
                 return "break"
 
         canvas.bind("<Configure>",redraw,add="+")
@@ -731,7 +733,7 @@ class App(tk.Tk):
             return None
     def _bind_custom_header_canvas(self,canvas,sheet,name):
         """Allow heading selection and independent height changes, but no heading-only column resizing."""
-        drag={"kind":None,"y":0,"height":0}
+        drag={"kind":None,"y":0,"height":0,"start_col":None}
         def press(event):
             try:canvas.focus_set()
             except Exception:pass
@@ -742,12 +744,19 @@ class App(tk.Tk):
                 return "break"
             col=self._header_column_at_x(name,canvas.canvasx(event.x))
             if col is not None:
+                drag["kind"]="select"
+                drag["start_col"]=col
                 self._select_sheet_column(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
             return "break"
         def motion(event):
             if drag["kind"]=="height":
                 canvas.configure(height=max(28,int(drag["height"]+event.y-drag["y"])))
                 self._draw_header_workspace(name)
+                return "break"
+            if drag["kind"]=="select":
+                col=self._header_column_at_x(name,canvas.canvasx(event.x))
+                if col is not None:
+                    self._select_sheet_column(name,col,extend=True)
                 return "break"
         def release(_event):
             if drag["kind"]=="height":
@@ -756,6 +765,7 @@ class App(tk.Tk):
                                ("header_height:"+str(name),str(height)))
                 self.c.commit()
             drag["kind"]=None
+            drag["start_col"]=None
             canvas.configure(cursor="")
             return "break"
         def hover(event):
