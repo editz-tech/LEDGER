@@ -330,6 +330,7 @@ class App(tk.Tk):
                     default_row_height=34,auto_resize_columns=None,
                     frame_bg="#000000")
         self.pages[name+"_header_canvas"]=header_canvas
+        self.pages[name+"_tablewrap"]=tablewrap
         self._bind_custom_header_canvas(header_canvas,sheet,name)
         self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name,header_canvas)
         sheet.enable_bindings("single_select","drag_select","row_select",
@@ -347,8 +348,9 @@ class App(tk.Tk):
         sheet.pack(fill="both",expand=True)
         self.pages[name+"_tree"]=sheet
         # Refit the columns when the containing workspace changes size.
-        tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
-        sheet.after_idle(lambda n=name,s=sheet:self._fit_sheet_columns(n,s))
+        tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._schedule_sheet_fit(n,s),add="+")
+        sheet.bind("<Configure>",lambda event,n=name,s=sheet:self._schedule_sheet_fit(n,s),add="+")
+        sheet.after_idle(lambda n=name,s=sheet:self._schedule_sheet_fit(n,s))
         self._sync_header_horizontal_scroll(sheet,header_canvas,letter_canvas)
         sheet.RI.bind("<Configure>",lambda e:header_spacer.configure(width=max(1,sheet.RI.winfo_width())),add="+")
         header_canvas.bind("<Button-3>",lambda event,n=name:self._header_context_menu(n,event),add="+")
@@ -451,18 +453,34 @@ class App(tk.Tk):
             self.refresh_page(name)
         return changed
 
+    def _schedule_sheet_fit(self,name,sheet):
+        """Coalesce layout events and fit after parent/child geometry is settled."""
+        try:
+            if getattr(sheet,"_workspace_fit_pending",False):return
+            sheet._workspace_fit_pending=True
+            def apply():
+                try:sheet._workspace_fit_pending=False
+                except Exception:pass
+                self._fit_sheet_columns(name,sheet)
+            sheet.after_idle(apply)
+        except (tk.TclError,AttributeError):
+            pass
+
     def _fit_sheet_columns(self,name,sheet):
-        """Fill the worker-table workspace while retaining saved column proportions."""
+        """Fit all worker columns to the full table workspace, not the inner canvas."""
         try:
             if not sheet.winfo_exists():return
             count=max(0,len(sheet.MT.col_positions)-1)
             if not count:return
-            # The Sheet frame spans the full workspace. The inner MT canvas
-            # may report only its content width while horizontal scrolling is active.
-            available=max(count*45,int(sheet.winfo_width())-sheet.RI.winfo_width()-12)
+            workspace=self.pages.get(name+"_tablewrap")
+            if workspace is None:workspace=sheet.master
+            # Measure the outer workspace after Tk has completed geometry.
+            available=max(count*45,int(workspace.winfo_width())-int(sheet.RI.winfo_width())-12)
+            if available<=count*45 and workspace.winfo_width()<100:
+                sheet.after(80,lambda n=name,s=sheet:self._fit_sheet_columns(n,s))
+                return
             preferred=self._saved_sheet_column_widths(name)[:count]
-            if len(preferred)<count:
-                preferred.extend([120]*(count-len(preferred)))
+            if len(preferred)<count:preferred.extend([120]*(count-len(preferred)))
             total=max(1,sum(preferred))
             widths=[max(45,int(available*v/total)) for v in preferred]
             widths[-1]=max(45,available-sum(widths[:-1]))
@@ -473,6 +491,7 @@ class App(tk.Tk):
                 sheet.refresh()
         except (tk.TclError,AttributeError,IndexError,TypeError,ValueError):
             pass
+
     def _saved_sheet_column_widths(self,name):
         """Return this ledger view's saved column widths, or its standard defaults."""
         defaults=[120,120,120,120,120,120,120]
