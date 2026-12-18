@@ -428,7 +428,6 @@ class App(tk.Tk):
         self._ribbon_btn(g,"Paste",lambda:self.ribbon_paste(name))
         self._ribbon_btn(g,"Cut",lambda:self.ribbon_cut(name))
         self._ribbon_btn(g,"Copy",lambda:self.ribbon_copy(name))
-        self._ribbon_btn(g,"Copy Text",lambda:self.ribbon_copy(name,text_only=True))
         g=self._ribbon_group(bar,"FONT")
         self._ribbon_btn(g,"Font",lambda:self._format_menu(name,"font"))
         self._ribbon_btn(g,"Size",lambda:self._format_menu(name,"size"))
@@ -1195,15 +1194,12 @@ class App(tk.Tk):
         self._draw_header_workspace(name)
         sheet.refresh()
 
-    def _publish_grid_clipboard(self, text_payload, image, text_only=False):
-        """Publish image-only by default so Excel Ctrl+V pastes the formatted table."""
-        if text_only or sys.platform != "win32":
+    def _publish_grid_clipboard(self, text_payload, image):
+        """Publish a formatted table image and plain text together on Windows."""
+        if sys.platform != "win32" or image is None:
             self.clipboard_clear()
             self.clipboard_append(text_payload)
             self.update()
-            return True
-        if image is None:
-            self.set_toolbar_hint("Image copy failed — no image was generated; use Copy Text if needed")
             return False
         import ctypes
         from ctypes import wintypes
@@ -1232,6 +1228,7 @@ class App(tk.Tk):
         kernel32.GlobalFree.restype = wintypes.HANDLE
         GMEM_MOVEABLE = 0x0002
         CF_DIB = 8
+        CF_UNICODETEXT = 13
         allocated = []
         opened = False
         try:
@@ -1240,7 +1237,7 @@ class App(tk.Tk):
             opened = True
             if not user32.EmptyClipboard():
                 raise OSError("Could not clear Windows clipboard")
-            for fmt, payload in ((CF_DIB, dib),):
+            for fmt, payload in ((CF_DIB, dib), (CF_UNICODETEXT, unicode_text)):
                 handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(payload))
                 if not handle:
                     raise MemoryError("Could not allocate clipboard memory")
@@ -1256,7 +1253,14 @@ class App(tk.Tk):
                 allocated.append(handle)  # Windows owns the handle after SetClipboardData.
             return True
         except Exception:
-            self.set_toolbar_hint("Windows image clipboard failed: " + str(__import__("traceback").format_exc().strip().splitlines()[-1]))
+            # Do not replace a successfully published bitmap with text-only data.
+            if not allocated:
+                try:
+                    self.clipboard_clear()
+                    self.clipboard_append(text_payload)
+                    self.update()
+                except Exception:
+                    pass
             return bool(allocated)
         finally:
             if opened:
@@ -1449,18 +1453,17 @@ class App(tk.Tk):
                     x += w
                 y += h
             return image
-        except Exception as exc:
-            self.set_toolbar_hint("Could not render selected area as image: " + str(exc))
+        except Exception:
             return None
 
-    def ribbon_copy(self,name,text_only=False):
+    def ribbon_copy(self,name):
         targets=self._selection_targets(name)
         if targets.get("headers"):
             labels=list(self.pages[name+"_tree"].headers())
             payload="\t".join(str(labels[c] or "") for c in targets["headers"])
             image = self._build_selection_clipboard_image(name, targets)
-            self._publish_grid_clipboard(payload, image, text_only=text_only)
-            self.set_toolbar_hint("Copied selected heading(s) as plain text" if text_only else "Copied selected heading(s) as image")
+            self._publish_grid_clipboard(payload, image)
+            self.set_toolbar_hint("Copied selected heading(s) as formatted image and plain text")
             return "break"
         cells=self._ribbon_cells(name)
         if not cells:
@@ -1477,7 +1480,7 @@ class App(tk.Tk):
         lines.extend("\t".join(str(sheet.get_cell_data(r,c) or "") if (r,c) in selected else "" for c in cols) for r in rows)
         payload="\n".join(lines)
         image = self._build_selection_clipboard_image(name, targets, cells)
-        self._publish_grid_clipboard(payload, image, text_only=text_only)
+        self._publish_grid_clipboard(payload, image)
         return "break"
 
     def ribbon_cut(self,name):
