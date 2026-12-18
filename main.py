@@ -1323,7 +1323,32 @@ class App(tk.Tk):
                 style["fill" if key=="fill" else "foreground"]=value
                 self.c.execute("INSERT INTO cell_styles(view_name,worker_id,column_key,style_json) VALUES(?,?,?,?) ON CONFLICT(view_name,worker_id,column_key) DO UPDATE SET style_json=excluded.style_json",(name,wid,col,json.dumps(style)))
             self.c.commit()
-        self.refresh_page(name)
+        # Colour/font-colour changes are visual-only. Do not rebuild the
+        # worker table here: a full refresh can reset transient alignment,
+        # selection, row geometry and column sizing while the user is styling.
+        # Reapply only the affected highlights in place, preserving alignment.
+        if targets["rows"]:
+            for idx in targets["rows"]:
+                if idx>=len(row_ids):continue
+                wid=row_ids[idx]
+                saved=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
+                style=json.loads(saved["style_json"] or "{}") if saved else {}
+                sheet.highlight_rows([idx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+        elif targets["columns"]:
+            for idx in targets["columns"]:
+                col=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                saved=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
+                style=json.loads(saved["style_json"] or "{}") if saved else {}
+                sheet.highlight_columns([idx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+            self._draw_header_workspace(name)
+        else:
+            for r,cidx in targets["cells"]:
+                if r>=len(row_ids):continue
+                wid=row_ids[r];col=("sl","badge","name","ppt_no","nat","cat","agent")[cidx]
+                saved=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
+                style=json.loads(saved["style_json"] or "{}") if saved else {}
+                sheet.highlight_cells(cells=[(r,cidx)],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
+        sheet.refresh()
 
     def _set_view_font(self,name,font=None,size=None):
         sheet=self.pages.get(name+"_tree")
