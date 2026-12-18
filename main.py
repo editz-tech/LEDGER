@@ -318,8 +318,12 @@ class App(tk.Tk):
         select_all_corner=tk.Label(header_spacer,text="◢",bg="#303030",fg="#D7D7D7",
                                    font=("Segoe UI Symbol",10),cursor="hand2",relief="flat")
         select_all_corner.pack(fill="both",expand=True)
-        select_all_corner.bind("<Button-1>",lambda event,n=name:self._select_entire_worker_workspace(n))
-        header_spacer.bind("<Button-1>",lambda event,n=name:self._select_entire_worker_workspace(n))
+        # The select-all corner is shared by the custom heading and A-G
+        # letter bands. Bind the actual label and both gutter frames so the
+        # command remains reachable after the bands are repositioned.
+        select_all_command=lambda event,n=name:self._select_entire_worker_workspace(n)
+        select_all_corner.bind("<Button-1>",select_all_command)
+        header_spacer.bind("<Button-1>",select_all_command)
         self.pages[name+"_select_all_corner"]=select_all_corner
         header_canvas=tk.Canvas(header_band,bg="#4A1E18",height=58,highlightthickness=0,bd=0,takefocus=1)
         header_canvas.pack(side="left",fill="both",expand=True)
@@ -750,9 +754,16 @@ class App(tk.Tk):
         self._vcore_selected_headers[name]=set(range(7))
         self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
         self._vcore_selected_body_columns[name]=set(range(7))
+        # Clear any previous header/body/range selection, then select the
+        # complete data matrix. The custom heading and letter bands are drawn
+        # from the same explicit 0..6 selection state.
         sheet.deselect("all")
-        sheet.select_all(redraw=False)
-        sheet.refresh()
+        try:
+            sheet.select_all(redraw=False)
+        except TypeError:
+            sheet.select_all()
+        try:sheet.refresh()
+        except Exception:pass
         self._draw_header_workspace(name)
         self._draw_column_letters(name)
         self.set_toolbar_hint("Entire worker workspace selected — Copy to copy all headings and worker details")
