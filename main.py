@@ -845,30 +845,13 @@ class App(tk.Tk):
         self._vcore_selected_headers=selected;selected[name]=current
         self._vcore_header_anchor=anchors;anchors[name]=anchor
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
-        self._vcore_selection_kind[name]="column"
-        # A heading click means the whole matching worker column, not just
-        # the decorative heading cell. Keep explicit column targets so toolbar
-        # formatting, copy, alignment and editing all address the same columns.
+        self._vcore_selection_kind[name]="header"
         body_selected=getattr(self,"_vcore_selected_body_columns",{})
-        body_selected[name]=set(current)
+        body_selected[name]=set()
         self._vcore_selected_body_columns=body_selected
         sheet=self.pages.get(name+"_tree")
         if sheet:
             sheet.deselect("all")
-            cols=sorted(current)
-            row_count=max(1,len(getattr(self,"ledger_row_ids",{}).get(name,[])))
-            if cols:
-                try:
-                    sheet.create_selection_box(0,min(cols),row_count,max(cols)+1,type_="cells")
-                except (TypeError,AttributeError):
-                    for idx in cols:
-                        try:sheet.select_column(idx,redraw=False)
-                        except Exception:pass
-                for idx in cols:
-                    try:sheet.highlight_columns([idx],redraw=False)
-                    except Exception:pass
-            try:sheet.refresh()
-            except Exception:pass
         self._draw_header_workspace(name)
 
     def _bind_custom_header_canvas(self,canvas,sheet,name):
@@ -1490,10 +1473,6 @@ class App(tk.Tk):
             return empty
         if kind=="header":
             empty["headers"]=sorted(c for c in getattr(self,"_vcore_selected_headers",{}).get(name,set()) if 0<=c<7)
-            return empty
-        if kind=="column":
-            cols=getattr(self,"_vcore_selected_body_columns",{}).get(name,set())
-            empty["columns"]=sorted(c for c in cols if 0<=c<7)
             return empty
         if kind=="range":
             empty["include_headers"]=True
