@@ -715,21 +715,6 @@ class App(tk.Tk):
         for width in self._saved_header_widths(name):pos.append(pos[-1]+width)
         return next((i for i in range(7) if pos[i]<=x<pos[i+1]),None)
 
-    def _install_column_letter_band(self,sheet,canvas,spacer,name,header_canvas):
-        self.pages[name+"_letter_canvas"]=canvas
-        def redraw(_event=None):
-            try:
-                spacer.configure(width=max(1,sheet.RI.winfo_width()))
-                self._draw_column_letters(name);canvas.xview_moveto(header_canvas.xview()[0])
-            except Exception:pass
-        def choose(event):
-            col=self._header_column_at_x(name,canvas.canvasx(event.x))
-            if col is not None:self._select_sheet_column(name,col,add=bool(event.state&0x0004),extend=bool(event.state&0x0001))
-            return "break"
-        canvas.bind("<Configure>",redraw,add="+");canvas.bind("<Button-1>",choose,add="+")
-        sheet.RI.bind("<Configure>",redraw,add="+");sheet.MT.bind("<Configure>",redraw,add="+")
-        sheet.after_idle(redraw)
-
     def _bind_custom_header_canvas(self,canvas,sheet,name):
         drag={"kind":None,"col":None,"x":0,"y":0,"width":0,"height":0}
         def press(event):
