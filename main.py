@@ -4,9 +4,49 @@ import os, sys, sqlite3, shutil, hashlib, hmac, secrets, calendar, csv, json, su
 from pathlib import Path
 from datetime import date, datetime
 import tkinter as tk
+import tkinter.font as tkfont
+import ctypes
 from tkinter import ttk, filedialog, messagebox, simpledialog
 
 APP_NAME = "V-CORE"
+APP_FONT = "JetBrains Mono"
+
+
+def _resource_path(relative_path):
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return base / relative_path
+
+
+def register_bundled_fonts():
+    """Load bundled fonts privately for this process; never install system-wide."""
+    if sys.platform != "win32":
+        return []
+    font_dir = _resource_path("assets/fonts")
+    if not font_dir.is_dir():
+        return []
+    loaded = []
+    try:
+        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+        add_font = gdi32.AddFontResourceExW
+        add_font.argtypes = [ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+        add_font.restype = ctypes.c_int
+        for font_file in sorted(font_dir.glob("*.ttf")):
+            if add_font(str(font_file), 0x10, None):  # FR_PRIVATE
+                loaded.append(str(font_file))
+    except Exception:
+        return loaded
+    return loaded
+
+
+def apply_default_tk_fonts(root, family=APP_FONT):
+    """Apply the application font to Tk's shared named fonts and menus."""
+    for name in ("TkDefaultFont", "TkTextFont", "TkFixedFont", "TkMenuFont",
+                 "TkHeadingFont", "TkCaptionFont", "TkSmallCaptionFont",
+                 "TkIconFont", "TkTooltipFont"):
+        try:
+            tkfont.nametofont(name, root=root).configure(family=family)
+        except tk.TclError:
+            pass
 BASE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "HiringLedgerPro"
 FILES = BASE / "files"
 RESUMES = FILES / "resumes"
@@ -128,18 +168,18 @@ class PageStack(ttk.Frame):
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
-        self.configure(bg="#000000"); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
+        self.configure(bg="#000000"); self._bundled_font_files=register_bundled_fonts(); apply_default_tk_fonts(self); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
         self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
-        self.style.configure(".",font=("Segoe UI",10),background=self.colors["bg"],foreground=self.colors["ink"])
+        self.style.configure(".",font=(APP_FONT,10),background=self.colors["bg"],foreground=self.colors["ink"])
         self.style.configure("TFrame",background=self.colors["bg"])
-        self.style.configure("TLabel",background=self.colors["bg"],foreground=self.colors["ink"],font=("Segoe UI",10))
-        self.style.configure("TButton",font=("Segoe UI Semibold",9),padding=(12,8),background="#242424",foreground="#FFFFFF",borderwidth=0)
+        self.style.configure("TLabel",background=self.colors["bg"],foreground=self.colors["ink"],font=(APP_FONT,10))
+        self.style.configure("TButton",font=(APP_FONT,9),padding=(12,8),background="#242424",foreground="#FFFFFF",borderwidth=0)
         self.style.map("TButton",background=[("active","#3A3A3A"),("pressed","#505050")],foreground=[("active","#FFFFFF"),("pressed","#FFFFFF")])
         self.style.configure("Accent.TButton",background="#242424",foreground="#FFFFFF")
         self.style.map("Accent.TButton",background=[("active","#3A3A3A"),("pressed","#505050")],foreground=[("active","#FFFFFF"),("pressed","#FFFFFF")])
-        self.style.configure("Treeview",background="#080808",foreground="#FFFFFF",fieldbackground="#080808",rowheight=40,font=("Arial",10),borderwidth=1,relief="solid")
-        self.style.configure("Treeview.Heading",background="#292929",foreground="#FFFFFF",font=("Arial",11,"bold"),padding=(10,13),relief="raised",borderwidth=1)
+        self.style.configure("Treeview",background="#080808",foreground="#FFFFFF",fieldbackground="#080808",rowheight=40,font=(APP_FONT,10),borderwidth=1,relief="solid")
+        self.style.configure("Treeview.Heading",background="#292929",foreground="#FFFFFF",font=(APP_FONT,11,"bold"),padding=(10,13),relief="raised",borderwidth=1)
         self.style.map("Treeview",background=[("selected","#444444")],foreground=[("selected","#FFFFFF")])
         # Remove the Notebook tab strip completely. All navigation is handled
         # by the single custom navigation row above the page content.
@@ -162,17 +202,17 @@ class App(tk.Tk):
             self.logo_image=ImageTk.PhotoImage(logo)
             tk.Label(self.header,image=self.logo_image,bg="#000000",bd=0).pack(side="left",anchor="w")
         except Exception:
-            tk.Label(self.header,text="V-CORE",bg="#000000",fg="#FFFFFF",font=("Segoe UI",25,"bold")).pack(side="left",anchor="w")
+            tk.Label(self.header,text="V-CORE",bg="#000000",fg="#FFFFFF",font=(APP_FONT,25,"bold")).pack(side="left",anchor="w")
         right=tk.Frame(self.header,bg="#000000"); right.pack(side="right",fill="y")
         searchrow=tk.Frame(right,bg="#000000"); searchrow.pack(anchor="e",pady=(29,0))
         self.global_search_var=tk.StringVar()
-        search=tk.Entry(searchrow,textvariable=self.global_search_var,bg="#FFFFFF",fg="#000000",insertbackground="#000000",relief="solid",bd=1,font=("Segoe UI",11),width=32)
+        search=tk.Entry(searchrow,textvariable=self.global_search_var,bg="#FFFFFF",fg="#000000",insertbackground="#000000",relief="solid",bd=1,font=(APP_FONT,11),width=32)
         search.pack(side="left",ipady=8,padx=(0,9))
         search.insert(0,"Search name / badge / passport...")
         search.bind("<FocusIn>",lambda e: search.delete(0,"end") if search.get()=="Search name / badge / passport..." else None)
         search.bind("<Return>",lambda e:self.run_global_search())
-        tk.Button(searchrow,text="SEARCH",command=self.run_global_search,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=11,pady=8,cursor="hand2").pack(side="left",padx=(0,9))
-        tk.Button(searchrow,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=13,pady=8,cursor="hand2").pack(side="left")
+        tk.Button(searchrow,text="SEARCH",command=self.run_global_search,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),padx=11,pady=8,cursor="hand2").pack(side="left",padx=(0,9))
+        tk.Button(searchrow,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),padx=13,pady=8,cursor="hand2").pack(side="left")
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
         self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(14,10))
         # Shared section heading occupies the former blank options row.
@@ -180,7 +220,7 @@ class App(tk.Tk):
         self.section_title_bar=tk.Frame(self,bg="#000000",height=82)
         self.section_title_bar.pack(fill="x",padx=26)
         self.section_title_bar.pack_propagate(False)
-        self.section_title_label=tk.Label(self.section_title_bar,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold"),anchor="w")
+        self.section_title_label=tk.Label(self.section_title_bar,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=(APP_FONT,17,"bold"),anchor="w")
         self.section_title_label.pack(side="left",fill="y",expand=True,padx=4,pady=8)
         # Use a plain page stack instead of ttk.Notebook so no secondary
         # agent/options tab strip can appear under the main navigation.
@@ -200,19 +240,19 @@ class App(tk.Tk):
         for child in self.nav.winfo_children(): child.destroy()
         def nav_button(label,target):
             command=self.edit_worker if target=="__EDIT_SELECTED_WORKER__" else lambda n=target:self.show_page(n)
-            tk.Button(self.nav,text=label,command=command,bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
+            tk.Button(self.nav,text=label,command=command,bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=(APP_FONT,9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
         nav_button("DASHBOARD","DASHBOARD")
         nav_button("CORE","CORE")
-        agents=tk.Menubutton(self.nav,text="AGENTS  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
+        agents=tk.Menubutton(self.nav,text="AGENTS  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=(APP_FONT,9),padx=14,pady=9,cursor="hand2")
         menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
         menu.add_command(label="ADD",command=self.add_agent)
         menu.add_separator()
         for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
             name=row["name"]; menu.add_command(label=name,command=lambda n=name:self.show_page(n))
         agents.configure(menu=menu); agents.pack(side="left",padx=(0,7))
-        tk.Button(self.nav,text="+ ADD",command=self.add_worker,bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
+        tk.Button(self.nav,text="+ ADD",command=self.add_worker,bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=(APP_FONT,9),padx=14,pady=9,cursor="hand2").pack(side="left",padx=(0,7))
         nav_button("EDIT","__EDIT_SELECTED_WORKER__")
-        more=tk.Menubutton(self.nav,text="MORE  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=14,pady=9,cursor="hand2")
+        more=tk.Menubutton(self.nav,text="MORE  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=(APP_FONT,9),padx=14,pady=9,cursor="hand2")
         more_menu=tk.Menu(more,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
         more_menu.add_command(label="IMPORT",command=self.import_excel)
         more_menu.add_command(label="EXPORT",command=self.export_csv)
@@ -341,8 +381,8 @@ class App(tk.Tk):
         sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],show_header=False,
                     show_row_index=True,row_index_width=48,row_index_align="center",
                     row_index_bg="#252525",row_index_fg="#FFFFFF",
-                    theme="dark",font=("Arial",10,"normal"),
-                    header_font=("Segoe UI",10,"bold"),default_column_width=150,
+                    theme="dark",font=(APP_FONT,10,"normal"),
+                    header_font=(APP_FONT,10,"bold"),default_column_width=150,
                     show_vertical_grid=True,show_horizontal_grid=True,
                     table_bg="#111111",table_fg="#FFFFFF",table_grid_fg="#666666",
                     header_bg="#252525",header_fg="#FFFFFF",header_grid_fg="#888888",
@@ -415,13 +455,13 @@ class App(tk.Tk):
     def _ribbon_group(self,bar,title):
         group=tk.Frame(bar,bg="#D9D9A8",padx=3,pady=1)
         group.pack(side="left",fill="y",padx=2,pady=2)
-        tk.Label(group,text=title,bg="#D9D9A8",fg="#555533",font=("Segoe UI",7)).pack(side="bottom")
+        tk.Label(group,text=title,bg="#D9D9A8",fg="#555533",font=(APP_FONT,7)).pack(side="bottom")
         return group
 
     def _ribbon_btn(self,parent,text,command):
         tk.Button(parent,text=text,command=command,bg="#ECECCB",fg="#222222",
                   activebackground="#FFF7A8",relief="flat",bd=0,
-                  font=("Segoe UI",8),padx=5,pady=4,cursor="hand2").pack(side="left",padx=1,pady=2)
+                  font=(APP_FONT,8),padx=5,pady=4,cursor="hand2").pack(side="left",padx=1,pady=2)
 
     def _build_format_toolbar(self,name,bar):
         g=self._ribbon_group(bar,"CLIPBOARD")
@@ -792,7 +832,7 @@ class App(tk.Tk):
             left,right=positions[idx],positions[idx+1]
             width=max(1,right-left)
             canvas.create_rectangle(left,0,right,canvas.winfo_height(),fill=fill,outline="#888888",width=1)
-            font=(style.get("header_font","Segoe UI"),int(style.get("header_size",10)),style.get("header_weight","bold"))
+            font=(style.get("header_font",APP_FONT),int(style.get("header_size",10)),style.get("header_weight","bold"))
             if style.get("header_italic"):font=(font[0],font[1],"italic" if font[2]=="normal" else "bold italic")
             align=style.get("header_align","center");anchor={"w":"w","left":"w","e":"e","right":"e"}.get(align,"center")
             tx=left+8 if anchor=="w" else (right-8 if anchor=="e" else (left+right)/2)
@@ -817,7 +857,7 @@ class App(tk.Tk):
             canvas.create_rectangle(left,0,right,20,fill=fill,outline="#666666",
                                     tags=("column_letter",))
             canvas.create_text((left+right)/2,10,text=letter,fill="#D7D7D7",
-                               font=("Segoe UI",8,"bold"),tags=("column_letter",))
+                               font=(APP_FONT,8,"bold"),tags=("column_letter",))
         canvas.configure(scrollregion=(0,0,max(positions[-1],canvas.winfo_width()),20))
     def _header_column_at_x(self,name,x):
         """Map a heading click to the worker column boundaries, never private header widths."""
@@ -1003,7 +1043,7 @@ class App(tk.Tk):
                 drag["label_id"]=gutter.create_text(
                     max(4,gutter.winfo_width()-4),max(10,visible_y-10),
                     text=f"{height} px",anchor="e",fill="#FFFFFF",
-                    font=("Segoe UI",9,"bold"),tags=("row_resize_preview",))
+                    font=(APP_FONT,9,"bold"),tags=("row_resize_preview",))
                 body.tag_raise("row_resize_preview")
                 gutter.tag_raise("row_resize_preview")
             except Exception:
@@ -1391,7 +1431,7 @@ class App(tk.Tk):
                     f"width:{widths[cidx]}px;min-width:{widths[cidx]}px;"
                     f"height:{header_height}px;background-color:{css_color(style.get('header_fill'), '#4A1E18')};"
                     f"color:{css_color(style.get('header_foreground'), '#FFFFFF')};"
-                    f"font-family:{html.escape(str(style.get('header_font', 'Segoe UI')))};"
+                    f"font-family:{html.escape(str(style.get('header_font', APP_FONT)))};"
                     f"font-size:{int(style.get('header_size', 10))}pt;"
                     f"font-weight:{'bold' if style.get('header_weight', 'bold') == 'bold' else 'normal'};"
                     f"font-style:{'italic' if style.get('header_italic') else 'normal'};"
@@ -1418,7 +1458,7 @@ class App(tk.Tk):
                             or cell_style.get("bold") or col_style.get("bold"))
                 italic = bool(view_style.get("italic", False) or row_style.get("italic")
                               or cell_style.get("italic") or col_style.get("italic"))
-                font_name = view_style.get("font", "Arial")
+                font_name = view_style.get("font", APP_FONT)
                 font_size = int(view_style.get("size", 10))
                 value = sheet.get_cell_data(ridx, cidx)
                 if cidx == 0 and not value:
@@ -1434,7 +1474,7 @@ class App(tk.Tk):
                 )
                 tds.append(f'<td width="{widths[cidx]}" height="{heights.get(ridx, 40)}" style="{css}">{html.escape(str(value or ""))}</td>')
             table_rows.append(f'<tr height="{heights.get(ridx, 40)}">' + "".join(tds) + "</tr>")
-        table_style = "border-collapse:collapse;table-layout:fixed;font-family:Arial,sans-serif;"
+        table_style = "border-collapse:collapse;table-layout:fixed;font-family:'JetBrains Mono',monospace;"
         colgroup = "".join('<col style="width:{}px">'.format(widths[c]) for c in cols)
         table_width = sum(widths.values())
         return '<table width="{}" style="{}width:{}px;"><colgroup>{}</colgroup>{}</table>'.format(table_width, table_style, table_width, colgroup, "".join(table_rows))
@@ -1491,15 +1531,18 @@ class App(tk.Tk):
 
             image = Image.new("RGB", (total_w * scale, total_h * scale), "#080808")
             draw = ImageDraw.Draw(image)
-            def load_font(family="Arial", size=10, weight="normal", italic=False):
+            def load_font(family=APP_FONT, size=10, weight="normal", italic=False):
                 size = max(6, int(size)) * scale
                 candidates = []
                 if sys.platform == "win32":
                     base = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
-                    stem = {"Segoe UI": "segoeui", "Arial": "arial", "Calibri": "calibri",
+                    stem = {"Segoe UI": "segoeui", "Arial": "arial", "Calibri": "calibri", "JetBrains Mono": "JetBrainsMono",
                             "Times New Roman": "times", "Courier New": "cour"}.get(family, "arial")
                     suffix = "bi" if weight == "bold" and italic else "b" if weight == "bold" else "i" if italic else ""
                     candidates.append(os.path.join(base, stem + suffix + ".ttf"))
+                    if family == APP_FONT:
+                        bundled_name = "JetBrainsMono-BoldItalic.ttf" if weight == "bold" and italic else "JetBrainsMono-Bold.ttf" if weight == "bold" else "JetBrainsMono-Italic.ttf" if italic else "JetBrainsMono-Regular.ttf"
+                        candidates.insert(0, str(_resource_path(Path("assets") / "fonts" / bundled_name)))
                     candidates.append(os.path.join(base, stem + ".ttf"))
                 candidates.extend([family, "DejaVuSans.ttf"])
                 for candidate in candidates:
@@ -1511,7 +1554,7 @@ class App(tk.Tk):
 
             view_row = self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?", (name,)).fetchone()
             view_style = json.loads(view_row["style_json"] or "{}") if view_row else {}
-            body_font_name = view_style.get("font", "Arial")
+            body_font_name = view_style.get("font", APP_FONT)
             body_font_size = int(view_style.get("size", 10))
             body_bold = bool(view_style.get("bold", False))
             body_italic = bool(view_style.get("italic", False))
@@ -1587,7 +1630,7 @@ class App(tk.Tk):
                     _, style = column_styles[cidx]
                     fill = style.get("header_fill", "#4A1E18")
                     fg = style.get("header_foreground", "#FFFFFF")
-                    font = load_font(style.get("header_font", "Segoe UI"),
+                    font = load_font(style.get("header_font", APP_FONT),
                                      style.get("header_size", 10),
                                      style.get("header_weight", "bold"),
                                      style.get("header_italic", False))
@@ -1774,7 +1817,7 @@ class App(tk.Tk):
                                (name,keys[idx],row["anchor"] if row else "center",json.dumps(style)))
             self.c.commit();self._draw_header_workspace(name);return
         row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
-        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
+        style=json.loads(row["style_json"]) if row else {"font":APP_FONT,"size":10,"weight":"normal"}
         self._set_view_font(name,size=max(7,min(36,int(style.get("size",10))+step)))
     def ribbon_number_format(self,name,kind):
         cells=self._ribbon_cells(name);mapping=self._ribbon_field_map();updates={}
@@ -1883,7 +1926,7 @@ class App(tk.Tk):
             for label,value in (("Left","w"),("Center","center"),("Right","e")):
                 menu.add_command(label=label,command=lambda v=value:self._set_column_alignment(name,v))
         elif kind=="font":
-            for value in ("Arial","Segoe UI","Calibri","Times New Roman","Courier New"):
+            for value in (APP_FONT,"Arial","Segoe UI","Calibri","Times New Roman","Courier New","Consolas"):
                 menu.add_command(label=value,command=lambda v=value:self._set_view_font(name,font=v))
         elif kind=="size":
             for value in (8,9,10,11,12,14,16,18,20,24,28,32):
@@ -2033,7 +2076,7 @@ class App(tk.Tk):
             self._apply_header_fonts(name)
             return
         row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
-        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"weight":"normal"}
+        style=json.loads(row["style_json"]) if row else {"font":APP_FONT,"size":10,"weight":"normal"}
         if font is not None:style["font"]=font
         if size is not None:style["size"]=int(size)
         self.c.execute("INSERT INTO view_styles(view_name,style_json) VALUES(?,?) ON CONFLICT(view_name) DO UPDATE SET style_json=excluded.style_json",(name,json.dumps(style)))
@@ -2069,7 +2112,7 @@ class App(tk.Tk):
             self._apply_header_fonts(name)
             return
         row=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
-        style=json.loads(row["style_json"]) if row else {"font":"Arial","size":10,"bold":False,"italic":False,"underline":False}
+        style=json.loads(row["style_json"]) if row else {"font":APP_FONT,"size":10,"bold":False,"italic":False,"underline":False}
         style[flag]=not bool(style.get(flag,False))
         # tksheet supports view-level bold/italic font styles; underline is
         # retained as a preference for forward compatibility with a richer grid.
@@ -2077,7 +2120,7 @@ class App(tk.Tk):
         style["weight"]=font_style
         self.c.execute("INSERT INTO view_styles(view_name,style_json) VALUES(?,?) ON CONFLICT(view_name) DO UPDATE SET style_json=excluded.style_json",(name,json.dumps(style)))
         self.c.commit()
-        self.pages[name+"_tree"].font((style.get("font","Arial"),int(style.get("size",10)),font_style))
+        self.pages[name+"_tree"].font((style.get("font",APP_FONT),int(style.get("size",10)),font_style))
 
     def _set_vertical_alignment(self,name,vertical):
         sheet=self.pages.get(name+"_tree")
@@ -2289,8 +2332,8 @@ class App(tk.Tk):
         for i,(label,value) in enumerate(metrics):
             card=tk.Frame(cards,bg=self.colors["panel"],highlightbackground="#444444",highlightthickness=1,height=78)
             card.pack(side="left",fill="both",expand=True,padx=(0,10 if i<2 else 0)); card.pack_propagate(False)
-            tk.Label(card,text=label,bg="#000000",fg="#FFFFFF",font=("Segoe UI",8)).pack(anchor="w",padx=11,pady=(9,2))
-            tk.Label(card,text=value,bg="#000000",fg="#FFFFFF",font=("Segoe UI",18,"bold")).pack(anchor="w",padx=11)
+            tk.Label(card,text=label,bg="#000000",fg="#FFFFFF",font=(APP_FONT,8)).pack(anchor="w",padx=11,pady=(9,2))
+            tk.Label(card,text=value,bg="#000000",fg="#FFFFFF",font=(APP_FONT,18,"bold")).pack(anchor="w",padx=11)
     def tab_changed(self,_=None):
         page=self.nb.nametowidget(self.nb.select())
         for n,p in self.pages.items():
@@ -2361,7 +2404,7 @@ class App(tk.Tk):
         view=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
         if view:
             style=json.loads(view["style_json"])
-            sheet.font((style.get("font","Arial"),int(style.get("size",10)),style.get("weight","normal")))
+            sheet.font((style.get("font",APP_FONT),int(style.get("size",10)),style.get("weight","normal")))
         # Reapply row, column and individual-cell colours after every refresh.
         for ridx,wid in enumerate(row_ids):
             saved=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
@@ -2629,7 +2672,7 @@ class App(tk.Tk):
         outer.pack(fill="both", expand=True)
         tk.Label(
             outer, text="WORKER DETAILS", bg="#000000", fg="#FFFFFF",
-            font=("Segoe UI", 17, "bold")
+            font=(APP_FONT, 17, "bold")
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 14))
 
         vars = {}
@@ -2639,14 +2682,14 @@ class App(tk.Tk):
             cell.grid(row=row + 1, column=col, sticky="nsew", padx=4, pady=4)
             tk.Label(
                 cell, text=label, bg="#000000", fg="#FFFFFF",
-                font=("Segoe UI", 11, "bold")
+                font=(APP_FONT, 11, "bold")
             ).pack(anchor="w", pady=(0, 6))
             value = tk.StringVar(value=getv(self.c, wid, field["id"]) if wid else "")
             entry = tk.Entry(
                 cell, textvariable=value, bg="#FFFFFF", fg="#000000",
                 insertbackground="#000000", relief="solid", bd=1,
                 highlightthickness=1, highlightbackground="#BDBDBD",
-                font=("Segoe UI", 10), width=27
+                font=(APP_FONT, 10), width=27
             )
             entry.pack(fill="x", ipady=7)
             vars[field["id"]] = value
@@ -2703,7 +2746,7 @@ class App(tk.Tk):
             outer, text="SAVE WORKER", command=save,
             bg="#222222", fg="#FFFFFF", activebackground="#444444",
             activeforeground="#FFFFFF", relief="flat",
-            font=("Segoe UI Semibold", 10), padx=22, pady=10,
+            font=(APP_FONT, 10), padx=22, pady=10,
             cursor="hand2"
         ).grid(row=(len(fields) + 1) // 2 + 1, column=0,
                columnspan=2, pady=(18, 2))
@@ -2857,7 +2900,7 @@ class App(tk.Tk):
             self.c.execute("UPDATE resumes SET archived=1 WHERE id=?",(r["id"],)); self.c.commit(); self.search_resumes()
     def build_countdown_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="SIX-MONTH COUNTDOWN"); self.pages["SIX-MONTH COUNTDOWN"]=f
-        ttk.Label(f,text="Workers approaching or completing six months from their company joining date.",font=("Segoe UI",12)).pack(anchor="w",padx=12,pady=10)
+        ttk.Label(f,text="Workers approaching or completing six months from their company joining date.",font=(APP_FONT,12)).pack(anchor="w",padx=12,pady=10)
         self.count_tree=ttk.Treeview(f,columns=("name","badge","company","join","target","left","total"),show="headings")
         for k,v in [("name","NAME"),("badge","BADGE"),("company","COMPANY"),("join","JOINING DATE"),("target","SIX-MONTH DATE"),("left","DAYS LEFT"),("total","TOTAL DAYS")]:
             self.count_tree.heading(k,text=v); self.count_tree.column(k,width=150)
@@ -2874,7 +2917,7 @@ class App(tk.Tk):
     def build_admin_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="ADMIN SETTINGS"); self.pages["ADMIN SETTINGS"]=f
         self.admin_frame=f
-        ttk.Label(f,text="Administrator sign-in is required to customize the ledger.",font=("Segoe UI",12)).pack(anchor="w",padx=12,pady=12)
+        ttk.Label(f,text="Administrator sign-in is required to customize the ledger.",font=(APP_FONT,12)).pack(anchor="w",padx=12,pady=12)
         self.admin_status=ttk.Label(f,text="Locked"); self.admin_status.pack(anchor="w",padx=12)
         self.admin_controls=ttk.Frame(f); self.admin_controls.pack(fill="both",expand=True,padx=12,pady=12)
     def admin_login(self):
@@ -2956,27 +2999,27 @@ class App(tk.Tk):
         win=tk.Toplevel(self); win.title("ADD AGENT"); win.configure(bg="#000000"); win.transient(self)
         win.resizable(False,False)
         body=tk.Frame(win,bg="#000000"); body.pack(fill="both",expand=True,padx=24,pady=22)
-        tk.Label(body,text="ADD NEW AGENT",bg="#000000",fg="#FFFFFF",font=("Segoe UI",17,"bold")).pack(anchor="w",pady=(0,18))
+        tk.Label(body,text="ADD NEW AGENT",bg="#000000",fg="#FFFFFF",font=(APP_FONT,17,"bold")).pack(anchor="w",pady=(0,18))
         def field(label):
-            tk.Label(body,text=label,bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",10)).pack(anchor="w",pady=(8,4))
-            entry=tk.Entry(body,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=("Segoe UI",11),relief="solid",bd=1)
+            tk.Label(body,text=label,bg="#000000",fg="#FFFFFF",font=(APP_FONT,10)).pack(anchor="w",pady=(8,4))
+            entry=tk.Entry(body,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=(APP_FONT,11),relief="solid",bd=1)
             entry.pack(fill="x",ipady=7)
             return entry
         name_entry=field("NAME")
         agency_entry=field("AGENCY NAME")
         nationality_entry=field("NATIONALITY")
-        tk.Label(body,text="CONTACT NUMBERS",bg="#000000",fg="#FFFFFF",font=("Segoe UI Semibold",10)).pack(anchor="w",pady=(14,5))
+        tk.Label(body,text="CONTACT NUMBERS",bg="#000000",fg="#FFFFFF",font=(APP_FONT,10)).pack(anchor="w",pady=(14,5))
         contacts_frame=tk.Frame(body,bg="#000000"); contacts_frame.pack(fill="x")
         contact_entries=[]
         def add_contact():
             row=tk.Frame(contacts_frame,bg="#000000"); row.pack(fill="x",pady=3)
-            entry=tk.Entry(row,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=("Segoe UI",11),relief="solid",bd=1)
+            entry=tk.Entry(row,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=(APP_FONT,11),relief="solid",bd=1)
             entry.pack(side="left",fill="x",expand=True,ipady=6)
             contact_entries.append(entry)
             if len(contact_entries)>1:
-                tk.Button(row,text="−",command=lambda:(row.destroy(),contact_entries.remove(entry)),bg="#242424",fg="#FFFFFF",font=("Segoe UI",11,"bold"),width=3,relief="flat").pack(side="left",padx=(6,0))
+                tk.Button(row,text="−",command=lambda:(row.destroy(),contact_entries.remove(entry)),bg="#242424",fg="#FFFFFF",font=(APP_FONT,11,"bold"),width=3,relief="flat").pack(side="left",padx=(6,0))
         add_contact()
-        tk.Button(body,text="+  ADD ANOTHER CONTACT",command=add_contact,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",9),padx=12,pady=8).pack(anchor="w",pady=(8,18))
+        tk.Button(body,text="+  ADD ANOTHER CONTACT",command=add_contact,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),padx=12,pady=8).pack(anchor="w",pady=(8,18))
         def save_agent():
             name=name_entry.get().strip().upper()
             nationality=nationality_entry.get().strip()
@@ -2990,7 +3033,7 @@ class App(tk.Tk):
                 messagebox.showinfo("Agent added",f"{name} was added successfully.",parent=self)
             except sqlite3.IntegrityError:
                 messagebox.showerror("Already exists","An agent with this name already exists.",parent=win)
-        tk.Button(body,text="SAVE AGENT",command=save_agent,bg="#303030",fg="#FFFFFF",activebackground="#484848",activeforeground="#FFFFFF",relief="flat",font=("Segoe UI Semibold",10),padx=18,pady=10).pack(anchor="e",pady=10)
+        tk.Button(body,text="SAVE AGENT",command=save_agent,bg="#303030",fg="#FFFFFF",activebackground="#484848",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,10),padx=18,pady=10).pack(anchor="e",pady=10)
         win.update_idletasks()
         width=max(520,win.winfo_reqwidth()); height=max(620,win.winfo_reqheight())
         screen_w=win.winfo_screenwidth(); screen_h=win.winfo_screenheight()
