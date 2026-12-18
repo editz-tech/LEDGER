@@ -299,6 +299,7 @@ class App(tk.Tk):
         toolbar.pack(fill="x",padx=0,pady=(0,7))
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
+        # Keep the worker grid fitted to the complete workspace whenever the window changes size.\n        tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
         letter_band=tk.Frame(tablewrap,bg="#303030",height=20)
         letter_band.pack(fill="x",side="top")
         letter_band.pack_propagate(False)
@@ -429,9 +430,38 @@ class App(tk.Tk):
             self.refresh_page(name)
         return changed
 
+    def _fit_sheet_columns(self,name,sheet):
+        """Use the full table width while preserving the user's saved column proportions."""
+        try:
+            if not sheet.winfo_exists():
+                return
+            count=max(0,len(sheet.MT.col_positions)-1)
+            if not count:
+                return
+            # The row-index gutter is outside the data columns. Use the actual
+            # rendered width so no unused panel remains on the right.
+            available=max(count*45,
+                          sheet.winfo_width()-sheet.RI.winfo_width()-20)
+            preferred=self._saved_sheet_column_widths(name)
+            if len(preferred)<count:
+                average=max(45,int(sum(preferred)/max(1,len(preferred))))
+                preferred.extend([average]*(count-len(preferred)))
+            preferred=preferred[:count]
+            total=max(1,sum(preferred))
+            widths=[max(45,int(available*value/total)) for value in preferred]
+            # Correct rounding on the last column so the grid ends exactly
+            # at the right edge of the available workspace.
+            widths[-1]=max(45,available-sum(widths[:-1]))
+            current=[int(sheet.column_width(column=i)) for i in range(count)]
+            if any(abs(a-b)>2 for a,b in zip(current,widths)):
+                sheet.set_column_widths(widths)
+                sheet.refresh()
+        except (tk.TclError,AttributeError,IndexError,TypeError,ValueError):
+            pass
+
     def _saved_sheet_column_widths(self,name):
         """Return this ledger view's saved column widths, or its standard defaults."""
-        defaults=[65,120,240,180,130,130,190]
+        defaults=[120,120,120,120,120,120,120]
         row=self.c.execute("SELECT value FROM settings WHERE key=?",
                            ("column_widths:"+str(name),)).fetchone()
         if not row:
@@ -446,7 +476,7 @@ class App(tk.Tk):
 
     def _save_sheet_column_widths(self,name,sheet):
         """Persist the seven displayed widths in the local SQLite settings database."""
-        widths=[max(45,int(sheet.column_width(column=i))) for i in range(7)]
+        count=max(0,len(sheet.MT.col_positions)-1)\n        widths=[max(45,int(sheet.column_width(column=i))) for i in range(count)]
         self.c.execute(
             "INSERT INTO settings(key,value) VALUES(?,?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -1321,6 +1351,7 @@ class App(tk.Tk):
         # Restore this view's saved widths after every data refresh. The
         # saved values override defaults and remain in SQLite after app restart.
         sheet.set_column_widths(self._saved_sheet_column_widths(name))
+        sheet.after_idle(lambda n=name,s=sheet:self._fit_sheet_columns(n,s))
         sheet.table_align("center",redraw=False)
         # Reapply persistent view-level font preferences.
         view=self.c.execute("SELECT style_json FROM view_styles WHERE view_name=?",(name,)).fetchone()
