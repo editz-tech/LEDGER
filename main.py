@@ -68,6 +68,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS fields(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, visible INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL, standard INTEGER NOT NULL DEFAULT 0, choices TEXT DEFAULT '', archived INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS values_store(worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE, field_id INTEGER NOT NULL REFERENCES fields(id), value TEXT, PRIMARY KEY(worker_id,field_id));
     CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1, nationality TEXT NOT NULL DEFAULT '', contact_numbers TEXT NOT NULL DEFAULT '[]');
+    CREATE TABLE IF NOT EXISTS deleted_agents(name TEXT PRIMARY KEY, deleted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, worker_id INTEGER REFERENCES workers(id), filename TEXT NOT NULL, stored_path TEXT NOT NULL, passport TEXT, name TEXT, badge TEXT, nationality TEXT, uploaded_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS photos(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
@@ -246,6 +247,7 @@ class App(tk.Tk):
         agents=tk.Menubutton(self.nav,text="AGENTS  ▾",bg="#000000",fg="#FFFFFF",activebackground="#292929",activeforeground="#FFFFFF",relief="solid",bd=1,font=(APP_FONT,9),padx=14,pady=9,cursor="hand2")
         menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
         menu.add_command(label="ADD",command=self.add_agent)
+        menu.add_command(label="AGENT LIST",command=self.open_agent_list)
         menu.add_separator()
         for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
             name=row["name"]; menu.add_command(label=name,command=lambda n=name:self.show_page(n))
@@ -2459,9 +2461,14 @@ class App(tk.Tk):
             "SELECT name FROM agents WHERE name=? COLLATE NOCASE LIMIT 1", (name,)
         ).fetchone()
         if existing:
-            canonical = existing["name"]
-            self.c.execute("UPDATE agents SET active=1 WHERE name=?", (canonical,))
-            return canonical
+            return existing["name"]
+        # A deleted agent name may remain in historical worker records. Do not
+        # silently recreate its profile during startup directory synchronization.
+        deleted = self.c.execute(
+            "SELECT 1 FROM deleted_agents WHERE name=? COLLATE NOCASE LIMIT 1", (name,)
+        ).fetchone()
+        if deleted:
+            return ""
         canonical = name.upper()
         self.c.execute("INSERT OR IGNORE INTO agents(name,active) VALUES(?,1)", (canonical,))
         return canonical
@@ -2995,6 +3002,174 @@ class App(tk.Tk):
         if f["standard"]: messagebox.showwarning("Protected field","Standard fields cannot be archived. Hide them instead."); return
         if messagebox.askyesno("Archive field","Archive this field? Existing values are retained in the database."):
             self.c.execute("UPDATE fields SET archived=1,visible=0 WHERE id=?",(f["id"],)); add_audit(self.c,"ARCHIVE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
+    def open_agent_list(self):
+        """Show complete agent profiles and their linked worker records without modifying workers."""
+        existing = getattr(self, "agent_list_window", None)
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify(); existing.lift(); existing.focus_force(); return
+
+        win = tk.Toplevel(self)
+        self.agent_list_window = win
+        win.title("AGENT LIST — V-CORE")
+        win.configure(bg="#000000")
+        win.geometry("1500x850")
+        try: win.state("zoomed")
+        except tk.TclError: pass
+
+        outer = tk.Frame(win, bg="#000000")
+        outer.pack(fill="both", expand=True, padx=20, pady=16)
+        titlebar = tk.Frame(outer, bg="#000000")
+        titlebar.pack(fill="x", pady=(0,12))
+        tk.Label(titlebar, text="AGENT DIRECTORY", bg="#000000", fg="#FFFFFF",
+                 font=(APP_FONT,18,"bold")).pack(side="left")
+        tk.Label(titlebar, text="Agent profiles and their saved worker records",
+                 bg="#000000", fg="#AFAFAF", font=(APP_FONT,9)).pack(side="left", padx=18)
+
+        profile_frame = tk.LabelFrame(outer, text=" AGENT DETAILS ",
+                                      bg="#000000", fg="#FFFFFF",
+                                      font=(APP_FONT,10,"bold"),
+                                      labelanchor="nw", bd=1, relief="solid")
+        profile_frame.pack(fill="both", expand=True, pady=(0,12))
+        profile_cols = ("name","agency","nationality","contacts","workers")
+        profile_tree = ttk.Treeview(profile_frame, columns=profile_cols, show="headings",
+                                    selectmode="browse", height=9)
+        profile_tree.heading("name", text="AGENT NAME")
+        profile_tree.heading("agency", text="AGENCY NAME")
+        profile_tree.heading("nationality", text="NATIONALITY")
+        profile_tree.heading("contacts", text="CONTACT NUMBERS")
+        profile_tree.heading("workers", text="SAVED WORKERS")
+        for key,width in (("name",220),("agency",260),("nationality",170),("contacts",420),("workers",130)):
+            profile_tree.column(key,width=width,minwidth=90,anchor="w",stretch=True)
+        profile_y = ttk.Scrollbar(profile_frame, orient="vertical", command=profile_tree.yview)
+        profile_x = ttk.Scrollbar(profile_frame, orient="horizontal", command=profile_tree.xview)
+        profile_tree.configure(yscrollcommand=profile_y.set, xscrollcommand=profile_x.set)
+        profile_tree.grid(row=0,column=0,sticky="nsew")
+        profile_y.grid(row=0,column=1,sticky="ns")
+        profile_x.grid(row=1,column=0,sticky="ew")
+        profile_frame.grid_rowconfigure(0,weight=1)
+        profile_frame.grid_columnconfigure(0,weight=1)
+
+        worker_frame = tk.LabelFrame(outer, text=" WORKERS LINKED TO SELECTED AGENT — ALL SAVED FIELDS ",
+                                     bg="#000000", fg="#FFFFFF",
+                                     font=(APP_FONT,10,"bold"),
+                                     labelanchor="nw", bd=1, relief="solid")
+        worker_frame.pack(fill="both", expand=True, pady=(0,12))
+        worker_tree = None
+        worker_fields = field_rows(self.c)
+        worker_columns = [f"f{idx}" for idx,_ in enumerate(worker_fields)] + ["archived"]
+        worker_tree = ttk.Treeview(worker_frame, columns=worker_columns, show="headings", height=10)
+        for idx, field in enumerate(worker_fields):
+            key = worker_columns[idx]
+            worker_tree.heading(key, text=field["name"])
+            worker_tree.column(key, width=160, minwidth=100, anchor="w", stretch=True)
+        worker_tree.heading("archived", text="ARCHIVED")
+        worker_tree.column("archived", width=90, minwidth=80, anchor="center", stretch=False)
+        worker_y = ttk.Scrollbar(worker_frame, orient="vertical", command=worker_tree.yview)
+        worker_x = ttk.Scrollbar(worker_frame, orient="horizontal", command=worker_tree.xview)
+        worker_tree.configure(yscrollcommand=worker_y.set, xscrollcommand=worker_x.set)
+        worker_tree.grid(row=0,column=0,sticky="nsew")
+        worker_y.grid(row=0,column=1,sticky="ns")
+        worker_x.grid(row=1,column=0,sticky="ew")
+        worker_frame.grid_rowconfigure(0,weight=1)
+        worker_frame.grid_columnconfigure(0,weight=1)
+
+        def load_workers(agent_name):
+            worker_tree.delete(*worker_tree.get_children())
+            field_ids = [f["id"] for f in worker_fields]
+            agent_field = next((f["id"] for f in worker_fields if f["name"] == "AGENT"), None)
+            if agent_field is None: return
+            for row in self.c.execute("SELECT id,archived FROM workers ORDER BY id").fetchall():
+                values = [getv(self.c,row["id"],fid) for fid in field_ids]
+                if (getv(self.c,row["id"],agent_field) or "").strip().casefold() != agent_name.casefold():
+                    continue
+                values.append("YES" if row["archived"] else "NO")
+                worker_tree.insert("","end",iid=str(row["id"]),values=values)
+
+        def load_profiles(select_name=None):
+            profile_tree.delete(*profile_tree.get_children())
+            rows = self.c.execute(
+                "SELECT name,agency_name,nationality,contact_numbers FROM agents WHERE active=1 ORDER BY name"
+            ).fetchall()
+            for row in rows:
+                try: contacts = ", ".join(json.loads(row["contact_numbers"] or "[]"))
+                except (TypeError,ValueError): contacts = str(row["contact_numbers"] or "")
+                count_row = self.c.execute(
+                    "SELECT COUNT(*) AS n FROM workers w JOIN values_store v ON v.worker_id=w.id "
+                    "JOIN fields f ON f.id=v.field_id WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
+                    (row["name"],)
+                ).fetchone()
+                profile_tree.insert("","end",iid=row["name"],values=(
+                    row["name"],row["agency_name"] or "",row["nationality"] or "",contacts,count_row["n"]
+                ))
+            if select_name and profile_tree.exists(select_name):
+                profile_tree.selection_set(select_name)
+                profile_tree.focus(select_name)
+                profile_tree.see(select_name)
+                load_workers(select_name)
+            elif profile_tree.get_children():
+                first = profile_tree.get_children()[0]
+                profile_tree.selection_set(first)
+                profile_tree.focus(first)
+                load_workers(first)
+            else:
+                worker_tree.delete(*worker_tree.get_children())
+
+        def selected_agent():
+            selection = profile_tree.selection()
+            return selection[0] if selection else None
+
+        def on_select(event=None):
+            name = selected_agent()
+            if name: load_workers(name)
+            else: worker_tree.delete(*worker_tree.get_children())
+        profile_tree.bind("<<TreeviewSelect>>", on_select)
+
+        actions = tk.Frame(outer,bg="#000000")
+        actions.pack(fill="x")
+        def delete_selected_agent():
+            name = selected_agent()
+            if not name:
+                messagebox.showwarning("Select agent","Select an agent before deleting.",parent=win); return
+            linked = self.c.execute(
+                "SELECT COUNT(*) AS n FROM workers w JOIN values_store v ON v.worker_id=w.id "
+                "JOIN fields f ON f.id=v.field_id WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
+                (name,)
+            ).fetchone()["n"]
+            prompt = (f"Delete the agent profile and agent name '{name}'?\n\n"
+                      f"{linked} saved worker record(s) are linked to this agent.\n\n"
+                      "IMPORTANT: Worker records, photos, resumes, and all saved worker details "
+                      "will NOT be deleted. Their existing AGENT field values will remain unchanged.")
+            if not messagebox.askyesno("Confirm agent deletion",prompt,parent=win): return
+            self.c.execute("DELETE FROM agents WHERE name=?",(name,))
+            self.c.execute("INSERT OR REPLACE INTO deleted_agents(name,deleted_at) VALUES(?,?)",
+                           (name,datetime.now().isoformat(timespec="seconds")))
+            add_audit(self.c,"DELETE AGENT PROFILE",f"{name}; preserved {linked} worker record(s)")
+            self.c.commit()
+            agent_page = self.pages.pop(name,None)
+            if agent_page is not None:
+                try: self.nb.forget(agent_page); agent_page.destroy()
+                except tk.TclError: pass
+            for key in list(self.pages):
+                if key.startswith(name+"_"): self.pages.pop(key,None)
+            self.build_navigation()
+            self.refresh_all()
+            load_profiles()
+            messagebox.showinfo("Agent deleted",
+                                f"Agent profile '{name}' was deleted. All {linked} linked worker record(s) remain saved.",
+                                parent=win)
+
+        tk.Button(actions,text="DELETE SELECTED AGENT",command=delete_selected_agent,
+                  bg="#7A1717",fg="#FFFFFF",activebackground="#A02020",
+                  activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,10,"bold"),
+                  padx=18,pady=10).pack(side="left")
+        tk.Button(actions,text="CLOSE",command=win.destroy,bg="#252525",fg="#FFFFFF",
+                  activebackground="#3A3A3A",activeforeground="#FFFFFF",
+                  relief="flat",font=(APP_FONT,10),padx=18,pady=10).pack(side="right")
+
+        load_profiles()
+        win.protocol("WM_DELETE_WINDOW",win.destroy)
+        win.lift(); win.focus_force()
+
     def add_agent(self):
         win=tk.Toplevel(self); win.title("ADD AGENT"); win.configure(bg="#000000"); win.transient(self)
         win.resizable(False,False)
@@ -3027,7 +3202,8 @@ class App(tk.Tk):
             if not name:
                 messagebox.showwarning("Name required","Enter the agent name.",parent=win); name_entry.focus_set(); return
             try:
-                self.c.execute("INSERT INTO agents(name,agency_name,nationality,contact_numbers) VALUES(?,?,?,?)",(name,agency_entry.get().strip(),nationality,json.dumps(contacts)))
+                self.c.execute("DELETE FROM deleted_agents WHERE name=? COLLATE NOCASE",(name,))
+                self.c.execute("INSERT INTO agents(name,agency_name,nationality,contact_numbers,active) VALUES(?,?,?,?,1)",(name,agency_entry.get().strip(),nationality,json.dumps(contacts)))
                 add_audit(self.c,"ADD AGENT",name); self.c.commit()
                 self.build_ledger_page(name); self.build_navigation(); self.refresh_all(); win.destroy()
                 messagebox.showinfo("Agent added",f"{name} was added successfully.",parent=self)
