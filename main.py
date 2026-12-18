@@ -1397,8 +1397,8 @@ class App(tk.Tk):
                     f"font-style:{'italic' if style.get('header_italic') else 'normal'};"
                     f"text-align:{align};vertical-align:middle;border:1px solid #888;padding:4px 8px;"
                 )
-                ths.append(f'<th style="{css}">{html.escape(labels[cidx])}</th>')
-            table_rows.append("<tr>" + "".join(ths) + "</tr>")
+                ths.append(f'<th width="{widths[cidx]}" height="{header_height}" style="{css}">{html.escape(labels[cidx])}</th>')
+            table_rows.append(f'<tr height="{header_height}">' + "".join(ths) + "</tr>")
 
         for ridx in rows:
             tds = []
@@ -1432,11 +1432,12 @@ class App(tk.Tk):
                     f"vertical-align:{valign};white-space:pre-wrap;overflow-wrap:anywhere;"
                     "border:1px solid #666;padding:4px 8px;"
                 )
-                tds.append(f'<td style="{css}">{html.escape(str(value or ""))}</td>')
-            table_rows.append("<tr>" + "".join(tds) + "</tr>")
+                tds.append(f'<td width="{widths[cidx]}" height="{heights.get(ridx, 40)}" style="{css}">{html.escape(str(value or ""))}</td>')
+            table_rows.append(f'<tr height="{heights.get(ridx, 40)}">' + "".join(tds) + "</tr>")
         table_style = "border-collapse:collapse;table-layout:fixed;font-family:Arial,sans-serif;"
         colgroup = "".join('<col style="width:{}px">'.format(widths[c]) for c in cols)
-        return '<table style="{}"><colgroup>{}</colgroup>{}</table>'.format(table_style, colgroup, "".join(table_rows))
+        table_width = sum(widths.values())
+        return '<table width="{}" style="{}width:{}px;"><colgroup>{}</colgroup>{}</table>'.format(table_width, table_style, table_width, colgroup, "".join(table_rows))
 
     def _build_selection_clipboard_image(self, name, targets, cells=None):
         """Render the selected worker-grid cells with saved dimensions and formatting."""
