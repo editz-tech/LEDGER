@@ -686,7 +686,6 @@ class App(tk.Tk):
             sheet=self.pages.get(name+"_tree")
             tablewrap=self.pages.get(name+"_tablewrap")
             if sheet is None or tablewrap is None:return
-            row_index_width=max(1,int(sheet.RI.winfo_width()))
             grid_width=max(1,int(sheet.MT.winfo_width()))
             for band_key,spacer_key,right_key in (
                 ("_header_canvas","_header_spacer","_header_right_spacer"),
@@ -698,8 +697,11 @@ class App(tk.Tk):
                 if canvas is None or left is None or right is None:continue
                 band=canvas.master
                 band_width=max(1,int(band.winfo_width()))
-                right_width=max(0,band_width-row_index_width-grid_width)
-                left.configure(width=row_index_width)
+                # Use the actual viewport origin, not RI's requested/reported
+                # width: Sheet adds internal offsets around its row-index canvas.
+                left_width=max(0,int(sheet.MT.winfo_rootx()-band.winfo_rootx()))
+                right_width=max(0,band_width-left_width-grid_width)
+                left.configure(width=left_width)
                 right.configure(width=right_width)
                 canvas.configure(width=grid_width)
             self._draw_header_workspace(name)
