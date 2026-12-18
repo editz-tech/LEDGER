@@ -30,8 +30,22 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller
+      - name: Download and prepare JetBrains Mono
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "JetBrainsMono-1.0.3.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "JetBrainsMono-fonts"
+          $fontDir = Join-Path $env:GITHUB_WORKSPACE "assets/fonts"
+          New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
+          Invoke-WebRequest -Uri "https://download.jetbrains.com/fonts/JetBrainsMono-1.0.3.zip" -OutFile $archive -UseBasicParsing
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $fontFiles = Get-ChildItem -Path $extract -Recurse -File -Filter "*.ttf"
+          if (-not ($fontFiles | Where-Object { $_.Name -eq "JetBrainsMono-Regular.ttf" })) { throw "JetBrains Mono regular TTF was not found in the official archive." }
+          $fontFiles | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $fontDir -Force }
+          $license = Get-ChildItem -Path $extract -Recurse -File -Filter "OFL.txt" | Select-Object -First 1
+          if ($license) { Copy-Item -LiteralPath $license.FullName -Destination (Join-Path $fontDir "OFL.txt") -Force }
       - name: Build portable executable
-        run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" main.py
+        run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --add-data "assets/fonts;assets/fonts" main.py
       - name: Create SHA256 manifest
         shell: pwsh
         run: |
