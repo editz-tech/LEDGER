@@ -751,7 +751,7 @@ class App(tk.Tk):
         except Exception:pass
 
     def _select_entire_worker_workspace(self,name):
-        """Select every worker cell and heading; Copy exports the complete workspace."""
+        """Select every custom heading and every worker cell as one workspace."""
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
@@ -760,19 +760,18 @@ class App(tk.Tk):
         self._vcore_selected_headers[name]=set(range(7))
         self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
         self._vcore_selected_body_columns[name]=set(range(7))
-        # Clear any previous header/body/range selection, then select the
-        # complete data matrix. The custom heading and letter bands are drawn
-        # from the same explicit 0..6 selection state.
+        # The visible SL..AGENT headings are drawn on a separate Canvas, not
+        # inside tksheet. Build the body selection explicitly so it covers
+        # the full 7-column data matrix, then redraw both custom heading bands.
         sheet.deselect("all")
-        try:
-            sheet.select_all(redraw=False)
-        except TypeError:
-            sheet.select_all()
+        row_count=len(self.ledger_row_ids.get(name,[]))
+        if row_count:
+            sheet.create_selection_box(0,0,row_count,7,type_="cells")
         try:sheet.refresh()
         except Exception:pass
         self._draw_header_workspace(name)
         self._draw_column_letters(name)
-        self.set_toolbar_hint("Entire worker workspace selected — Copy to copy all headings and worker details")
+        self.set_toolbar_hint("Entire workspace selected — SL to AGENT headings and all worker cells");
 
     def _draw_header_workspace(self,name):
         """Draw heading cells using worker-grid boundaries; heading widths are not independently resizable."""
