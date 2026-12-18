@@ -299,7 +299,7 @@ class App(tk.Tk):
         toolbar.pack(fill="x",padx=0,pady=(0,7))
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
-        # Keep the worker grid fitted to the complete workspace whenever the window changes size.\n        tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
+
         letter_band=tk.Frame(tablewrap,bg="#303030",height=20)
         letter_band.pack(fill="x",side="top")
         letter_band.pack_propagate(False)
@@ -335,6 +335,8 @@ class App(tk.Tk):
         sheet.CH.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.RI.bind("<Button-3>",lambda event,n=name:self._sheet_context_menu(n,event),add="+")
         sheet.pack(fill="both",expand=True)
+        # Refit the columns when the containing workspace changes size.\n        tablewrap.bind("<Configure>",lambda event,n=name,s=sheet:self._fit_sheet_columns(n,s),add="+")
+        sheet.after_idle(lambda n=name,s=sheet:self._fit_sheet_columns(n,s))
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
         tk.Button(actions,text="EDIT SELECTED",command=lambda n=name:self.edit_selected_worker(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
         tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
@@ -476,7 +478,8 @@ class App(tk.Tk):
 
     def _save_sheet_column_widths(self,name,sheet):
         """Persist the seven displayed widths in the local SQLite settings database."""
-        count=max(0,len(sheet.MT.col_positions)-1)\n        widths=[max(45,int(sheet.column_width(column=i))) for i in range(count)]
+        count=max(0,len(sheet.MT.col_positions)-1)
+        widths=[max(45,int(sheet.column_width(column=i))) for i in range(count)]
         self.c.execute(
             "INSERT INTO settings(key,value) VALUES(?,?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
