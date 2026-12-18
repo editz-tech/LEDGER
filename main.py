@@ -799,7 +799,7 @@ class App(tk.Tk):
             first=drag["start_col"]
             c1,c2=sorted((first,col))
             sheet.deselect("all")
-            sheet.create_selection_box(0,c1,row,c2,type_="cells")
+            sheet.create_selection_box(0,c1,row+1,c2+1,type_="cells")
             self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
             self._vcore_selection_kind[name]="range"
             self._vcore_selected_headers=getattr(self,"_vcore_selected_headers",{})
