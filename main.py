@@ -353,10 +353,17 @@ class App(tk.Tk):
         sheet.after_idle(lambda n=name,s=sheet:self._schedule_sheet_fit(n,s))
         self._sync_header_horizontal_scroll(sheet,header_canvas,letter_canvas)
         sheet.RI.bind("<Configure>",lambda e:header_spacer.configure(width=max(1,sheet.RI.winfo_width())),add="+")
+        # The first header draw can happen before Tk has assigned the canvas
+        # its final height. Redraw on real geometry changes so heading text
+        # is always vertically centred inside the visible header band.
+        header_canvas.bind("<Configure>",lambda event,n=name:self._draw_header_workspace(n),add="+")
+        letter_canvas.bind("<Configure>",lambda event,n=name:self._draw_column_letters(n),add="+")
         header_canvas.bind("<Button-3>",lambda event,n=name:self._header_context_menu(n,event),add="+")
         header_canvas.bind("<Control-c>",lambda event,n=name:self.ribbon_copy(n),add="+")
         header_canvas.bind("<Control-C>",lambda event,n=name:self.ribbon_copy(n),add="+")
         self._draw_header_workspace(name)
+        header_canvas.after_idle(lambda n=name:self._draw_header_workspace(n))
+        letter_canvas.after_idle(lambda n=name:self._draw_column_letters(n))
         actions=tk.Frame(f,bg=self.colors["bg"]); actions.pack(fill="x",pady=(7,0))
         tk.Button(actions,text="EDIT SELECTED",command=lambda n=name:self.edit_selected_worker(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
         tk.Button(actions,text="COPY SELECTED ROWS",command=lambda n=name:self.copy_selected_rows(n),bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="solid",bd=1,font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left",padx=(0,7))
