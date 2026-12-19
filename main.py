@@ -848,10 +848,15 @@ class App(tk.Tk):
         positions=list(sheet.MT.col_positions)
         selected=set(getattr(self,"_vcore_selected_headers",{}).get(name,set()))
         if getattr(self,"_vcore_selection_kind",{}).get(name)=="all":
-            selected=set(range(7))
-        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            selected=set(range(len(labels)))
+        # Keep the established keys for the original columns and assign a
+        # stable index-based key to any additional columns added later.
+        base_keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        keys=list(base_keys)+[f"extra_{idx}" for idx in range(len(base_keys),len(labels))]
         canvas.delete("all")
-        for idx in range(min(7,len(labels),len(positions)-1)):
+        # Draw every available heading, not just the original seven. New
+        # columns automatically inherit the same raised charcoal/silver style.
+        for idx in range(min(len(labels),len(positions)-1)):
             row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,keys[idx])).fetchone()
             style=json.loads(row["style_json"] or "{}") if row else {}
             fill=style.get("header_fill","#292929");fg=style.get("header_foreground","#FFFFFF")
