@@ -2791,8 +2791,8 @@ class App(tk.Tk):
         if hasattr(self,"resume_tree"): self.search_resumes()
         if hasattr(self,"count_tree"): self.refresh_countdown()
         if hasattr(self,"payment_tree"): self.refresh_payment_details()
-    def ensure_agent_name(self, raw_name):
-        """Register an agent typed in Worker Details without overwriting its profile."""
+    def ensure_agent_name(self, raw_name, imported=False):
+        """Register an agent name, restoring it when explicitly imported."""
         name = (raw_name or "").strip()
         if not name:
             return ""
@@ -2800,28 +2800,40 @@ class App(tk.Tk):
             "SELECT name FROM agents WHERE name=? COLLATE NOCASE LIMIT 1", (name,)
         ).fetchone()
         if existing:
+            self.c.execute("UPDATE agents SET active=1 WHERE name=? COLLATE NOCASE", (name,))
+            if imported:
+                self.c.execute("DELETE FROM deleted_agents WHERE name=? COLLATE NOCASE", (name,))
             return existing["name"]
-        # A deleted agent name may remain in historical worker records. Do not
-        # silently recreate its profile during startup directory synchronization.
-        deleted = self.c.execute(
+        if not imported and self.c.execute(
             "SELECT 1 FROM deleted_agents WHERE name=? COLLATE NOCASE LIMIT 1", (name,)
-        ).fetchone()
-        if deleted:
+        ).fetchone():
             return ""
         canonical = name.upper()
         self.c.execute("INSERT OR IGNORE INTO agents(name,active) VALUES(?,1)", (canonical,))
+        if imported:
+            self.c.execute("DELETE FROM deleted_agents WHERE name=? COLLATE NOCASE", (canonical,))
         return canonical
 
-    def sync_agent_directory(self):
-        """Backfill the AGENTS directory from every saved worker AGENT value."""
+    def sync_agent_directory(self, imported_worker_ids=None):
+        """Synchronize the Agent Directory from saved worker AGENT values."""
         fields = {f["name"]: f["id"] for f in field_rows(self.c)}
         agent_id = fields.get("AGENT")
         if agent_id is None:
             return
-        for row in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall():
+        if imported_worker_ids is None:
+            rows = self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall()
+        elif imported_worker_ids:
+            placeholders = ",".join("?" for _ in imported_worker_ids)
+            rows = self.c.execute(
+                f"SELECT id FROM workers WHERE archived=0 AND id IN ({placeholders})",
+                list(imported_worker_ids)
+            ).fetchall()
+        else:
+            rows = []
+        for row in rows:
             name = getv(self.c, row["id"], agent_id)
             if name:
-                self.ensure_agent_name(name)
+                self.ensure_agent_name(name, imported=imported_worker_ids is not None)
         self.c.commit()
 
     def select_worker(self,name):
@@ -3152,10 +3164,25 @@ class App(tk.Tk):
             ws=wb.active
             header_row=next(ws.iter_rows(min_row=1,max_row=1),None)
             if not header_row: raise ValueError("The selected workbook is empty.")
-            headers=[str(x.value or "").strip().upper() for x in header_row]
-            fields={f["name"]:f["id"] for f in field_rows(self.c)}
+            # Normalize common workbook labels to canonical database fields.
+            header_aliases = {
+                "AGENT NAME":"AGENT", "AGENT":"AGENT", "AGENCY":"AGENT",
+                "WORKER NAME":"NAME", "EMPLOYEE NAME":"NAME",
+                "BADGE NO":"BADGE", "BADGE NUMBER":"BADGE",
+                "PPT NO":"PASSPORT", "PASSPORT NUMBER":"PASSPORT",
+                "PPT EXP":"PASSPORT EXPIRY", "PPT EXPIRY":"PASSPORT EXPIRY",
+                "NATIONALITY":"NAT", "CAT":"CATEGORY",
+                "COMPANY NAME":"COMPANY", "E VISA STATUS":"E-VISA STATUS",
+                "E-VISA":"E-VISA STATUS", "JOINING":"JOINING DATE"
+            }
+            headers=[]
+            for cell in header_row:
+                raw=" ".join(str(cell.value or "").strip().upper().replace("_"," ").split())
+                headers.append(header_aliases.get(raw,raw))
+            fields={f["name"].strip().upper():f["id"] for f in field_rows(self.c)}
             imported_at=datetime.now().isoformat(timespec="seconds")
             count=0
+            imported_worker_ids=[]
             try:
                 self.c.execute("BEGIN")
                 cur=self.c.execute(
@@ -3170,6 +3197,7 @@ class App(tk.Tk):
                         (imported_at,batch_id)
                     )
                     wid=cur.lastrowid
+                    imported_worker_ids.append(wid)
                     for h,v in zip(headers,row):
                         if h in fields and v is not None:
                             setv(self.c,wid,fields[h],v.isoformat() if hasattr(v,"isoformat") else v)
@@ -3184,7 +3212,7 @@ class App(tk.Tk):
                 raise
             # Reconcile every imported AGENT value into the master directory,
             # rebuild navigation, and refresh every view backed by worker data.
-            self.sync_agent_directory()
+            self.sync_agent_directory(imported_worker_ids)
             for agent_row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
                 if agent_row["name"] not in self.pages:
                     self.build_ledger_page(agent_row["name"])
