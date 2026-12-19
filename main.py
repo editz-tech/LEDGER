@@ -2505,7 +2505,7 @@ class App(tk.Tk):
         if not cards:return
         for widget in cards.winfo_children():
             widget.destroy()
-        cards.configure(bg="#000000",height=112)
+        cards.configure(bg="#000000",height=144)
         cards.pack_propagate(False)
         worker_id=getattr(self,"selected_id",None)
         if worker_id not in self.ledger_row_ids.get(name,[]):
@@ -2569,6 +2569,57 @@ class App(tk.Tk):
                                  justify="left")
             value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
             value_label.configure(wraplength=180)
+        actions=tk.Frame(cards,bg="#000000")
+        actions.grid(row=2,column=0,columnspan=7,sticky="e",pady=(4,0))
+        has_worker=worker_id is not None
+        action_style=dict(bg="#252525",fg="#FFFFFF",activebackground="#454545",
+                          activeforeground="#FFFFFF",relief="flat",bd=1,
+                          highlightthickness=1,highlightbackground="#555555",
+                          font=("Segoe UI",8,"bold"),padx=16,pady=4,
+                          cursor="hand2" if has_worker else "arrow",
+                          state="normal" if has_worker else "disabled")
+        tk.Button(actions,text="RESUME",command=self.open_selected_worker_resume,
+                  **action_style).pack(side="left",padx=(0,6))
+        tk.Button(actions,text="DOWNLOAD",command=self.download_selected_worker_resume,
+                  **action_style).pack(side="left",padx=(0,2))
+    def _selected_worker_resume(self):
+        worker_id=getattr(self,"selected_id",None)
+        if worker_id is None:
+            messagebox.showinfo("Resume","Select a worker first.",parent=self)
+            return None
+        row=self.c.execute("SELECT * FROM resumes WHERE worker_id=? AND archived=0 ORDER BY uploaded_at DESC,id DESC LIMIT 1",(worker_id,)).fetchone()
+        if row is None:
+            messagebox.showinfo("Resume not found","No resume is linked to the selected worker.",parent=self)
+            return None
+        path=Path(row["stored_path"])
+        if not path.is_file():
+            messagebox.showerror("Resume unavailable",f"The saved resume file could not be found:\\n{path}",parent=self)
+            return None
+        return row
+
+    def open_selected_worker_resume(self):
+        row=self._selected_worker_resume()
+        if row is None:return
+        try:
+            path=Path(row["stored_path"])
+            if sys.platform=="win32":os.startfile(str(path))
+            elif sys.platform=="darwin":subprocess.Popen(["open",str(path)])
+            else:subprocess.Popen(["xdg-open",str(path)])
+        except Exception as exc:
+            messagebox.showerror("Cannot open resume",str(exc),parent=self)
+
+    def download_selected_worker_resume(self):
+        row=self._selected_worker_resume()
+        if row is None:return
+        try:
+            destination=filedialog.asksaveasfilename(parent=self,title="Download worker resume",
+                initialfile=row["filename"],defaultextension=".pdf",
+                filetypes=[("PDF documents","*.pdf")])
+            if not destination:return
+            shutil.copy2(row["stored_path"],destination)
+            messagebox.showinfo("Resume downloaded",f"Resume saved to:\\n{destination}",parent=self)
+        except Exception as exc:
+            messagebox.showerror("Download failed",str(exc),parent=self)
     def tab_changed(self,_=None):
         page=self.nb.nametowidget(self.nb.select())
         for n,p in self.pages.items():
