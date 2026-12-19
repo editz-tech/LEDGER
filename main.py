@@ -3197,12 +3197,23 @@ class App(tk.Tk):
         from tksheet import Sheet
         existing = getattr(self, "agent_list_window", None)
         if existing is not None and existing.winfo_exists():
-            existing.deiconify(); existing.lift(); existing.focus_force(); return
+            existing.deiconify()
+            try:
+                existing.transient(self)
+                existing.attributes("-topmost", True)
+                existing.lift()
+                existing.focus_force()
+                existing.after(350, lambda: existing.attributes("-topmost", False)
+                                if existing.winfo_exists() else None)
+            except tk.TclError:
+                pass
+            return
 
         win = tk.Toplevel(self)
         self.agent_list_window = win
         win.title("AGENT LIST — V-CORE")
         win.configure(bg="#000000")
+        win.transient(self)
         win.geometry("1500x850")
         try: win.state("zoomed")
         except tk.TclError: pass
@@ -3558,8 +3569,18 @@ class App(tk.Tk):
                   padx=18, pady=10).pack(side="right")
 
         win.protocol("WM_DELETE_WINDOW", win.destroy)
-        win.lift()
-        win.focus_force()
+        def bring_agent_list_forward():
+            if not win.winfo_exists():
+                return
+            try:
+                win.attributes("-topmost", True)
+                win.lift()
+                win.focus_force()
+                win.after(350, lambda: win.attributes("-topmost", False)
+                          if win.winfo_exists() else None)
+            except tk.TclError:
+                pass
+        win.after(100, bring_agent_list_forward)
 
     def add_agent(self):
         win=tk.Toplevel(self); win.title("ADD AGENT"); win.configure(bg="#000000"); win.transient(self)
