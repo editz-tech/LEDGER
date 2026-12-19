@@ -248,6 +248,89 @@ class App(tk.Tk):
         self.build_navigation()
         self.refresh_all()
         self.show_page("DASHBOARD")
+
+    def show_popup_menu(self, items, x, y):
+        """Show a shared Windows 11-inspired popup menu for every application dropdown."""
+        popup = tk.Toplevel(self)
+        popup.withdraw()
+        popup.overrideredirect(True)
+        popup.configure(bg="#454545")
+        try:
+            popup.attributes("-topmost", True)
+            popup.attributes("-alpha", 0.98)
+        except tk.TclError:
+            pass
+        outer = tk.Frame(popup, bg="#454545", padx=1, pady=1)
+        outer.pack(fill="both", expand=True)
+        panel = tk.Frame(outer, bg="#202020", padx=4, pady=5)
+        panel.pack(fill="both", expand=True)
+        font = ("Segoe UI", 10)
+        for item in items:
+            if item is None:
+                tk.Frame(panel, bg="#454545", height=1).pack(fill="x", padx=8, pady=5)
+                continue
+            label, command = item
+            row = tk.Label(panel, text=label, anchor="w", justify="left",
+                           bg="#202020", fg="#F4F4F4", padx=14, pady=7,
+                           font=font, cursor="hand2", bd=0)
+            row.pack(fill="x")
+            row.bind("<Enter>", lambda e, w=row: w.configure(bg="#3A3A3A"))
+            row.bind("<Leave>", lambda e, w=row: w.configure(bg="#202020"))
+            def invoke(callback=command):
+                try:
+                    popup.grab_release()
+                except tk.TclError:
+                    pass
+                try:
+                    popup.destroy()
+                except tk.TclError:
+                    pass
+                callback()
+            row.bind("<ButtonRelease-1>", lambda e, fn=invoke: fn())
+        popup.bind("<Escape>", lambda e: popup.destroy())
+        popup.bind("<Button-1>", lambda e: popup.destroy()
+                   if e.widget is popup or e.widget is outer or e.widget is panel else None, add="+")
+        popup.update_idletasks()
+        width = max(180, popup.winfo_reqwidth())
+        height = popup.winfo_reqheight()
+        screen_w, screen_h = popup.winfo_screenwidth(), popup.winfo_screenheight()
+        x = max(4, min(int(x), screen_w - width - 4))
+        y = max(4, min(int(y), screen_h - height - 4))
+        popup.geometry(f"+{x}+{y}")
+        popup.deiconify()
+        try:
+            popup.grab_set()
+            popup.focus_force()
+        except tk.TclError:
+            pass
+        if sys.platform == "win32":
+            def apply_windows_menu_chrome():
+                try:
+                    hwnd = ctypes.windll.user32.GetParent(popup.winfo_id())
+                    if not hwnd:
+                        hwnd = popup.winfo_id()
+                    dwm = ctypes.windll.dwmapi
+                    preference = ctypes.c_int(2)
+                    dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(preference), ctypes.sizeof(preference))
+                    dark = ctypes.c_int(1)
+                    dwm.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
+                    backdrop = ctypes.c_int(3)
+                    dwm.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
+                except Exception:
+                    pass
+            popup.after(30, apply_windows_menu_chrome)
+        return popup
+
+    def _show_agents_popup(self, anchor):
+        items = [("ADD", self.add_agent), ("AGENT LIST", self.open_agent_list), None]
+        items.extend((row["name"], lambda n=row["name"]: self.show_page(n))
+                     for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall())
+        self.show_popup_menu(items, anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height() + 3)
+
+    def _show_more_popup(self, anchor):
+        items = [("IMPORT", self.import_excel), ("EXPORT", self.export_csv), ("ARCHIVE", self.archive_worker)]
+        self.show_popup_menu(items, anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height() + 3)
+
     def build_navigation(self):
         for child in self.nav.winfo_children(): child.destroy()
         self.nav_buttons={}
@@ -278,16 +361,8 @@ class App(tk.Tk):
         nav_button("CORE","CORE")
 
         agents_holder=make_slot()
-        agents=tk.Menubutton(agents_holder,text="AGENTS  ▾",**button_style())
-        menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",
-                     activebackground="#3A3A3A",activeforeground="#FFFFFF")
-        menu.add_command(label="ADD",command=self.add_agent)
-        menu.add_command(label="AGENT LIST",command=self.open_agent_list)
-        menu.add_separator()
-        for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
-            name=row["name"]
-            menu.add_command(label=name,command=lambda n=name:self.show_page(n))
-        agents.configure(menu=menu)
+        agents=tk.Button(agents_holder,text="AGENTS  ▾",
+                         command=lambda:self._show_agents_popup(agents),**button_style())
         agents.pack(fill="both",expand=True)
         self.nav_buttons["AGENTS"]=agents
 
@@ -299,13 +374,8 @@ class App(tk.Tk):
         nav_button("EDIT","__EDIT_SELECTED_WORKER__",key="EDIT")
 
         more_holder=make_slot()
-        more=tk.Menubutton(more_holder,text="MORE  ▾",**button_style())
-        more_menu=tk.Menu(more,tearoff=0,bg="#171717",fg="#FFFFFF",
-                          activebackground="#3A3A3A",activeforeground="#FFFFFF")
-        more_menu.add_command(label="IMPORT",command=self.import_excel)
-        more_menu.add_command(label="EXPORT",command=self.export_csv)
-        more_menu.add_command(label="ARCHIVE",command=self.archive_worker)
-        more.configure(menu=more_menu)
+        more=tk.Button(more_holder,text="MORE  ▾",
+                       command=lambda:self._show_more_popup(more),**button_style())
         more.pack(fill="both",expand=True)
         self.nav_buttons["MORE"]=more
 
@@ -1111,11 +1181,10 @@ class App(tk.Tk):
         canvas=self.pages[name+"_header_canvas"];col=self._header_column_at_x(name,canvas.canvasx(event.x))
         if col is not None:
             self._select_header_columns(name,col)
-            menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF")
-            menu.add_command(label="Rename heading",command=lambda:self.rename_sheet_heading(name,col))
-            menu.add_command(label="Copy heading",command=lambda:self.ribbon_copy(name))
-            try:menu.tk_popup(event.x_root,event.y_root)
-            finally:menu.grab_release()
+            self.show_popup_menu([
+                ("Rename heading",lambda:self.rename_sheet_heading(name,col)),
+                ("Copy heading",lambda:self.ribbon_copy(name))
+            ],event.x_root,event.y_root)
         return "break"
 
     def _bind_heading_column_selection(self,sheet,name):
@@ -1328,19 +1397,19 @@ class App(tk.Tk):
                 sheet.select_cell(row,col)
                 self._mark_sheet_selection(name,"cell")
                 sheet.refresh()
-        menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
-                     activebackground="#454545",activeforeground="#FFFFFF")
+        items=[]
         if header_col is not None:
-            menu.add_command(label="Rename heading",command=lambda c=header_col:self.rename_sheet_heading(name,c))
-            menu.add_separator()
-        menu.add_command(label="Copy",command=lambda:self.ribbon_copy(name))
-        menu.add_command(label="Paste",command=lambda:self.ribbon_paste(name))
-        menu.add_command(label="Cut",command=lambda:self.ribbon_cut(name))
-        menu.add_separator()
-        menu.add_command(label="Clear",command=lambda:self.ribbon_clear(name))
-        menu.add_command(label="Undo",command=self.handle_undo)
-        try:menu.tk_popup(event.x_root,event.y_root)
-        finally:menu.grab_release()
+            items.append(("Rename heading",lambda c=header_col:self.rename_sheet_heading(name,c)))
+            items.append(None)
+        items.extend([
+            ("Copy",lambda:self.ribbon_copy(name)),
+            ("Paste",lambda:self.ribbon_paste(name)),
+            ("Cut",lambda:self.ribbon_cut(name)),
+            None,
+            ("Clear",lambda:self.ribbon_clear(name)),
+            ("Undo",self.handle_undo)
+        ])
+        self.show_popup_menu(items,event.x_root,event.y_root)
         return "break"
 
     def rename_sheet_heading(self,name,col):
@@ -1870,16 +1939,14 @@ class App(tk.Tk):
         messagebox.showinfo("Paste",f"Pasted {count} cell value(s).",parent=self)
 
     def ribbon_clear_menu(self,name):
-        menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
-                     activebackground="#454545",activeforeground="#FFFFFF")
-        menu.add_command(label="Clear selected cells",command=lambda:self.ribbon_clear_scope(name,"cells"))
-        menu.add_command(label="Clear current row",command=lambda:self.ribbon_clear_scope(name,"current_row"))
-        menu.add_command(label="Clear selected rows",command=lambda:self.ribbon_clear_scope(name,"rows"))
-        menu.add_separator()
-        menu.add_command(label="Clear current column",command=lambda:self.ribbon_clear_scope(name,"current_column"))
-        menu.add_command(label="Clear selected columns",command=lambda:self.ribbon_clear_scope(name,"columns"))
-        try:menu.tk_popup(self.winfo_pointerx(),self.winfo_pointery())
-        finally:menu.grab_release()
+        self.show_popup_menu([
+            ("Clear selected cells",lambda:self.ribbon_clear_scope(name,"cells")),
+            ("Clear current row",lambda:self.ribbon_clear_scope(name,"current_row")),
+            ("Clear selected rows",lambda:self.ribbon_clear_scope(name,"rows")),
+            None,
+            ("Clear current column",lambda:self.ribbon_clear_scope(name,"current_column")),
+            ("Clear selected columns",lambda:self.ribbon_clear_scope(name,"columns"))
+        ],self.winfo_pointerx(),self.winfo_pointery())
 
     def ribbon_clear_scope(self,name,scope):
         sheet=self.pages.get(name+"_tree")
@@ -1984,11 +2051,10 @@ class App(tk.Tk):
             sheet.refresh()
 
     def ribbon_cell_styles(self,name):
-        menu=tk.Menu(self,tearoff=0)
+        items=[]
         for label,fill,fg in (("Normal","#111111","#FFFFFF"),("Good","#375623","#FFFFFF"),("Warning","#FFF2CC","#7F6000"),("Bad","#9C0006","#FFFFFF"),("Input","#DDEBF7","#1F1F1F")):
-            menu.add_command(label=label,command=lambda b=fill,f=fg:(self._apply_selection_style(name,"fill",b),self._apply_selection_style(name,"foreground",f)))
-        try:menu.tk_popup(self.winfo_pointerx(),self.winfo_pointery())
-        finally:menu.grab_release()
+            items.append((label,lambda b=fill,f=fg:(self._apply_selection_style(name,"fill",b),self._apply_selection_style(name,"foreground",f))))
+        self.show_popup_menu(items,self.winfo_pointerx(),self.winfo_pointery())
 
     def ribbon_autofit(self,name):
         sheet=self.pages.get(name+"_tree")
@@ -2047,25 +2113,23 @@ class App(tk.Tk):
     def _format_menu(self,name,kind):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
-        menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
-                     activebackground="#454545",activeforeground="#FFFFFF")
+        items=[]
         if kind=="align":
             for label,value in (("Left","w"),("Center","center"),("Right","e")):
-                menu.add_command(label=label,command=lambda v=value:self._set_column_alignment(name,v))
+                items.append((label,lambda v=value:self._set_column_alignment(name,v)))
         elif kind=="font":
             for value in (APP_FONT,"Arial","Segoe UI","Calibri","Times New Roman","Courier New","Consolas"):
-                menu.add_command(label=value,command=lambda v=value:self._set_view_font(name,font=v))
+                items.append((value,lambda v=value:self._set_view_font(name,font=v)))
         elif kind=="size":
             for value in (8,9,10,11,12,14,16,18,20,24,28,32):
-                menu.add_command(label=str(value),command=lambda v=value:self._set_view_font(name,size=v))
+                items.append((str(value),lambda v=value:self._set_view_font(name,size=v)))
         elif kind in ("fill","foreground"):
             palette=(("White","#FFFFFF"),("Light grey","#BDBDBD"),("Yellow","#FFF200"),
                      ("Orange","#F4B183"),("Red","#C00000"),("Green","#70AD47"),
                      ("Blue","#4472C4"),("Purple","#8064A2"),("Black","#000000"))
             for label,value in palette:
-                menu.add_command(label=label,command=lambda v=value:self._apply_selection_style(name,kind,v))
-        try:menu.tk_popup(self.winfo_pointerx(),self.winfo_pointery())
-        finally:menu.grab_release()
+                items.append((label,lambda v=value:self._apply_selection_style(name,kind,v)))
+        self.show_popup_menu(items,self.winfo_pointerx(),self.winfo_pointery())
 
     def _mark_sheet_selection(self,name,kind):
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
