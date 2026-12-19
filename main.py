@@ -215,24 +215,20 @@ class App(tk.Tk):
         except Exception:
             tk.Label(self.header,text="V-CORE",bg="#000000",fg="#FFFFFF",font=(APP_FONT,25,"bold")).pack(side="left",anchor="w")
         right=tk.Frame(self.header,bg="#000000"); right.pack(side="right",fill="y")
-        # Fixed pixel-sized wrapper makes ADMIN exactly match every navigation control.
+        # ADMIN and navigation share the same fixed-size button style.
+        self.admin_button=tk.Button(right,text="ADMIN",command=self.admin_login,
+                                    bg="#292929",fg="#FFFFFF",activebackground="#505050",
+                                    activeforeground="#FFFFFF",relief="raised",bd=2,
+                                    highlightbackground="#858585",highlightthickness=1,
+                                    font=(APP_FONT,9,"bold"),cursor="hand2")
         admin_slot=tk.Frame(right,bg="#000000",width=112,height=42)
         admin_slot.pack(side="right",anchor="e",pady=(25,0),padx=(0,2))
         admin_slot.pack_propagate(False)
-        tk.Button(admin_slot,text="ADMIN",command=self.admin_login,bg="#292929",fg="#FFFFFF",
-                  activebackground="#505050",activeforeground="#FFFFFF",relief="raised",bd=2,
-                  highlightbackground="#858585",highlightthickness=1,
-                  font=(APP_FONT,9,"bold"),cursor="hand2").pack(fill="both",expand=True)
+        self.admin_button.pack(in_=admin_slot,fill="both",expand=True)
         self.nav=tk.Frame(self.header,bg="#000000")
         self.nav.pack(side="right",fill="y",padx=(0,12))
+        self.nav_buttons={}
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
-        # Shared section heading occupies the former blank options row.
-        # It updates whenever any section is opened.
-        self.section_title_bar=tk.Frame(self,bg="#000000",height=82)
-        self.section_title_bar.pack(fill="x",padx=26)
-        self.section_title_bar.pack_propagate(False)
-        self.section_title_label=tk.Label(self.section_title_bar,text="DASHBOARD",bg="#000000",fg="#FFFFFF",font=(APP_FONT,17,"bold"),anchor="w")
-        self.section_title_label.pack(side="left",fill="y",expand=True,padx=4,pady=8)
         # Use a plain page stack instead of ttk.Notebook so no secondary
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
@@ -250,8 +246,9 @@ class App(tk.Tk):
         self.show_page("DASHBOARD")
     def build_navigation(self):
         for child in self.nav.winfo_children(): child.destroy()
+        self.nav_buttons={}
 
-        # Every top navigation control uses the same fixed 112 x 42 px slot.
+        # All navigation controls use matching fixed-size slots.
         slot_width=112
         slot_height=42
         def make_slot():
@@ -266,10 +263,12 @@ class App(tk.Tk):
                         highlightbackground="#858585",highlightthickness=1,
                         font=(APP_FONT,9,"bold"),cursor="hand2")
 
-        def nav_button(label,target):
+        def nav_button(label,target,key=None):
             command=self.edit_worker if target=="__EDIT_SELECTED_WORKER__" else lambda n=target:self.show_page(n)
             holder=make_slot()
-            tk.Button(holder,text=label,command=command,**button_style()).pack(fill="both",expand=True)
+            widget=tk.Button(holder,text=label,command=command,**button_style())
+            widget.pack(fill="both",expand=True)
+            self.nav_buttons[key or target]=widget
 
         nav_button("DASHBOARD","DASHBOARD")
         nav_button("CORE","CORE")
@@ -286,10 +285,14 @@ class App(tk.Tk):
             menu.add_command(label=name,command=lambda n=name:self.show_page(n))
         agents.configure(menu=menu)
         agents.pack(fill="both",expand=True)
+        self.nav_buttons["AGENTS"]=agents
 
         add_holder=make_slot()
-        tk.Button(add_holder,text="+ ADD",command=self.add_worker,**button_style()).pack(fill="both",expand=True)
-        nav_button("EDIT","__EDIT_SELECTED_WORKER__")
+        add_widget=tk.Button(add_holder,text="+ ADD",command=self.add_worker,**button_style())
+        add_widget.pack(fill="both",expand=True)
+        self.nav_buttons["+ ADD"]=add_widget
+
+        nav_button("EDIT","__EDIT_SELECTED_WORKER__",key="EDIT")
 
         more_holder=make_slot()
         more=tk.Menubutton(more_holder,text="MORE  ▾",**button_style())
@@ -300,6 +303,30 @@ class App(tk.Tk):
         more_menu.add_command(label="ARCHIVE",command=self.archive_worker)
         more.configure(menu=more_menu)
         more.pack(fill="both",expand=True)
+        self.nav_buttons["MORE"]=more
+
+    def _highlight_active_navigation(self,name):
+        active_key={
+            "DASHBOARD":"DASHBOARD","CORE":"CORE","ALL":"CORE",
+            "RESUME LIBRARY":"MORE","SIX-MONTH COUNTDOWN":"MORE",
+            "ADMIN SETTINGS":"ADMIN","PAYMENT DETAILS":"MORE",
+        }.get(name)
+        if active_key is None:
+            active_key="AGENTS"
+        inactive={"bg":"#292929","fg":"#FFFFFF","activebackground":"#505050",
+                  "highlightbackground":"#858585"}
+        active={"bg":"#4A654A","fg":"#FFFFFF","activebackground":"#5D805D",
+                "highlightbackground":"#B7D8B7"}
+        for key,widget in self.nav_buttons.items():
+            style=active if key==active_key else inactive
+            widget.configure(bg=style["bg"],fg=style["fg"],
+                             activebackground=style["activebackground"],
+                             highlightbackground=style["highlightbackground"])
+        if hasattr(self,"admin_button"):
+            style=active if active_key=="ADMIN" else inactive
+            self.admin_button.configure(bg=style["bg"],fg=style["fg"],
+                                         activebackground=style["activebackground"],
+                                         highlightbackground=style["highlightbackground"])
 
     def show_page(self,name):
         page=self.pages.get(name)
@@ -315,8 +342,8 @@ class App(tk.Tk):
             "ADMIN SETTINGS":"ADMIN",
             "PAYMENT DETAILS":"PAYMENT DETAILS"
         }
-        title=titles.get(name, f"{name} / WORKERS")
-        self.section_title_label.configure(text=title)
+        # Identify the current page by highlighting its navigation button.
+        self._highlight_active_navigation(name)
 
 
     def build_dashboard_page(self):
