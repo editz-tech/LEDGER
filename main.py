@@ -3035,8 +3035,6 @@ class App(tk.Tk):
         heading.pack(side="left", fill="y")
         tk.Label(heading, text="AGENT DIRECTORY", bg="#000000", fg="#FFFFFF",
                  font=(APP_FONT, 18, "bold")).pack(side="left")
-        tk.Label(heading, text="All agent details and total saved workers",
-                 bg="#000000", fg="#BDBDBD", font=(APP_FONT, 9)).pack(side="left", padx=18)
 
         # Compact alignment toolbar sits in the top-right header area, matching
         # the requested clean Agent Directory layout.
@@ -3048,8 +3046,7 @@ class App(tk.Tk):
                                   labelanchor="nw")
         table_box.pack(fill="both", expand=True, pady=(0, 8))
 
-        headers = ["AGENT NAME", "AGENCY NAME", "NATIONALITY", "CONTACT NUMBER", "VISA COUNT"]
-        widths = [220, 260, 180, 440, 150]  # Recalculated to fill the available window width.
+        headers = ["SL", "AGENT NAME", "AGENCY NAME", "NATIONALITY", "CONTACT NUMBER", "VISA COUNT"]
         sheet = Sheet(table_box, headers=headers, show_row_index=False,
                       theme="dark", font=(APP_FONT, 10, "normal"),
                       header_font=(APP_FONT, 10, "bold"),
@@ -3067,16 +3064,20 @@ class App(tk.Tk):
         sheet.disable_bindings("edit_cell", "edit_header", "edit_index",
                                "rc_insert_row", "rc_delete_row",
                                "rc_insert_column", "rc_delete_column")
-        sheet.set_column_widths(widths)
-
-        def resize_agent_columns(event=None):
+        def resize_agent_table(event=None):
             try:
-                available = max(900, sheet.winfo_width() - 12)
-                proportions = (0.20, 0.23, 0.14, 0.29, 0.14)
-                sheet.set_column_widths([int(available * p) for p in proportions])
-            except (tk.TclError, ValueError):
+                available_w = max(600, sheet.winfo_width() - 18)
+                proportions = (0.06, 0.17, 0.19, 0.14, 0.29, 0.15)
+                widths = [int(available_w * p) for p in proportions]
+                widths[-1] += available_w - sum(widths)
+                sheet.set_column_widths(widths)
+                # Expand rows to use the available vertical space.
+                available_h = max(0, sheet.winfo_height() - 58)
+                row_h = max(42, min(110, int(available_h / max(1, len(data)))))
+                sheet.set_all_row_heights(row_h)
+            except (tk.TclError, ValueError, AttributeError):
                 pass
-        sheet.bind("<Configure>", resize_agent_columns, add="+")
+        sheet.bind("<Configure>", resize_agent_table, add="+")
 
         rows = self.c.execute(
             "SELECT name,agency_name,nationality,contact_numbers FROM agents WHERE active=1 ORDER BY name"
@@ -3095,11 +3096,11 @@ class App(tk.Tk):
                 "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
                 (row["name"],)
             ).fetchone()["n"]
-            data.append([row["name"], row["agency_name"] or "",
+            data.append([str(len(data) + 1), row["name"], row["agency_name"] or "",
                          row["nationality"] or "", contacts, str(count)])
         sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
         if data:
-            sheet.align_cells(cells=[(r, 4) for r in range(len(data))], align="center", redraw=False)
+            sheet.align_cells(cells=[(r, 5) for r in range(len(data))], align="center", redraw=False)
         sheet.refresh()
 
         # The toolbar works on selected cells, complete rows, complete columns,
@@ -3266,12 +3267,13 @@ class App(tk.Tk):
                     "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
                     (row["name"],)
                 ).fetchone()["n"]
-                data.append([row["name"], row["agency_name"] or "",
+                data.append([str(len(data) + 1), row["name"], row["agency_name"] or "",
                              row["nationality"] or "", contacts, str(count)])
             sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
             if data:
-                sheet.align_cells(cells=[(r, 4) for r in range(len(data))], align="center", redraw=False)
+                sheet.align_cells(cells=[(r, 5) for r in range(len(data))], align="center", redraw=False)
             sheet.refresh()
+            resize_agent_table()
             vertical_styles.clear()
 
         tk.Button(actions, text="DELETE SELECTED AGENT", command=delete_selected_agent,
