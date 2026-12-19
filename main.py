@@ -2500,88 +2500,70 @@ class App(tk.Tk):
         self.c.commit()
         sheet.refresh()
     def refresh_summary_cards(self,name):
-        """Render the selected worker's details in the upper information panel."""
+        """Render selected-worker details and resume actions above the ledger toolbar."""
         cards=self.pages.get(name+"_cards")
         if not cards:return
-        for widget in cards.winfo_children():
-            widget.destroy()
-        cards.configure(bg="#000000",height=144)
+        for widget in cards.winfo_children():widget.destroy()
+        cards.configure(bg="#000000",height=178)
         cards.pack_propagate(False)
         worker_id=getattr(self,"selected_id",None)
-        if worker_id not in self.ledger_row_ids.get(name,[]):
-            worker_id=None
-        if worker_id is not None:
-            exists=self.c.execute("SELECT 1 FROM workers WHERE id=? AND archived=0",(worker_id,)).fetchone()
-            if not exists:worker_id=None
-        field_rows_all=field_rows(self.c)
-        fields_by_name={str(field["name"]).strip().upper():field["id"] for field in field_rows_all}
+        if worker_id not in self.ledger_row_ids.get(name,[]):worker_id=None
+        if worker_id is not None and not self.c.execute("SELECT 1 FROM workers WHERE id=? AND archived=0",(worker_id,)).fetchone():worker_id=None
+        fields_by_name={str(field["name"]).strip().upper():field["id"] for field in field_rows(self.c)}
         def value_for(*names):
             for field_name in names:
                 field_id=fields_by_name.get(field_name.upper())
                 if field_id is not None and worker_id is not None:
                     value=getv(self.c,worker_id,field_id)
-                    if str(value or "").strip():
-                        return str(value).strip()
+                    if str(value or "").strip():return str(value).strip()
             return "—"
         joining=value_for("JOINING DATE")
-        milestone="—"
-        active_days="—"
+        milestone=active_days="—"
         if joining!="—":
             target,remaining,elapsed=counters(joining)
             if target:
                 try:
                     milestone=f"{date.fromisoformat(target).strftime('%d %b %Y')}  ({remaining}d left)"
                     active_days=f"{int(elapsed):,} days"
-                except (TypeError,ValueError):
-                    pass
+                except (TypeError,ValueError):pass
         details=[
             ("BADGE",value_for("BADGE")),
             ("NAME",value_for("NAME")),
-            ("PPT NO.",value_for("PASSPORT","PPT NO","PPT NO." ,"PASSPORT NUMBER")),
-            ("PPT EXP",value_for("PPT EXP","PPT EXPIRY","PASSPORT EXPIRY","PASSPORT EXP")),
-            ("NAT",value_for("NAT","NATIONALITY")),
-            ("CAT",value_for("CATEGORY","CAT")),
+            ("PASSPORT NUMBER",value_for("PASSPORT","PASSPORT NUMBER","PPT NO","PPT NO.")),
+            ("PASSPORT EXPIRY DATE",value_for("PPT EXP","PPT EXPIRY","PASSPORT EXPIRY","PASSPORT EXP")),
+            ("NATIONALITY",value_for("NAT","NATIONALITY")),
+            ("CATEGORY",value_for("CATEGORY","CAT")),
             ("E-VISA STATUS",value_for("E-VISA STATUS","EVISA STATUS")),
-            ("AGENT",value_for("AGENT")),
+            ("AGENT NAME",value_for("AGENT","AGENT NAME")),
             ("MB NUMBER",value_for("MB NUMBER","MOBILE NUMBER","CONTACT NUMBER")),
-            ("COMPANY",value_for("COMPANY")),
+            ("COMPANY NAME",value_for("COMPANY","COMPANY NAME")),
             ("JOINING DATE",joining),
             ("WORK STATUS",value_for("WORK STATUS","STATUS")),
             ("6-MONTH MILESTONE",milestone),
             ("ACTIVE DAYS",active_days),
         ]
-        for column in range(7):
-            cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
-        for row in range(2):
-            cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
+        for column in range(7):cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
+        for row in range(3):cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
         for index,(label,value) in enumerate(details):
-            row,column=divmod(index,7)
-            card=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",
-                          highlightthickness=1,bd=0)
-            card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
-                      pady=(0 if row==0 else 3,0))
-            tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
-                     font=("Segoe UI",7,"bold"),anchor="w").pack(
-                         fill="x",padx=7,pady=(5,1))
-            shown=value if value else "—"
-            value_label=tk.Label(card,text=shown,bg="#080808",fg="#FFFFFF",
-                                 font=("Segoe UI",9,"bold"),anchor="w",
-                                 justify="left")
+            slot=index if index<6 else index+1
+            row,column=divmod(slot,7)
+            card=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",highlightthickness=1,bd=0)
+            card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),pady=(0 if row==0 else 3,0))
+            tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",font=("Segoe UI",7,"bold"),anchor="w").pack(fill="x",padx=7,pady=(5,1))
+            value_label=tk.Label(card,text=value,bg="#080808",fg="#FFFFFF",font=("Segoe UI",9,"bold"),anchor="w",justify="left")
             value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
             value_label.configure(wraplength=180)
-        actions=tk.Frame(cards,bg="#000000")
-        actions.grid(row=2,column=0,columnspan=7,sticky="e",pady=(4,0))
+        actions=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",highlightthickness=1,bd=0)
+        actions.grid(row=0,column=6,sticky="nsew",padx=(3,0))
+        tk.Label(actions,text="RESUME",bg="#080808",fg="#AFAFAF",font=("Segoe UI",7,"bold"),anchor="w").pack(fill="x",padx=7,pady=(5,2))
         has_worker=worker_id is not None
-        action_style=dict(bg="#252525",fg="#FFFFFF",activebackground="#454545",
-                          activeforeground="#FFFFFF",relief="flat",bd=1,
-                          highlightthickness=1,highlightbackground="#555555",
-                          font=("Segoe UI",8,"bold"),padx=16,pady=4,
-                          cursor="hand2" if has_worker else "arrow",
-                          state="normal" if has_worker else "disabled")
-        tk.Button(actions,text="RESUME",command=self.open_selected_worker_resume,
-                  **action_style).pack(side="left",padx=(0,6))
-        tk.Button(actions,text="DOWNLOAD",command=self.download_selected_worker_resume,
-                  **action_style).pack(side="left",padx=(0,2))
+        style=dict(bg="#252525",fg="#FFFFFF",activebackground="#454545",activeforeground="#FFFFFF",relief="flat",bd=1,
+                   highlightthickness=1,highlightbackground="#555555",font=("Segoe UI",7,"bold"),padx=5,pady=2,
+                   cursor="hand2" if has_worker else "arrow",state="normal" if has_worker else "disabled")
+        tk.Button(actions,text="OPEN RESUME",command=self.open_selected_worker_resume,**style).pack(fill="x",padx=5,pady=2)
+        tk.Button(actions,text="UPLOAD RESUME",command=self.add_resume,**style).pack(fill="x",padx=5,pady=2)
+        tk.Button(actions,text="DOWNLOAD",command=self.download_selected_worker_resume,**style).pack(fill="x",padx=5,pady=(2,5))
+
     def _selected_worker_resume(self):
         worker_id=getattr(self,"selected_id",None)
         if worker_id is None:
