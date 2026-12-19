@@ -3013,7 +3013,7 @@ class App(tk.Tk):
         if messagebox.askyesno("Archive field","Archive this field? Existing values are retained in the database."):
             self.c.execute("UPDATE fields SET archived=1,visible=0 WHERE id=?",(f["id"],)); add_audit(self.c,"ARCHIVE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
     def open_agent_list(self):
-        """Display all agent profile details in one full-window, cell-bordered directory."""
+        """Full-page agent spreadsheet with alignment tools and range copy."""
         existing = getattr(self, "agent_list_window", None)
         if existing is not None and existing.winfo_exists():
             existing.deiconify(); existing.lift(); existing.focus_force(); return
@@ -3029,99 +3029,174 @@ class App(tk.Tk):
         outer = tk.Frame(win, bg="#000000")
         outer.pack(fill="both", expand=True, padx=12, pady=10)
         titlebar = tk.Frame(outer, bg="#000000")
-        titlebar.pack(fill="x", pady=(0, 12))
+        titlebar.pack(fill="x", pady=(0, 8))
         tk.Label(titlebar, text="AGENT DIRECTORY", bg="#000000", fg="#FFFFFF",
                  font=(APP_FONT, 18, "bold")).pack(side="left")
         tk.Label(titlebar, text="All agent details and total saved workers",
                  bg="#000000", fg="#BDBDBD", font=(APP_FONT, 9)).pack(side="left", padx=18)
 
         table_box = tk.LabelFrame(outer, text=" AGENT DETAILS ", bg="#000000", fg="#FFFFFF",
-                                 font=(APP_FONT, 10, "bold"), bd=1, relief="solid",
-                                 labelanchor="nw")
-        table_box.pack(fill="both", expand=True, pady=(0, 10))
-        canvas = tk.Canvas(table_box, bg="#000000", highlightthickness=0, bd=0)
-        vbar = ttk.Scrollbar(table_box, orient="vertical", command=canvas.yview)
-        hbar = ttk.Scrollbar(table_box, orient="horizontal", command=canvas.xview)
-        canvas.configure(yscrollcommand=vbar.set, xscrollcommand=hbar.set)
-        canvas.grid(row=0, column=0, sticky="nsew")
-        vbar.grid(row=0, column=1, sticky="ns")
-        hbar.grid(row=1, column=0, sticky="ew")
-        table_box.grid_rowconfigure(0, weight=1)
-        table_box.grid_columnconfigure(0, weight=1)
+                                  font=(APP_FONT, 10, "bold"), bd=1, relief="solid",
+                                  labelanchor="nw")
+        table_box.pack(fill="both", expand=True, pady=(0, 8))
 
-        table = tk.Frame(canvas, bg="#000000")
-        table_window = canvas.create_window((0, 0), window=table, anchor="nw")
-        table.bind("<Configure>", lambda event: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>", lambda event: canvas.itemconfigure(table_window, width=max(event.width, table.winfo_reqwidth())))
-        headers = ("AGENT NAME", "AGENCY NAME", "NATIONALITY", "CONTACT NUMBERS", "SAVED WORKERS")
-        widths = (24, 30, 20, 42, 16)
-        for col, (heading, width) in enumerate(zip(headers, widths)):
-            table.grid_columnconfigure(col, minsize=width * 10, weight=1)
-            cell = tk.Label(table, text=heading, bg="#292929", fg="#FFFFFF",
-                            font=(APP_FONT, 10, "bold"), anchor="center",
-                            padx=8, pady=12, bd=1, relief="solid",
-                            highlightthickness=1, highlightbackground="#BEBEBE")
-            cell.grid(row=0, column=col, sticky="nsew")
+        headers = ["AGENT NAME", "AGENCY NAME", "NATIONALITY", "CONTACT NUMBERS", "SAVED WORKERS"]
+        widths = [220, 260, 180, 440, 150]
+        sheet = Sheet(table_box, headers=headers, show_row_index=True,
+                      row_index_width=48, row_index_align="center",
+                      row_index_bg="#252525", row_index_fg="#FFFFFF",
+                      theme="dark", font=(APP_FONT, 10, "normal"),
+                      header_font=(APP_FONT, 10, "bold"),
+                      default_column_width=180, show_vertical_grid=True,
+                      show_horizontal_grid=True, table_bg="#000000",
+                      table_fg="#FFFFFF", table_grid_fg="#777777",
+                      header_bg="#292929", header_fg="#FFFFFF",
+                      header_grid_fg="#AAAAAA", header_align="center",
+                      table_align="left", default_row_height=42,
+                      default_header_height=48)
+        sheet.pack(fill="both", expand=True, padx=2, pady=2)
+        sheet.enable_bindings("single_select", "drag_select", "row_select",
+                              "column_select", "ctrl_select", "copy",
+                              "arrowkeys", "select_all")
+        sheet.disable_bindings("edit_cell", "edit_header", "edit_index",
+                               "rc_insert_row", "rc_delete_row",
+                               "rc_insert_column", "rc_delete_column")
+        sheet.set_column_widths(widths)
 
-        selected = {"name": None, "row": None}
-        data_rows = []
+        rows = self.c.execute(
+            "SELECT name,agency_name,nationality,contact_numbers FROM agents WHERE active=1 ORDER BY name"
+        ).fetchall()
+        data = []
+        for row in rows:
+            try:
+                raw_contacts = json.loads(row["contact_numbers"] or "[]")
+                contacts = ", ".join(str(item) for item in raw_contacts) if isinstance(raw_contacts, list) else str(raw_contacts)
+            except (TypeError, ValueError):
+                contacts = str(row["contact_numbers"] or "")
+            count = self.c.execute(
+                "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
+                "JOIN values_store v ON v.worker_id=w.id "
+                "JOIN fields f ON f.id=v.field_id "
+                "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
+                (row["name"],)
+            ).fetchone()["n"]
+            data.append([row["name"], row["agency_name"] or "",
+                         row["nationality"] or "", contacts, str(count)])
+        sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
+        sheet.refresh()
 
-        def select_agent(name, row_frame, labels):
-            selected["name"] = name
-            if selected["row"] is not None:
-                for old_label in selected["row"]:
-                    old_label.configure(bg="#000000", fg="#E8E8E8")
-            selected["row"] = labels
-            for label in labels:
-                label.configure(bg="#3A3A3A", fg="#FFFFFF")
+        # The toolbar works on selected cells, complete rows, complete columns,
+        # or the current cell. It only formats this read-only directory display.
+        def selected_targets():
+            cells = set()
+            try: cells.update(tuple(x) for x in sheet.get_selected_cells())
+            except Exception: pass
+            try:
+                for r in sheet.get_selected_rows():
+                    cells.update((r, c) for c in range(len(headers)))
+            except Exception: pass
+            try:
+                for c in sheet.get_selected_columns():
+                    cells.update((r, c) for r in range(len(data)))
+            except Exception: pass
+            if not cells:
+                current = sheet.get_currently_selected()
+                if current:
+                    cells.add((current.row, current.column))
+            return {(r, c) for r, c in cells
+                    if 0 <= r < len(data) and 0 <= c < len(headers)}
 
-        def load_profiles():
-            for row_frame in data_rows:
-                row_frame.destroy()
-            data_rows.clear()
-            selected["name"] = None
-            selected["row"] = None
-            rows = self.c.execute(
-                "SELECT name,agency_name,nationality,contact_numbers FROM agents WHERE active=1 ORDER BY name"
-            ).fetchall()
-            for row_index, row in enumerate(rows, start=1):
+        vertical_styles = {}
+        mt = getattr(sheet, "MT", None)
+        if mt is not None:
+            original_redraw = mt.main_table_redraw_grid_and_text
+            def redraw_agent_table(*args, **kwargs):
+                result = original_redraw(*args, **kwargs)
                 try:
-                    raw_contacts = json.loads(row["contact_numbers"] or "[]")
-                    contacts = ", ".join(str(item) for item in raw_contacts) if isinstance(raw_contacts, list) else str(raw_contacts)
-                except (TypeError, ValueError):
-                    contacts = str(row["contact_numbers"] or "")
-                count_row = self.c.execute(
-                    "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
-                    "JOIN values_store v ON v.worker_id=w.id "
-                    "JOIN fields f ON f.id=v.field_id "
-                    "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
-                    (row["name"],)
-                ).fetchone()
-                values = (row["name"], row["agency_name"] or "", row["nationality"] or "", contacts, str(count_row["n"]))
-                labels = []
-                for col, (value, width) in enumerate(zip(values, widths)):
-                    label = tk.Label(table, text=value, bg="#000000", fg="#E8E8E8",
-                                     font=(APP_FONT, 9), anchor="w" if col < 4 else "center",
-                                     justify="left", padx=8, pady=11, bd=1, relief="solid",
-                                     highlightthickness=1, highlightbackground="#666666",
-                                     wraplength=width * 10 - 18)
-                    label.grid(row=row_index, column=col, sticky="nsew")
-                    labels.append(label)
-                    label.bind("<Button-1>", lambda event, n=row["name"], ls=labels: select_agent(n, None, ls))
-                data_rows.append(labels)
-            canvas.configure(scrollregion=canvas.bbox("all"))
-            if rows:
-                first_labels = data_rows[0]
-                select_agent(rows[0]["name"], None, first_labels)
+                    cell_items = {}
+                    for iid in list(getattr(mt, "disp_text", {}).keys()):
+                        for tag in mt.gettags(iid):
+                            if "_" in tag:
+                                left, right = tag.split("_", 1)
+                                if left.isdigit() and right.isdigit():
+                                    key = (int(left), int(right))
+                                    if key in vertical_styles:
+                                        cell_items.setdefault(key, []).append(iid)
+                                    break
+                    for (r, c), mode in cell_items and vertical_styles.items():
+                        if r + 1 >= len(mt.row_positions): continue
+                        items = cell_items.get((r, c), [])
+                        boxes = [mt.bbox(iid) for iid in items]
+                        boxes = [b for b in boxes if b]
+                        if not boxes: continue
+                        top, bottom = float(mt.row_positions[r]), float(mt.row_positions[r + 1])
+                        text_top = min(b[1] for b in boxes)
+                        text_bottom = max(b[3] for b in boxes)
+                        text_height = text_bottom - text_top
+                        cell_height = bottom - top
+                        target = top + 3 if mode == "top" else (bottom - 3 - text_height if mode == "bottom" else top + (cell_height - text_height) / 2)
+                        delta = target - text_top
+                        if abs(delta) > 0.5:
+                            for iid in items:
+                                coords = mt.coords(iid)
+                                if len(coords) >= 2: mt.coords(iid, coords[0], coords[1] + delta)
+                except Exception:
+                    pass
+                return result
+            mt.main_table_redraw_grid_and_text = redraw_agent_table
+
+        def apply_horizontal(anchor):
+            targets = selected_targets()
+            if not targets:
+                messagebox.showinfo("Alignment", "Select cells, rows or columns first.", parent=win)
+                return
+            by_row = {}
+            for r, c in targets: by_row.setdefault(r, []).append(c)
+            for r, cols in by_row.items():
+                sheet.align_cells(cells=[(r, c) for c in cols], align=anchor, redraw=False)
+            sheet.refresh()
+
+        def apply_vertical(mode):
+            targets = selected_targets()
+            if not targets:
+                messagebox.showinfo("Vertical alignment", "Select cells, rows or columns first.", parent=win)
+                return
+            for cell in targets: vertical_styles[cell] = mode
+            sheet.refresh()
+
+        toolbar = tk.LabelFrame(outer, text=" CELL TOOLS ", bg="#000000", fg="#FFFFFF",
+                                font=(APP_FONT, 9, "bold"), bd=1, relief="solid")
+        toolbar.pack(fill="x", pady=(0, 8))
+        left_group = tk.Frame(toolbar, bg="#000000")
+        left_group.pack(side="left", padx=8, pady=7)
+        tk.Label(left_group, text="HORIZONTAL:", bg="#000000", fg="#BDBDBD",
+                 font=(APP_FONT, 8, "bold")).pack(side="left", padx=(0, 6))
+        for label, anchor in (("LEFT", "w"), ("CENTER", "center"), ("RIGHT", "e")):
+            tk.Button(left_group, text=label, command=lambda a=anchor: apply_horizontal(a),
+                      bg="#292929", fg="#FFFFFF", activebackground="#444444",
+                      activeforeground="#FFFFFF", relief="solid", bd=1,
+                      font=(APP_FONT, 9, "bold"), padx=12, pady=5).pack(side="left", padx=3)
+        vertical_group = tk.Frame(toolbar, bg="#000000")
+        vertical_group.pack(side="left", padx=18, pady=7)
+        tk.Label(vertical_group, text="VERTICAL:", bg="#000000", fg="#BDBDBD",
+                 font=(APP_FONT, 8, "bold")).pack(side="left", padx=(0, 6))
+        for label, mode in (("TOP ALIGN", "top"), ("MIDDLE ALIGN", "middle"), ("BOTTOM ALIGN", "bottom")):
+            tk.Button(vertical_group, text=label, command=lambda m=mode: apply_vertical(m),
+                      bg="#292929", fg="#FFFFFF", activebackground="#444444",
+                      activeforeground="#FFFFFF", relief="solid", bd=1,
+                      font=(APP_FONT, 9, "bold"), padx=10, pady=5).pack(side="left", padx=3)
+        tk.Label(toolbar, text="Select cells / drag ranges / click row or column headers • Ctrl+C copies selected cells, rows or columns",
+                 bg="#000000", fg="#AFAFAF", font=(APP_FONT, 8)).pack(side="left", padx=16)
 
         actions = tk.Frame(outer, bg="#000000")
         actions.pack(fill="x")
 
         def delete_selected_agent():
-            name = selected["name"]
-            if not name:
-                messagebox.showwarning("Select agent", "Select an agent before deleting.", parent=win)
+            current = sheet.get_currently_selected()
+            if not current or not 0 <= current.row < len(rows):
+                messagebox.showwarning("Select agent", "Select an agent row before deleting.", parent=win)
                 return
+            name = rows[current.row]["name"]
             linked = self.c.execute(
                 "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
                 "JOIN values_store v ON v.worker_id=w.id "
@@ -3150,14 +3225,38 @@ class App(tk.Tk):
             if getattr(self, "current_view", None) == name:
                 self.show_page("DASHBOARD")
             for key in list(self.pages):
-                if key.startswith(name + "_"):
-                    self.pages.pop(key, None)
+                if key.startswith(name + "_"): self.pages.pop(key, None)
             self.build_navigation()
             self.refresh_all()
-            load_profiles()
+            load_agent_rows()
             messagebox.showinfo("Agent deleted",
                                 "Agent profile '" + name + "' was deleted. All " + str(linked) +
                                 " linked worker record(s) remain saved.", parent=win)
+
+        def load_agent_rows():
+            nonlocal rows
+            rows = self.c.execute(
+                "SELECT name,agency_name,nationality,contact_numbers FROM agents WHERE active=1 ORDER BY name"
+            ).fetchall()
+            data = []
+            for row in rows:
+                try:
+                    raw_contacts = json.loads(row["contact_numbers"] or "[]")
+                    contacts = ", ".join(str(item) for item in raw_contacts) if isinstance(raw_contacts, list) else str(raw_contacts)
+                except (TypeError, ValueError):
+                    contacts = str(row["contact_numbers"] or "")
+                count = self.c.execute(
+                    "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
+                    "JOIN values_store v ON v.worker_id=w.id "
+                    "JOIN fields f ON f.id=v.field_id "
+                    "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
+                    (row["name"],)
+                ).fetchone()["n"]
+                data.append([row["name"], row["agency_name"] or "",
+                             row["nationality"] or "", contacts, str(count)])
+            sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
+            sheet.refresh()
+            vertical_styles.clear()
 
         tk.Button(actions, text="DELETE SELECTED AGENT", command=delete_selected_agent,
                   bg="#7A1717", fg="#FFFFFF", activebackground="#A02020",
@@ -3167,10 +3266,10 @@ class App(tk.Tk):
                   activebackground="#3A3A3A", activeforeground="#FFFFFF",
                   relief="flat", font=(APP_FONT, 10), padx=18, pady=10).pack(side="right")
 
-        load_profiles()
         win.protocol("WM_DELETE_WINDOW", win.destroy)
         win.lift()
         win.focus_force()
+
     def add_agent(self):
         win=tk.Toplevel(self); win.title("ADD AGENT"); win.configure(bg="#000000"); win.transient(self)
         win.resizable(False,False)
