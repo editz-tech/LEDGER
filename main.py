@@ -341,6 +341,17 @@ class App(tk.Tk):
 
     def build_ledger_page(self,name):
         from tksheet import Sheet
+        from tkinter import colorchooser
+        self.c.execute("CREATE TABLE IF NOT EXISTS agent_directory_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)")
+        self.c.commit()
+        setting_row = self.c.execute("SELECT setting_value FROM agent_directory_settings WHERE setting_key='formatting'").fetchone()
+        try:
+            saved_formatting = json.loads(setting_row["setting_value"]) if setting_row else {}
+        except (TypeError, ValueError, KeyError):
+            saved_formatting = {}
+        def save_agent_directory_settings():
+            self.c.execute("INSERT OR REPLACE INTO agent_directory_settings(setting_key,setting_value) VALUES('formatting',?)", (json.dumps(saved_formatting),))
+            self.c.commit()
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,10))
         self.pages[name+"_cards"]=cards
@@ -3098,6 +3109,9 @@ class App(tk.Tk):
             ).fetchone()["n"]
             data.append([str(len(data) + 1), row["name"], row["agency_name"] or "",
                          row["nationality"] or "", contacts, str(count)])
+        data.sort(key=lambda item: (-int(item[5] or 0), item[1].casefold()))
+        for serial, item in enumerate(data, 1):
+            item[0] = str(serial)
         sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
         if data:
             sheet.align_cells(cells=[(r, c) for r in range(len(data)) for c in (0, 5)], align="center", redraw=False)
@@ -3125,6 +3139,9 @@ class App(tk.Tk):
                     if 0 <= r < len(data) and 0 <= c < len(headers)}
 
         vertical_styles = {}
+        for r in range(len(data)):
+            for c in range(len(headers)):
+                vertical_styles[(r, c)] = "middle"
         mt = getattr(sheet, "MT", None)
         if mt is not None:
             original_redraw = mt.main_table_redraw_grid_and_text
