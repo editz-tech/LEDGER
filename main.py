@@ -290,13 +290,17 @@ class App(tk.Tk):
         # available separately and is no longer displayed as a dashboard card.
 
     def run_global_search(self):
+        # The toolbar entry is intentionally blank until the user types.
+        # Read its exact query once, then filter the ALL WORKERS grid.
         query=self.global_search_var.get().strip()
-        if query=="Search name / badge / passport...": query=""
         self.show_page("ALL")
         var=self.pages.get("ALL_search")
         if var is not None:
             var.set(query)
             self.refresh_page("ALL")
+            sheet=self.pages.get("ALL_tree")
+            if sheet is not None:
+                sheet.refresh()
 
     def build_payment_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="PAYMENT DETAILS"); self.pages["PAYMENT DETAILS"]=f
@@ -516,8 +520,6 @@ class App(tk.Tk):
                               bg="#FFFFFF",fg="#000000",insertbackground="#000000",
                               relief="solid",bd=1,font=(APP_FONT,10))
         search_entry.pack(side="left",fill="x",expand=True,ipady=7,padx=(0,6))
-        search_entry.insert(0,"Name / badge / passport")
-        search_entry.bind("<FocusIn>",lambda e,w=search_entry: w.delete(0,"end") if w.get()=="Name / badge / passport" else None)
         search_entry.bind("<Return>",lambda e:self.run_global_search())
         tk.Button(search_row,text="SEARCH",command=self.run_global_search,
                   bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
