@@ -3214,6 +3214,11 @@ class App(tk.Tk):
         win.grab_set()
         win.geometry("1000x560")
         win.minsize(760,420)
+        # Center this dialog on the active display.
+        win.update_idletasks()
+        screen_w, screen_h = win.winfo_screenwidth(), win.winfo_screenheight()
+        win_w, win_h = 1000, 560
+        win.geometry(f"{win_w}x{win_h}+{max(0,(screen_w-win_w)//2)}+{max(0,(screen_h-win_h)//2)}")
         outer=tk.Frame(win,bg="#000000",padx=18,pady=16)
         outer.pack(fill="both",expand=True)
         tk.Label(outer,text="IMPORTED FILES",bg="#000000",fg="#FFFFFF",font=(APP_FONT,16,"bold")).pack(anchor="w",pady=(0,6))
@@ -3323,8 +3328,19 @@ class App(tk.Tk):
 
         footer=tk.Frame(outer,bg="#000000")
         footer.pack(fill="x",pady=(12,0))
-        tk.Button(footer,text="DELETE SELECTED IMPORT",command=permanently_delete_import,bg="#7A1717",fg="#FFFFFF",activebackground="#A02020",activeforeground="#FFFFFF",relief="raised",bd=1,font=(APP_FONT,9,"bold"),padx=16,pady=9).pack(side="right",padx=(8,0))
-        tk.Button(footer,text="CLOSE",command=win.destroy,bg="#292929",fg="#FFFFFF",activebackground="#505050",activeforeground="#FFFFFF",relief="raised",bd=1,font=(APP_FONT,9,"bold"),padx=16,pady=9).pack(side="right")
+        # Keep DELETE clearly visible at the bottom-right of the dialog.
+        tk.Button(
+            footer,text="DELETE",command=permanently_delete_import,
+            bg="#7A1717",fg="#FFFFFF",activebackground="#A02020",
+            activeforeground="#FFFFFF",relief="raised",bd=1,
+            font=(APP_FONT,10,"bold"),width=14,padx=14,pady=9
+        ).pack(side="right",padx=(8,0))
+        tk.Button(
+            footer,text="CLOSE",command=win.destroy,
+            bg="#292929",fg="#FFFFFF",activebackground="#505050",
+            activeforeground="#FFFFFF",relief="raised",bd=1,
+            font=(APP_FONT,10,"bold"),width=12,padx=14,pady=9
+        ).pack(side="right")
         refresh_import_list()
         win.lift()
         win.focus_force()
