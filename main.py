@@ -3852,6 +3852,175 @@ class App(tk.Tk):
                 self.c.rollback()
                 messagebox.showerror("Delete failed", str(exc), parent=win)
 
+        def edit_selected_agent():
+            selected_rows = set()
+            try:
+                selected_rows.update(int(r) for r in sheet.get_selected_rows())
+            except Exception:
+                pass
+            try:
+                selected_rows.update(int(r) for r, _c in sheet.get_selected_cells())
+            except Exception:
+                pass
+            current = sheet.get_currently_selected()
+            if not selected_rows and current is not None:
+                selected_rows.add(int(current.row))
+            selected_rows = sorted(r for r in selected_rows if 0 <= r < len(rows))
+            if len(selected_rows) != 1:
+                messagebox.showwarning("Select one agent", "Select exactly one agent row to edit.", parent=win)
+                return
+
+            agent = rows[selected_rows[0]]
+            old_name = agent["name"]
+            edit_win = tk.Toplevel(win)
+            edit_win.title("EDIT AGENT")
+            edit_win.configure(bg="#000000")
+            edit_win.transient(win)
+            edit_win.grab_set()
+            edit_win.resizable(False, False)
+            body = tk.Frame(edit_win, bg="#000000")
+            body.pack(fill="both", expand=True, padx=24, pady=22)
+            tk.Label(body, text="EDIT AGENT DETAILS", bg="#000000", fg="#FFFFFF",
+                     font=(APP_FONT, 17, "bold")).pack(anchor="w", pady=(0, 18))
+
+            def make_field(label, value):
+                tk.Label(body, text=label, bg="#000000", fg="#FFFFFF",
+                         font=(APP_FONT, 10)).pack(anchor="w", pady=(8, 4))
+                entry = tk.Entry(body, bg="#FFFFFF", fg="#000000",
+                                 insertbackground="#000000", font=(APP_FONT, 11),
+                                 relief="solid", bd=1)
+                entry.pack(fill="x", ipady=7)
+                entry.insert(0, value or "")
+                return entry
+
+            name_entry = make_field("AGENT NAME", old_name)
+            agency_entry = make_field("AGENCY NAME", agent["agency_name"])
+            nationality_entry = make_field("NATIONALITY", agent["nationality"])
+            tk.Label(body, text="CONTACT NUMBERS", bg="#000000", fg="#FFFFFF",
+                     font=(APP_FONT, 10)).pack(anchor="w", pady=(14, 5))
+            contacts_frame = tk.Frame(body, bg="#000000")
+            contacts_frame.pack(fill="x")
+            contact_entries = []
+
+            try:
+                old_contacts = json.loads(agent["contact_numbers"] or "[]")
+                if not isinstance(old_contacts, list):
+                    old_contacts = [str(old_contacts)] if old_contacts else []
+            except (TypeError, ValueError):
+                old_contacts = [str(agent["contact_numbers"] or "")]
+
+            def add_contact(value=""):
+                contact_row = tk.Frame(contacts_frame, bg="#000000")
+                contact_row.pack(fill="x", pady=3)
+                entry = tk.Entry(contact_row, bg="#FFFFFF", fg="#000000",
+                                 insertbackground="#000000", font=(APP_FONT, 11),
+                                 relief="solid", bd=1)
+                entry.pack(side="left", fill="x", expand=True, ipady=6)
+                entry.insert(0, str(value or ""))
+                contact_entries.append((entry, contact_row))
+                if len(contact_entries) > 1:
+                    tk.Button(
+                        contact_row, text="−",
+                        command=lambda e=entry, rw=contact_row: (
+                            contact_entries.remove((e, rw)), rw.destroy()
+                        ),
+                        bg="#242424", fg="#FFFFFF", font=(APP_FONT, 11, "bold"),
+                        width=3, relief="flat"
+                    ).pack(side="left", padx=(6, 0))
+
+            for contact in old_contacts:
+                add_contact(contact)
+            if not contact_entries:
+                add_contact()
+
+            tk.Button(
+                body, text="+  ADD ANOTHER CONTACT", command=add_contact,
+                bg="#242424", fg="#FFFFFF", activebackground="#3A3A3A",
+                activeforeground="#FFFFFF", relief="flat",
+                font=(APP_FONT, 9), padx=12, pady=8
+            ).pack(anchor="w", pady=(8, 18))
+
+            def save_agent_changes():
+                new_name = name_entry.get().strip().upper()
+                agency_name = agency_entry.get().strip()
+                nationality = nationality_entry.get().strip()
+                contacts = [
+                    entry.get().strip() for entry, _row in contact_entries
+                    if entry.winfo_exists() and entry.get().strip()
+                ]
+                if not new_name:
+                    messagebox.showwarning("Name required", "Enter the agent name.", parent=edit_win)
+                    name_entry.focus_set()
+                    return
+                duplicate = self.c.execute(
+                    "SELECT 1 FROM agents WHERE name=? COLLATE NOCASE AND name<>? COLLATE NOCASE",
+                    (new_name, old_name)
+                ).fetchone()
+                if duplicate:
+                    messagebox.showerror("Already exists", "Another agent already uses this name.", parent=edit_win)
+                    return
+                try:
+                    self.c.execute("BEGIN")
+                    self.c.execute(
+                        "UPDATE agents SET name=?,agency_name=?,nationality=?,contact_numbers=?,active=1 WHERE name=?",
+                        (new_name, agency_name, nationality, json.dumps(contacts), old_name)
+                    )
+                    if new_name.casefold() != old_name.casefold():
+                        agent_field = self.c.execute(
+                            "SELECT id FROM fields WHERE name='AGENT' COLLATE NOCASE LIMIT 1"
+                        ).fetchone()
+                        if agent_field:
+                            self.c.execute(
+                                "UPDATE values_store SET value=? WHERE field_id=? AND TRIM(value)=? COLLATE NOCASE",
+                                (new_name, agent_field["id"], old_name)
+                            )
+                    add_audit(
+                        self.c, "EDIT AGENT PROFILE",
+                        old_name + " → " + new_name + "; agency/nationality/contact details updated"
+                    )
+                    self.c.commit()
+                except Exception as exc:
+                    self.c.rollback()
+                    messagebox.showerror("Update failed", str(exc), parent=edit_win)
+                    return
+
+                if new_name != old_name:
+                    old_page = self.pages.pop(old_name, None)
+                    if old_page is not None:
+                        try:
+                            self.nb.forget(old_page)
+                            old_page.destroy()
+                        except (tk.TclError, AttributeError):
+                            pass
+                    for key in list(self.pages):
+                        if key.startswith(old_name + "_"):
+                            self.pages.pop(key, None)
+                    self.build_ledger_page(new_name)
+                    if getattr(self, "current_view", None) == old_name:
+                        self.current_view = new_name
+                self.build_navigation()
+                self.refresh_all()
+                load_agent_rows()
+                if new_name != old_name and getattr(self, "current_view", None) == new_name:
+                    self.show_page(new_name)
+                edit_win.destroy()
+                messagebox.showinfo("Agent updated", new_name + " was updated successfully.", parent=win)
+
+            tk.Button(
+                body, text="UPDATE AGENT", command=save_agent_changes,
+                bg="#303030", fg="#FFFFFF", activebackground="#484848",
+                activeforeground="#FFFFFF", relief="flat",
+                font=(APP_FONT, 10), padx=18, pady=10
+            ).pack(anchor="e", pady=10)
+            edit_win.update_idletasks()
+            width = max(520, edit_win.winfo_reqwidth())
+            height = max(620, edit_win.winfo_reqheight())
+            screen_w, screen_h = edit_win.winfo_screenwidth(), edit_win.winfo_screenheight()
+            edit_win.geometry(f"{width}x{height}+{max(0,(screen_w-width)//2)}+{max(0,(screen_h-height)//2)}")
+            edit_win.lift()
+            edit_win.focus_force()
+            name_entry.focus_set()
+
         def load_agent_rows():
             nonlocal rows
             rows = self.c.execute(
@@ -3873,6 +4042,10 @@ class App(tk.Tk):
                 ).fetchone()["n"]
                 data.append([str(len(data) + 1), row["name"], row["agency_name"] or "",
                              row["nationality"] or "", contacts, str(count)])
+            data.sort(key=lambda item: (-int(item[5] or 0), item[1].casefold()))
+            rows = [next(row for row in rows if row["name"] == item[1]) for item in data]
+            for serial, item in enumerate(data, 1):
+                item[0] = str(serial)
             sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
             if data:
                 sheet.align_cells(cells=[(r, 5) for r in range(len(data))], align="center", redraw=False)
@@ -3880,10 +4053,16 @@ class App(tk.Tk):
             resize_agent_table()
             vertical_styles.clear()
 
-        tk.Button(heading, text="DELETE AGENT", command=delete_selected_agent,
-                  bg="#292929", fg="#FFFFFF", activebackground="#444444",
-                  activeforeground="#FFFFFF", relief="solid", bd=1,
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5).pack(side="left", padx=(125, 0))
+        self._refresh_agent_directory_view = load_agent_rows
+        button_style = dict(
+            bg="#292929", fg="#FFFFFF", activebackground="#444444",
+            activeforeground="#FFFFFF", relief="solid", bd=1,
+            font=(APP_FONT, 9, "bold"), width=12, padx=8, pady=5
+        )
+        tk.Button(heading, text="EDIT", command=edit_selected_agent,
+                  **button_style).pack(side="left", padx=(125, 5))
+        tk.Button(heading, text="DELETE", command=delete_selected_agent,
+                  **button_style).pack(side="left", padx=(0, 0))
 
         win.protocol("WM_DELETE_WINDOW", win.destroy)
         def bring_agent_list_forward():
