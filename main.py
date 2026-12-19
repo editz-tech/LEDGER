@@ -3123,22 +3123,172 @@ class App(tk.Tk):
             messagebox.showinfo("Copied","Worker image copied to Windows clipboard.")
         except Exception as e: messagebox.showerror("Clipboard error",str(e))
     def import_excel(self):
-        p=filedialog.askopenfilename(filetypes=[("Excel workbook","*.xlsx")])
+        p=filedialog.askopenfilename(title="Select Excel workbook to import",filetypes=[("Excel workbook","*.xlsx")])
         if not p:return
+        wb=None
         try:
             from openpyxl import load_workbook
-            wb=load_workbook(p,read_only=True,data_only=True); ws=wb.active
-            headers=[str(x.value or "").strip().upper() for x in next(ws.iter_rows(min_row=1,max_row=1))]
+            wb=load_workbook(p,read_only=True,data_only=True)
+            ws=wb.active
+            header_row=next(ws.iter_rows(min_row=1,max_row=1),None)
+            if not header_row: raise ValueError("The selected workbook is empty.")
+            headers=[str(x.value or "").strip().upper() for x in header_row]
             fields={f["name"]:f["id"] for f in field_rows(self.c)}
+            imported_at=datetime.now().isoformat(timespec="seconds")
             count=0
-            for row in ws.iter_rows(min_row=2,values_only=True):
-                if not any(v is not None for v in row): continue
-                cur=self.c.execute("INSERT INTO workers(created_at) VALUES(?)",(datetime.now().isoformat(),)); wid=cur.lastrowid
-                for h,v in zip(headers,row):
-                    if h in fields and v is not None: setv(self.c,wid,fields[h],v.isoformat() if hasattr(v,"isoformat") else v)
-                count+=1
-            self.c.commit(); self.refresh_all(); messagebox.showinfo("Import complete",f"Imported {count} rows. Original workbook was not changed.")
-        except Exception as e: messagebox.showerror("Import failed",str(e))
+            try:
+                self.c.execute("BEGIN")
+                cur=self.c.execute(
+                    "INSERT INTO import_batches(filename,source_path,imported_at,worker_count) VALUES(?,?,?,0)",
+                    (Path(p).name,str(Path(p).resolve()),imported_at)
+                )
+                batch_id=cur.lastrowid
+                for row in ws.iter_rows(min_row=2,values_only=True):
+                    if not any(v is not None for v in row): continue
+                    cur=self.c.execute(
+                        "INSERT INTO workers(created_at,imported_batch_id) VALUES(?,?)",
+                        (imported_at,batch_id)
+                    )
+                    wid=cur.lastrowid
+                    for h,v in zip(headers,row):
+                        if h in fields and v is not None:
+                            setv(self.c,wid,fields[h],v.isoformat() if hasattr(v,"isoformat") else v)
+                    count+=1
+                if count==0:
+                    self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
+                else:
+                    self.c.execute("UPDATE import_batches SET worker_count=? WHERE id=?",(count,batch_id))
+                self.c.commit()
+            except Exception:
+                self.c.rollback()
+                raise
+            self.refresh_all()
+            if count:
+                messagebox.showinfo("Import complete",f"Imported {count} worker row(s) from {Path(p).name}.\nThis workbook is now listed in MORE → DELETE IMPORTED FILE.")
+            else:
+                messagebox.showinfo("Import complete","No worker rows were found in the selected workbook.")
+        except Exception as e:
+            messagebox.showerror("Import failed",str(e))
+        finally:
+            if wb is not None:
+                try: wb.close()
+                except Exception: pass
+
+    def open_imported_files_delete_window(self):
+        """List tracked Excel imports and permanently remove only their linked data."""
+        win=tk.Toplevel(self)
+        win.title("DELETE IMPORTED FILES")
+        win.configure(bg="#000000")
+        win.transient(self)
+        win.grab_set()
+        win.geometry("1000x560")
+        win.minsize(760,420)
+        outer=tk.Frame(win,bg="#000000",padx=18,pady=16)
+        outer.pack(fill="both",expand=True)
+        tk.Label(outer,text="IMPORTED FILES",bg="#000000",fg="#FFFFFF",font=(APP_FONT,16,"bold")).pack(anchor="w",pady=(0,6))
+        tk.Label(outer,text="Select an imported Excel workbook to permanently delete the worker records created by that import.",bg="#000000",fg="#BDBDBD",font=(APP_FONT,9)).pack(anchor="w",pady=(0,12))
+        table_frame=tk.Frame(outer,bg="#000000")
+        table_frame.pack(fill="both",expand=True)
+        columns=("filename","imported","workers","source")
+        tree=ttk.Treeview(table_frame,columns=columns,show="headings",selectmode="browse")
+        for key,label,width in (("filename","IMPORTED FILE",250),("imported","IMPORT DATE",165),("workers","WORKER RECORDS",125),("source","ORIGINAL LOCATION",390)):
+            tree.heading(key,text=label)
+            tree.column(key,width=width,minwidth=90,anchor="w")
+        scroll=ttk.Scrollbar(table_frame,orient="vertical",command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        tree.pack(side="left",fill="both",expand=True)
+        scroll.pack(side="right",fill="y")
+        status=tk.StringVar(value="")
+        tk.Label(outer,textvariable=status,bg="#000000",fg="#BDBDBD",font=(APP_FONT,8),anchor="w").pack(fill="x",pady=(8,4))
+
+        def refresh_import_list():
+            tree.delete(*tree.get_children())
+            rows=self.c.execute(
+                "SELECT b.id,b.filename,b.source_path,b.imported_at,COUNT(w.id) AS actual_count "
+                "FROM import_batches b LEFT JOIN workers w ON w.imported_batch_id=b.id "
+                "GROUP BY b.id ORDER BY b.imported_at DESC,b.id DESC"
+            ).fetchall()
+            for row in rows:
+                tree.insert("","end",iid=str(row["id"]),values=(
+                    row["filename"],row["imported_at"].replace("T"," "),row["actual_count"],row["source_path"] or "—"
+                ))
+            status.set(f"{len(rows)} tracked import file(s). Older imports made before tracking was introduced cannot be identified by source workbook.")
+            if not rows:
+                status.set("No tracked Excel imports found. New Excel imports will appear here.")
+
+        def permanently_delete_import():
+            selected=tree.selection()
+            if not selected:
+                messagebox.showwarning("Select imported file","Select one imported workbook first.",parent=win)
+                return
+            batch_id=int(selected[0])
+            batch=self.c.execute("SELECT * FROM import_batches WHERE id=?",(batch_id,)).fetchone()
+            if not batch:
+                refresh_import_list()
+                return
+            worker_rows=self.c.execute("SELECT id FROM workers WHERE imported_batch_id=?",(batch_id,)).fetchall()
+            worker_ids=[int(row["id"]) for row in worker_rows]
+            if not worker_ids:
+                if messagebox.askyesno("Remove import record",f"No worker records remain for {batch['filename']}. Remove this import-history entry?",parent=win):
+                    self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
+                    self.c.commit()
+                    refresh_import_list()
+                return
+            preview=", ".join(str(wid) for wid in worker_ids[:8])
+            if len(worker_ids)>8: preview+=", … (+"+str(len(worker_ids)-8)+" more)"
+            confirmed=messagebox.askyesno(
+                "PERMANENT DELETE — CONFIRM",
+                f"Workbook: {batch['filename']}\nWorker records to delete: {len(worker_ids)}\nRecord IDs: {preview}\n\n"
+                "This permanently removes these imported worker records and their saved field values, linked resume records/PDFs, and linked worker photos. "
+                "This cannot be undone with Ctrl+Z.\n\nThe original Excel workbook on your computer will NOT be deleted.\n\nContinue?",
+                icon="warning",parent=win
+            )
+            if not confirmed:return
+            resume_paths=[]
+            photo_paths=[]
+            placeholders=",".join("?" for _ in worker_ids)
+            try:
+                for row in self.c.execute(f"SELECT stored_path FROM resumes WHERE worker_id IN ({placeholders})",worker_ids).fetchall():
+                    if row["stored_path"]: resume_paths.append(Path(row["stored_path"]))
+                for row in self.c.execute(f"SELECT path FROM photos WHERE worker_id IN ({placeholders})",worker_ids).fetchall():
+                    if row["path"]: photo_paths.append(Path(row["path"]))
+                self.c.execute("BEGIN")
+                add_audit(self.c,"PERMANENTLY DELETE IMPORTED WORKBOOK",f"{batch['filename']}; batch_id={batch_id}; workers={len(worker_ids)}")
+                self.c.execute(f"DELETE FROM resumes WHERE worker_id IN ({placeholders})",worker_ids)
+                self.c.execute("DELETE FROM workers WHERE imported_batch_id=?",(batch_id,))
+                self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
+                self.c.commit()
+            except Exception as exc:
+                self.c.rollback()
+                messagebox.showerror("Delete failed",str(exc),parent=win)
+                return
+            removed_files=0
+            for candidate,managed_dir in ([(p,RESUMES) for p in resume_paths]+[(p,PHOTOS) for p in photo_paths]):
+                try:
+                    resolved=candidate.resolve()
+                    root=managed_dir.resolve()
+                    if resolved != root and root in resolved.parents and resolved.is_file():
+                        resolved.unlink()
+                        removed_files+=1
+                except (OSError,RuntimeError,ValueError):
+                    pass
+            self.selected_id=None
+            self.refresh_all()
+            refresh_import_list()
+            messagebox.showinfo(
+                "Permanent deletion complete",
+                f"Deleted {len(worker_ids)} worker record(s) from {batch['filename']}.\nRemoved {removed_files} linked local file(s).\nThe original Excel workbook was left untouched.",
+                parent=win
+            )
+
+        footer=tk.Frame(outer,bg="#000000")
+        footer.pack(fill="x",pady=(12,0))
+        tk.Button(footer,text="DELETE SELECTED IMPORT",command=permanently_delete_import,bg="#7A1717",fg="#FFFFFF",activebackground="#A02020",activeforeground="#FFFFFF",relief="raised",bd=1,font=(APP_FONT,9,"bold"),padx=16,pady=9).pack(side="right",padx=(8,0))
+        tk.Button(footer,text="CLOSE",command=win.destroy,bg="#292929",fg="#FFFFFF",activebackground="#505050",activeforeground="#FFFFFF",relief="raised",bd=1,font=(APP_FONT,9,"bold"),padx=16,pady=9).pack(side="right")
+        refresh_import_list()
+        win.lift()
+        win.focus_force()
+
     def export_csv(self):
         p=filedialog.asksaveasfilename(defaultextension=".csv",filetypes=[("CSV","*.csv")])
         if not p:return
