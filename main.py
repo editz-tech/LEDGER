@@ -189,18 +189,17 @@ class PageStack(ttk.Frame):
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
-        # Launch in true fullscreen and restore fullscreen whenever the main
-        # window is mapped again (including after minimizing/restoring).
+        # Start maximized (not borderless fullscreen): this fills the screen
+        # while preserving the Windows title bar and its minimize, maximize,
+        # and close buttons. Restore to maximized after minimizing.
         try:
-            self.attributes("-fullscreen", True)
+            self.state("zoomed")
         except tk.TclError:
             try:
-                self.state("zoomed")
+                self.attributes("-zoomed", True)
             except tk.TclError:
                 pass
         self.bind("<Map>", self._keep_main_window_maximized, add="+")
-        self.bind("<F11>", lambda _event: self.attributes("-fullscreen", True))
-        self.bind("<Escape>", lambda _event: self.attributes("-fullscreen", True))
         self.configure(bg="#000000"); self._bundled_font_files=register_bundled_fonts(); apply_default_tk_fonts(self); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
         self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
@@ -477,7 +476,7 @@ class App(tk.Tk):
         if event is not None and event.widget is not self:
             return
         try:
-            self.after_idle(lambda: self.attributes("-fullscreen", True)
+            self.after_idle(lambda: self.state("zoomed")
                             if self.winfo_exists() else None)
         except (tk.TclError, RuntimeError):
             pass
