@@ -216,15 +216,15 @@ class App(tk.Tk):
             tk.Label(self.header,text="V-CORE",bg="#000000",fg="#FFFFFF",font=(APP_FONT,25,"bold")).pack(side="left",anchor="w")
         right=tk.Frame(self.header,bg="#000000"); right.pack(side="right",fill="y")
         # ADMIN and navigation share the same fixed-size button style.
-        self.admin_button=tk.Button(right,text="ADMIN",command=self.admin_login,
+        admin_slot=tk.Frame(right,bg="#000000",width=112,height=42)
+        admin_slot.pack(side="right",anchor="e",pady=(25,0),padx=(0,2))
+        admin_slot.pack_propagate(False)
+        self.admin_button=tk.Button(admin_slot,text="ADMIN",command=self.admin_login,
                                     bg="#292929",fg="#FFFFFF",activebackground="#505050",
                                     activeforeground="#FFFFFF",relief="raised",bd=2,
                                     highlightbackground="#858585",highlightthickness=1,
                                     font=(APP_FONT,9,"bold"),cursor="hand2")
-        admin_slot=tk.Frame(right,bg="#000000",width=112,height=42)
-        admin_slot.pack(side="right",anchor="e",pady=(25,0),padx=(0,2))
-        admin_slot.pack_propagate(False)
-        self.admin_button.pack(in_=admin_slot,fill="both",expand=True)
+        self.admin_button.pack(fill="both",expand=True)
         self.nav=tk.Frame(self.header,bg="#000000")
         self.nav.pack(side="right",fill="y",padx=(0,12))
         self.nav_buttons={}
@@ -315,8 +315,8 @@ class App(tk.Tk):
             active_key="AGENTS"
         inactive={"bg":"#292929","fg":"#FFFFFF","activebackground":"#505050",
                   "highlightbackground":"#858585"}
-        active={"bg":"#4A654A","fg":"#FFFFFF","activebackground":"#5D805D",
-                "highlightbackground":"#B7D8B7"}
+        active={"bg":"#555555","fg":"#FFFFFF","activebackground":"#666666",
+                "highlightbackground":"#FFFFFF"}
         for key,widget in self.nav_buttons.items():
             style=active if key==active_key else inactive
             widget.configure(bg=style["bg"],fg=style["fg"],
