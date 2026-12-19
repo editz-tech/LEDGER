@@ -475,44 +475,45 @@ class App(tk.Tk):
     def set_toolbar_hint(self,text):
         self.title(APP_NAME + ("  |  "+text if text else ""))
 
-    def _ribbon_group(self,bar,title):
+    def _ribbon_group(self,bar,title,column):
         group=tk.Frame(bar,bg="#101010",highlightbackground="#444444",
-                       highlightthickness=1,padx=3,pady=1)
-        group.pack(side="left",fill="y",padx=2,pady=2)
+                       highlightthickness=1,padx=5,pady=3)
+        group.grid(row=0,column=column,sticky="nsew",padx=3,pady=3)
         tk.Label(group,text=title,bg="#101010",fg="#FFFFFF",
-                 font=(APP_FONT,7,"bold")).pack(side="bottom")
+                 font=(APP_FONT,8,"bold")).pack(side="bottom",pady=(3,0))
         return group
 
     def _ribbon_btn(self,parent,text,command):
         tk.Button(parent,text=text,command=command,bg="#242424",fg="#FFFFFF",
                   activebackground="#444444",activeforeground="#FFFFFF",
                   relief="solid",bd=1,highlightbackground="#555555",
-                  font=(APP_FONT,8),padx=5,pady=4,cursor="hand2").pack(side="left",padx=1,pady=2)
+                  font=(APP_FONT,9,"bold"),padx=8,pady=8,
+                  cursor="hand2").pack(side="left",fill="both",expand=True,
+                                       padx=2,pady=2)
 
     def _build_format_toolbar(self,name,bar):
-        g=self._ribbon_group(bar,"CLIPBOARD")
-        self._ribbon_btn(g,"Paste",lambda:self.ribbon_paste(name))
-        self._ribbon_btn(g,"Cut",lambda:self.ribbon_cut(name))
-        self._ribbon_btn(g,"Copy",lambda:self.ribbon_copy(name))
-        g=self._ribbon_group(bar,"FONT")
-        self._ribbon_btn(g,"Font",lambda:self._format_menu(name,"font"))
-        self._ribbon_btn(g,"Size",lambda:self._format_menu(name,"size"))
-        self._ribbon_btn(g,"A−",lambda:self.ribbon_change_font_size(name,-1))
-        self._ribbon_btn(g,"A+",lambda:self.ribbon_change_font_size(name,1))
-        self._ribbon_btn(g,"B",lambda:self._toggle_row_flag(name,"bold"))
-        self._ribbon_btn(g,"I",lambda:self._toggle_row_flag(name,"italic"))
-        self._ribbon_btn(g,"U",lambda:self._toggle_row_flag(name,"underline"))
-        self._ribbon_btn(g,"Fill",lambda:self._format_menu(name,"fill"))
-        self._ribbon_btn(g,"Font colour",lambda:self._format_menu(name,"foreground"))
-        g=self._ribbon_group(bar,"ALIGNMENT")
-        self._ribbon_btn(g,"Left",lambda:self._set_column_alignment(name,"w"))
-        self._ribbon_btn(g,"Centre",lambda:self._set_column_alignment(name,"center"))
-        self._ribbon_btn(g,"Right",lambda:self._set_column_alignment(name,"e"))
-        self._ribbon_btn(g,"Top Align",lambda:self._set_vertical_alignment(name,"top"))
-        self._ribbon_btn(g,"Middle Align",lambda:self._set_vertical_alignment(name,"middle"))
-        self._ribbon_btn(g,"Bottom Align",lambda:self._set_vertical_alignment(name,"bottom"))
-        g=self._ribbon_group(bar,"EDITING")
-        self._ribbon_btn(g,"Fill down",lambda:self.ribbon_fill_down(name))
+        # The toolbar is intentionally limited to the two requested groups.
+        # Equal grid weights make both groups share the full available width.
+        bar.grid_columnconfigure(0,weight=1,uniform="toolbar_groups")
+        bar.grid_columnconfigure(1,weight=1,uniform="toolbar_groups")
+        bar.grid_rowconfigure(0,weight=1)
+        font_group=self._ribbon_group(bar,"FONT",0)
+        self._ribbon_btn(font_group,"Font",lambda:self._format_menu(name,"font"))
+        self._ribbon_btn(font_group,"Size",lambda:self._format_menu(name,"size"))
+        self._ribbon_btn(font_group,"A−",lambda:self.ribbon_change_font_size(name,-1))
+        self._ribbon_btn(font_group,"A+",lambda:self.ribbon_change_font_size(name,1))
+        self._ribbon_btn(font_group,"B",lambda:self._toggle_row_flag(name,"bold"))
+        self._ribbon_btn(font_group,"I",lambda:self._toggle_row_flag(name,"italic"))
+        self._ribbon_btn(font_group,"U",lambda:self._toggle_row_flag(name,"underline"))
+        self._ribbon_btn(font_group,"Fill",lambda:self._format_menu(name,"fill"))
+        self._ribbon_btn(font_group,"Font colour",lambda:self._format_menu(name,"foreground"))
+        alignment_group=self._ribbon_group(bar,"ALIGNMENT",1)
+        self._ribbon_btn(alignment_group,"Left",lambda:self._set_column_alignment(name,"w"))
+        self._ribbon_btn(alignment_group,"Centre",lambda:self._set_column_alignment(name,"center"))
+        self._ribbon_btn(alignment_group,"Right",lambda:self._set_column_alignment(name,"e"))
+        self._ribbon_btn(alignment_group,"Top Align",lambda:self._set_vertical_alignment(name,"top"))
+        self._ribbon_btn(alignment_group,"Middle Align",lambda:self._set_vertical_alignment(name,"middle"))
+        self._ribbon_btn(alignment_group,"Bottom Align",lambda:self._set_vertical_alignment(name,"bottom"))
 
     def _ribbon_field_map(self):
         return (None,"BADGE","NAME","PASSPORT","NAT","CATEGORY","AGENT")
