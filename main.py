@@ -3100,7 +3100,7 @@ class App(tk.Tk):
                          row["nationality"] or "", contacts, str(count)])
         sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
         if data:
-            sheet.align_cells(cells=[(r, 5) for r in range(len(data))], align="center", redraw=False)
+            sheet.align_cells(cells=[(r, c) for r in range(len(data)) for c in (0, 5)], align="center", redraw=False)
         sheet.refresh()
 
         # The toolbar works on selected cells, complete rows, complete columns,
