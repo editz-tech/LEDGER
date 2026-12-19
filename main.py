@@ -3144,8 +3144,31 @@ class App(tk.Tk):
             except (tk.TclError, AttributeError):
                 pass
 
-        sheet.CH.bind("<Configure>", center_agent_header_text, add="+")
-        sheet.CH.bind("<Expose>", center_agent_header_text, add="+")
+        # tksheet redraws its header canvas during ordinary table interaction.
+        # Configure/Expose alone do not cover those redraws, so recenter after
+        # every header redraw has finished (rather than moving text before the
+        # redraw replaces it).
+        header_canvas = sheet.CH
+        for redraw_name in ("redraw_grid_and_text", "redraw"):
+            original_header_redraw = getattr(header_canvas, redraw_name, None)
+            if callable(original_header_redraw):
+                def make_centered_redraw(original):
+                    def centered_redraw(*args, **kwargs):
+                        result = original(*args, **kwargs)
+                        try:
+                            header_canvas.after_idle(center_agent_header_text)
+                        except tk.TclError:
+                            pass
+                        return result
+                    return centered_redraw
+                setattr(header_canvas, redraw_name, make_centered_redraw(original_header_redraw))
+
+        sheet.CH.bind("<Configure>", lambda event: sheet.CH.after_idle(center_agent_header_text), add="+")
+        sheet.CH.bind("<Expose>", lambda event: sheet.CH.after_idle(center_agent_header_text), add="+")
+        # A body click can trigger a sheet refresh/header redraw too. Schedule
+        # the final centering after tksheet's own event handlers have completed.
+        for event_name in ("<ButtonRelease-1>", "<ButtonRelease-3>", "<KeyRelease>"):
+            sheet.MT.bind(event_name, lambda event: sheet.CH.after_idle(center_agent_header_text), add="+")
         sheet.after_idle(center_agent_header_text)
 
         sheet.enable_bindings("single_select", "drag_select", "row_select",
