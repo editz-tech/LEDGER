@@ -230,6 +230,7 @@ class App(tk.Tk):
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
         self.pages={}
+        self.global_search_var=tk.StringVar()
         self.sync_agent_directory()
         self.build_dashboard_page()
         self.build_ledger_page("CORE")
@@ -511,7 +512,6 @@ class App(tk.Tk):
         search_group=self._ribbon_group(bar,"SEARCH",2)
         search_row=tk.Frame(search_group,bg="#111111")
         search_row.pack(fill="both",expand=True,padx=7,pady=(5,2))
-        self.global_search_var=tk.StringVar()
         search_entry=tk.Entry(search_row,textvariable=self.global_search_var,
                               bg="#FFFFFF",fg="#000000",insertbackground="#000000",
                               relief="solid",bd=1,font=(APP_FONT,10))
