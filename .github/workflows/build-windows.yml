@@ -58,19 +58,21 @@ jobs:
           if (-not (Test-Path $mp)) { throw "Microsoft Defender command-line scanner was not found." }
           & $mp -Scan -ScanType 3 -File $root
           if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender reported a detection or scan error. Review the job log before distribution." }
-      - name: Create ZIP and SHA256 manifest
+      - name: Create SHA256 manifest for portable files
         shell: pwsh
         run: |
           $root = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING LEDGER PRO"
-          $zip = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING_LEDGER_PRO_PORTABLE.zip"
-          Compress-Archive -Path (Join-Path $root "*") -DestinationPath $zip -CompressionLevel Optimal -Force
-          $hash = Get-FileHash -LiteralPath $zip -Algorithm SHA256
-          "$($hash.Hash.ToLower())  HIRING_LEDGER_PRO_PORTABLE.zip" | Set-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "dist/SHA256SUMS.txt") -Encoding ascii
-      - name: Upload portable ZIP and checksum
+          $manifest = Join-Path $root "SHA256SUMS.txt"
+          Get-ChildItem -Path $root -Recurse -File |
+            Where-Object { $_.FullName -ne $manifest } |
+            ForEach-Object {
+              $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
+              $relative = $_.FullName.Substring($root.Length + 1)
+              "$($hash.Hash.ToLower())  $relative"
+            } | Set-Content -LiteralPath $manifest -Encoding ascii
+      - name: Upload portable application files
         uses: actions/upload-artifact@v4
         with:
           name: HIRING_LEDGER_PRO_PORTABLE_UNSIGNED
-          path: |
-            dist/HIRING_LEDGER_PRO_PORTABLE.zip
-            dist/SHA256SUMS.txt
+          path: dist/HIRING LEDGER PRO/
           if-no-files-found: error
