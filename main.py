@@ -217,8 +217,10 @@ class App(tk.Tk):
         right=tk.Frame(self.header,bg="#000000"); right.pack(side="right",fill="y")
         # Keep ADMIN in the top-right header; global search now lives in the CORE toolbar.
         tk.Button(right,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),padx=13,pady=8,cursor="hand2").pack(side="right",anchor="e",pady=(29,0))
+        # Main navigation sits in the header immediately to the left of ADMIN.
+        self.nav=tk.Frame(self.header,bg="#000000")
+        self.nav.pack(side="right",fill="y",padx=(0,12))
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
-        self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(14,10))
         # Shared section heading occupies the former blank options row.
         # It updates whenever any section is opened.
         self.section_title_bar=tk.Frame(self,bg="#000000",height=82)
