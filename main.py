@@ -2508,6 +2508,8 @@ class App(tk.Tk):
         cards.configure(bg="#000000",height=112)
         cards.pack_propagate(False)
         worker_id=getattr(self,"selected_id",None)
+        if worker_id not in self.ledger_row_ids.get(name,[]):
+            worker_id=None
         if worker_id is not None:
             exists=self.c.execute("SELECT 1 FROM workers WHERE id=? AND archived=0",(worker_id,)).fetchone()
             if not exists:worker_id=None
