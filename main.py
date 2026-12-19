@@ -363,7 +363,7 @@ class App(tk.Tk):
         self.show_popup_menu(items, anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height() + 3)
 
     def _show_more_popup(self, anchor):
-        items = [("IMPORT", self.import_excel), ("EXPORT", self.export_csv), ("ARCHIVE", self.archive_worker), None, ("DELETE IMPORTED FILE", self.open_imported_files_delete_window)]
+        items = [("IMPORT", self.import_excel), ("EXPORT", self.export_csv), ("ARCHIVE", self.archive_worker), None, ("DELETE", self.open_imported_files_delete_window)]
         self.show_popup_menu(items, anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height() + 3)
 
     def build_navigation(self):
