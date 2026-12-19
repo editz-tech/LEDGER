@@ -3014,6 +3014,7 @@ class App(tk.Tk):
             self.c.execute("UPDATE fields SET archived=1,visible=0 WHERE id=?",(f["id"],)); add_audit(self.c,"ARCHIVE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
     def open_agent_list(self):
         """Full-page agent spreadsheet with alignment tools and range copy."""
+        from tksheet import Sheet
         existing = getattr(self, "agent_list_window", None)
         if existing is not None and existing.winfo_exists():
             existing.deiconify(); existing.lift(); existing.focus_force(); return
