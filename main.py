@@ -3069,6 +3069,31 @@ class App(tk.Tk):
                       table_align="left", default_row_height=42,
                       default_header_height=60)
         sheet.pack(fill="both", expand=True, padx=2, pady=2)
+
+        # Center the yellow/olive column-heading labels vertically in the
+        # header band (tksheet's header_align controls horizontal alignment).
+        def center_agent_header_text(event=None):
+            try:
+                header_canvas = sheet.CH
+                header_height = header_canvas.winfo_height()
+                for item_id in header_canvas.find_all():
+                    if header_canvas.type(item_id) != "text":
+                        continue
+                    bounds = header_canvas.bbox(item_id)
+                    if not bounds:
+                        continue
+                    text_height = bounds[3] - bounds[1]
+                    target_top = (header_height - text_height) / 2
+                    delta = target_top - bounds[1]
+                    if abs(delta) > 0.5:
+                        header_canvas.move(item_id, 0, delta)
+            except (tk.TclError, AttributeError):
+                pass
+
+        sheet.CH.bind("<Configure>", center_agent_header_text, add="+")
+        sheet.CH.bind("<Expose>", center_agent_header_text, add="+")
+        sheet.after_idle(center_agent_header_text)
+
         sheet.enable_bindings("single_select", "drag_select", "row_select",
                               "column_select", "ctrl_select", "copy",
                               "arrowkeys", "select_all")
