@@ -251,7 +251,13 @@ class App(tk.Tk):
             self.worker_resume_actions,text="DOWNLOAD",
             command=self.download_selected_worker_resume,**resume_button_style
         )
-        self.download_button.pack(side="left",padx=(0,2))
+        self.download_button.pack(side="left",padx=(0,6))
+        self.delete_worker_button=tk.Button(
+            self.worker_resume_actions,text="DELETE",
+            command=lambda:self.delete_selected_workers(self.current_view),
+            **resume_button_style
+        )
+        self.delete_worker_button.pack(side="left",padx=(0,2))
         # Use a plain page stack instead of ttk.Notebook so no secondary
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
@@ -2599,6 +2605,7 @@ class App(tk.Tk):
         action_cursor="hand2" if has_worker else "arrow"
         self.resume_button.configure(state=action_state,cursor=action_cursor)
         self.download_button.configure(state=action_state,cursor=action_cursor)
+        self.delete_worker_button.configure(state=action_state,cursor=action_cursor)
     def _selected_worker_resume(self):
         worker_id=getattr(self,"selected_id",None)
         if worker_id is None:
