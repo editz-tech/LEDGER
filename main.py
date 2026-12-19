@@ -233,6 +233,25 @@ class App(tk.Tk):
         self.reserved_header_space=tk.Frame(self,bg="#000000",height=132)
         self.reserved_header_space.pack(fill="x",padx=26)
         self.reserved_header_space.pack_propagate(False)
+        # Keep selected-worker resume actions in the reserved upper-right area.
+        self.worker_resume_actions=tk.Frame(self.reserved_header_space,bg="#000000")
+        resume_button_style=dict(
+            bg="#252525",fg="#FFFFFF",activebackground="#454545",
+            activeforeground="#FFFFFF",relief="flat",bd=1,
+            highlightthickness=1,highlightbackground="#555555",
+            font=("Segoe UI",8,"bold"),padx=16,pady=4,
+            cursor="arrow",state="disabled"
+        )
+        self.resume_button=tk.Button(
+            self.worker_resume_actions,text="RESUME",
+            command=self.open_selected_worker_resume,**resume_button_style
+        )
+        self.resume_button.pack(side="left",padx=(0,6))
+        self.download_button=tk.Button(
+            self.worker_resume_actions,text="DOWNLOAD",
+            command=self.download_selected_worker_resume,**resume_button_style
+        )
+        self.download_button.pack(side="left",padx=(0,2))
         # Use a plain page stack instead of ttk.Notebook so no secondary
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
@@ -416,6 +435,12 @@ class App(tk.Tk):
             "ADMIN SETTINGS":"ADMIN",
             "PAYMENT DETAILS":"PAYMENT DETAILS"
         }
+        # Show resume actions only while a worker ledger is active.
+        if hasattr(self,"worker_resume_actions"):
+            if name+"_cards" in self.pages:
+                self.worker_resume_actions.place(relx=1.0,rely=1.0,anchor="se",y=-8)
+            else:
+                self.worker_resume_actions.place_forget()
         # Identify the current page by highlighting its navigation button.
         self._highlight_active_navigation(name)
 
@@ -2569,19 +2594,11 @@ class App(tk.Tk):
                                  justify="left")
             value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
             value_label.configure(wraplength=180)
-        actions=tk.Frame(cards,bg="#000000")
-        actions.grid(row=2,column=0,columnspan=7,sticky="e",pady=(4,0))
         has_worker=worker_id is not None
-        action_style=dict(bg="#252525",fg="#FFFFFF",activebackground="#454545",
-                          activeforeground="#FFFFFF",relief="flat",bd=1,
-                          highlightthickness=1,highlightbackground="#555555",
-                          font=("Segoe UI",8,"bold"),padx=16,pady=4,
-                          cursor="hand2" if has_worker else "arrow",
-                          state="normal" if has_worker else "disabled")
-        tk.Button(actions,text="RESUME",command=self.open_selected_worker_resume,
-                  **action_style).pack(side="left",padx=(0,6))
-        tk.Button(actions,text="DOWNLOAD",command=self.download_selected_worker_resume,
-                  **action_style).pack(side="left",padx=(0,2))
+        action_state="normal" if has_worker else "disabled"
+        action_cursor="hand2" if has_worker else "arrow"
+        self.resume_button.configure(state=action_state,cursor=action_cursor)
+        self.download_button.configure(state=action_state,cursor=action_cursor)
     def _selected_worker_resume(self):
         worker_id=getattr(self,"selected_id",None)
         if worker_id is None:
