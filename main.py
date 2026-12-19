@@ -3067,7 +3067,7 @@ class App(tk.Tk):
                       header_bg="#292929", header_fg="#FFFFFF",
                       header_grid_fg="#AAAAAA", header_align="center",
                       table_align="left", default_row_height=42,
-                      default_header_height=48)
+                      default_header_height=60)
         sheet.pack(fill="both", expand=True, padx=2, pady=2)
         sheet.enable_bindings("single_select", "drag_select", "row_select",
                               "column_select", "ctrl_select", "copy",
