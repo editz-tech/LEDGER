@@ -2392,6 +2392,7 @@ class App(tk.Tk):
         self._install_vertical_alignment_hook(sheet,name)
         fields=field_rows(self.c)
         by_name={f["name"]:f for f in fields}
+        # CORE worker grid: keep the requested eight-column order, including the saved STATUS field.
         columns=[
             ("sl","SL",None,65),("badge","BADGE","BADGE",120),
             ("name","NAME","NAME",240),("ppt_no","PPT NO","PASSPORT",180),
