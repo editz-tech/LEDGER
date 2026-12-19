@@ -230,7 +230,7 @@ class App(tk.Tk):
         self.nav_buttons={}
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
         # Preserve this intentionally empty area for the user's planned future use.
-        self.reserved_header_space=tk.Frame(self,bg="#000000",height=82)
+        self.reserved_header_space=tk.Frame(self,bg="#000000",height=132)
         self.reserved_header_space.pack(fill="x",padx=26)
         self.reserved_header_space.pack_propagate(False)
         # Use a plain page stack instead of ttk.Notebook so no secondary
