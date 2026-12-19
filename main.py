@@ -955,7 +955,7 @@ class App(tk.Tk):
                 x=mt.canvasx(event.x_root-mt.winfo_rootx())
                 y=mt.canvasy(event.y_root-mt.winfo_rooty())
                 cols=list(mt.col_positions);rows=list(mt.row_positions)
-                col=next((i for i in range(min(7,len(cols)-1)) if cols[i]<=x<cols[i+1]),None)
+                col=next((i for i in range(min(8,len(cols)-1)) if cols[i]<=x<cols[i+1]),None)
                 row=next((i for i in range(len(rows)-1) if rows[i]<=y<rows[i+1]),None)
                 return row,col
             except (tk.TclError,AttributeError,IndexError,TypeError):
