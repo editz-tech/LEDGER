@@ -381,13 +381,13 @@ class App(tk.Tk):
         select_all_corner=tk.Label(header_spacer,text="◢",bg="#303030",fg="#D7D7D7",
                                    font=("Segoe UI Symbol",10),cursor="hand2",relief="flat")
         select_all_corner.pack(fill="both",expand=True)
-        # The select-all corner is shared by the custom heading and A-G
+        # The select-all corner is shared by the custom heading and A-H
         # letter bands. Bind the actual label and both gutter frames so the
         # command remains reachable after the bands are repositioned.
         select_all_command=lambda event,n=name:self._select_entire_worker_workspace(n)
         select_all_corner.bind("<Button-1>",select_all_command)
         header_spacer.bind("<Button-1>",select_all_command)
-        # The visible top-left select-all square is the spacer in the A-G
+        # The visible top-left select-all square is the spacer in the A-H
         # letter band (above the row-number gutter), not just the heading gutter.
         # Bind both gutters because they form one visual corner in the workspace.
         letter_spacer.configure(cursor="hand2")
@@ -401,7 +401,7 @@ class App(tk.Tk):
         if saved_header_height:
             try:header_canvas.configure(height=max(28,int(saved_header_height["value"])))
             except (TypeError,ValueError):pass
-        sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CAT","AGENT"],show_header=False,
+        sheet=Sheet(tablewrap,headers=["SL","BADGE","NAME","PPT NO","NAT","CATEGORY","AGENT","STATUS"],show_header=False,
                     show_row_index=True,row_index_width=48,row_index_align="center",
                     row_index_bg="#252525",row_index_fg="#FFFFFF",
                     theme="dark",font=(APP_FONT,10,"normal"),
@@ -423,7 +423,7 @@ class App(tk.Tk):
         sheet.enable_bindings("single_select","drag_select","row_select",
                               "ctrl_select","copy","row_height_resize",
                               "double_click_row_resize","arrowkeys","select_all")
-        # Column resizing is deliberately available ONLY from the A-G letter band.
+        # Column resizing is deliberately available ONLY from the A-H letter band.
         # Disable native header/body separator resizing to avoid competing geometry.
         sheet.disable_bindings("column_width_resize","double_click_column_resize")
         self._bind_excel_row_height_resize(sheet)
@@ -516,7 +516,7 @@ class App(tk.Tk):
         self._ribbon_btn(alignment_group,"Bottom Align",lambda:self._set_vertical_alignment(name,"bottom"))
 
     def _ribbon_field_map(self):
-        return (None,"BADGE","NAME","PASSPORT","NAT","CATEGORY","AGENT")
+        return (None,"BADGE","NAME","PASSPORT","NAT","CATEGORY","AGENT","STATUS")
 
     def _ribbon_cells(self,name):
         sheet=self.pages.get(name+"_tree")
@@ -525,12 +525,12 @@ class App(tk.Tk):
         if targets.get("headers"):return []
         row_ids=self.ledger_row_ids.get(name,[])
         cells=set(targets["cells"])
-        if targets["rows"]:cells.update((r,c) for r in targets["rows"] for c in range(7))
+        if targets["rows"]:cells.update((r,c) for r in targets["rows"] for c in range(8))
         if targets["columns"]:cells.update((r,c) for r in range(len(row_ids)) for c in targets["columns"])
         if not cells:
             current=sheet.get_currently_selected()
             if current:cells.add((current.row,current.column))
-        return sorted((r,c) for r,c in cells if 0<=r<len(row_ids) and 0<=c<7)
+        return sorted((r,c) for r,c in cells if 0<=r<len(row_ids) and 0<=c<8)
     def _ribbon_write_cells(self,name,updates):
         mapping=self._ribbon_field_map(); row_ids=self.ledger_row_ids.get(name,[]); changed=0
         before={}
@@ -593,21 +593,24 @@ class App(tk.Tk):
 
     def _saved_sheet_column_widths(self,name):
         """Return this ledger view's saved column widths, or its standard defaults."""
-        defaults=[120,120,120,120,120,120,120]
+        defaults=[65,120,240,180,130,150,170,130]
         row=self.c.execute("SELECT value FROM settings WHERE key=?",
                            ("column_widths:"+str(name),)).fetchone()
         if not row:
             return defaults
         try:
             saved=json.loads(row["value"])
-            if not isinstance(saved,list) or len(saved)!=7:
+            if not isinstance(saved,list) or len(saved) not in (7,8):
                 return defaults
-            return [max(45,int(value)) for value in saved]
+            widths=[max(45,int(value)) for value in saved]
+            if len(widths)==7:
+                widths.append(defaults[7])
+            return widths
         except (TypeError,ValueError,json.JSONDecodeError):
             return defaults
 
     def _save_sheet_column_widths(self,name,sheet):
-        """Persist the seven displayed widths in the local SQLite settings database."""
+        """Persist the eight displayed widths in the local SQLite settings database."""
         count=max(0,len(sheet.MT.col_positions)-1)
         widths=[max(45,int(sheet.column_width(column=i))) for i in range(count)]
         self.c.execute(
@@ -626,14 +629,14 @@ class App(tk.Tk):
         except (AttributeError,TypeError):
             positions=list(sheet.MT.col_positions)
             widths=[max(45,positions[i+1]-positions[i])
-                    for i in range(min(7,len(positions)-1))]
+                    for i in range(min(8,len(positions)-1))]
             if 0<=col<len(widths):
                 widths[col]=width
                 sheet.set_column_widths(widths)
         sheet.refresh()
 
     def _install_column_letter_band(self,sheet,canvas,spacer,name,header_canvas):
-        """A-G selects complete worker columns; its dividers resize and save body columns."""
+        """A-H selects complete worker columns; its dividers resize and save body columns."""
         drag={"column":None,"start_x":0,"start_width":0,"select_start":None}
         self.pages[name+"_letter_canvas"]=canvas
 
@@ -673,7 +676,7 @@ class App(tk.Tk):
                 return "break"
 
             positions=list(sheet.MT.col_positions)
-            col=next((i for i in range(min(7,len(positions)-1))
+            col=next((i for i in range(min(8,len(positions)-1))
                       if positions[i]<=x<positions[i+1]),None)
             if col is not None:
                 drag["select_start"]=col
@@ -687,7 +690,7 @@ class App(tk.Tk):
                 if drag["select_start"] is not None:
                     x=canvas.canvasx(event.x)
                     positions=list(sheet.MT.col_positions)
-                    current=next((i for i in range(min(7,len(positions)-1))
+                    current=next((i for i in range(min(8,len(positions)-1))
                                   if positions[i]<=x<positions[i+1]),None)
                     if current is not None:
                         self._select_sheet_column(name,current,extend=True)
@@ -737,7 +740,7 @@ class App(tk.Tk):
     def _column_at_x(self,sheet,x):
         try:
             positions=list(sheet.MT.col_positions)
-            for col in range(min(7,len(positions)-1)):
+            for col in range(min(8,len(positions)-1)):
                 if positions[col]<=x<positions[col+1]:return col
         except Exception:pass
         return None
@@ -824,12 +827,12 @@ class App(tk.Tk):
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
         self._vcore_selection_kind[name]="all"
         self._vcore_selected_headers=getattr(self,"_vcore_selected_headers",{})
-        self._vcore_selected_headers[name]=set(range(7))
+        self._vcore_selected_headers[name]=set(range(8))
         self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
-        self._vcore_selected_body_columns[name]=set(range(7))
+        self._vcore_selected_body_columns[name]=set(range(8))
         # The visible SL..AGENT headings are drawn on a separate Canvas, not
         # inside tksheet. Build the body selection explicitly so it covers
-        # the full 7-column data matrix, then redraw both custom heading bands.
+        # the full 8-column data matrix, then redraw both custom heading bands.
         sheet.deselect("all")
         row_count=len(self.ledger_row_ids.get(name,[]))
         if row_count:
@@ -851,7 +854,7 @@ class App(tk.Tk):
             selected=set(range(len(labels)))
         # Keep the established keys for the original columns and assign a
         # stable index-based key to any additional columns added later.
-        base_keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        base_keys=("sl","badge","name","ppt_no","nat","cat","agent","status")
         keys=list(base_keys)+[f"extra_{idx}" for idx in range(len(base_keys),len(labels))]
         canvas.delete("all")
         # Draw every available heading, not just the original seven. New
@@ -887,7 +890,7 @@ class App(tk.Tk):
         canvas.configure(scrollregion=(0,0,max(total,canvas.winfo_width()),canvas.winfo_height()))
         self._draw_column_letters(name)
     def _draw_column_letters(self,name):
-        """Draw A-G using the worker grid's real column positions."""
+        """Draw A-H using the worker grid's real column positions."""
         canvas=self.pages.get(name+"_letter_canvas")
         sheet=self.pages.get(name+"_tree")
         if canvas is None or sheet is None:return
@@ -895,8 +898,8 @@ class App(tk.Tk):
         positions=list(sheet.MT.col_positions)
         selected=set(getattr(self,"_vcore_selected_body_columns",{}).get(name,set()))
         if getattr(self,"_vcore_selection_kind",{}).get(name)=="all":
-            selected=set(range(7))
-        for idx,letter in enumerate(("A","B","C","D","E","F","G")):
+            selected=set(range(8))
+        for idx,letter in enumerate(("A","B","C","D","E","F","G","H")):
             if idx+1>=len(positions):break
             left,right=positions[idx],positions[idx+1]
             fill="#315A86" if idx in selected else "#303030"
@@ -911,13 +914,13 @@ class App(tk.Tk):
         if sheet is None:return None
         try:
             positions=list(sheet.MT.col_positions)
-            return next((i for i in range(min(7,len(positions)-1))
+            return next((i for i in range(min(8,len(positions)-1))
                          if positions[i]<=x<positions[i+1]),None)
         except (tk.TclError,AttributeError,IndexError,TypeError):
             return None
     def _select_header_columns(self,name,col,extend=False,add=False):
         """Select only the visible heading cells; never include worker data rows."""
-        if col is None or not 0<=col<7:return
+        if col is None or not 0<=col<8:return
         selected=getattr(self,"_vcore_selected_headers",{})
         current=set(selected.get(name,set()))
         anchors=getattr(self,"_vcore_header_anchor",{})
@@ -1189,7 +1192,7 @@ class App(tk.Tk):
         if sheet:sheet.select_all()
 
     def _select_sheet_column(self,name,col,add=False,extend=False):
-        if col is None or not 0<=col<7:return
+        if col is None or not 0<=col<8:return
         selected=getattr(self,"_vcore_selected_headers",{})
         current=set(selected.get(name,set()))
         anchor=getattr(self,"_vcore_header_anchor",{}).get(name,col)
@@ -1205,7 +1208,7 @@ class App(tk.Tk):
         self._vcore_header_anchor[name]=anchor
         self._vcore_selection_kind=getattr(self,"_vcore_selection_kind",{})
         self._vcore_selection_kind[name]="column"
-        # Keep the A-G letter strip state distinct from heading-only selection.
+        # Keep the A-H letter strip state distinct from heading-only selection.
         self._vcore_selected_body_columns=getattr(self,"_vcore_selected_body_columns",{})
         self._vcore_selected_body_columns[name]=set(current)
         sheet=self.pages.get(name+"_tree")
@@ -1264,7 +1267,7 @@ class App(tk.Tk):
 
     def rename_sheet_heading(self,name,col):
         sheet=self.pages.get(name+"_tree")
-        if sheet is None or not 0<=col<7:return
+        if sheet is None or not 0<=col<8:return
         labels=list(sheet.headers())
         old=str(labels[col] or "")
         value=simpledialog.askstring("Rename column heading","Enter a new heading:",initialvalue=old,parent=self)
@@ -1413,7 +1416,7 @@ class App(tk.Tk):
         else:
             selected_cells = set(cells if cells is not None else self._ribbon_cells(name))
             if not selected_cells and targets.get("rows"):
-                selected_cells = {(r, c) for r in targets["rows"] for c in range(7)}
+                selected_cells = {(r, c) for r in targets["rows"] for c in range(8)}
             if not selected_cells and targets.get("columns"):
                 selected_cells = {(r, c) for r in range(len(row_ids)) for c in targets["columns"]}
             if not selected_cells:
@@ -1544,7 +1547,7 @@ class App(tk.Tk):
             else:
                 selected_cells = set(cells if cells is not None else self._ribbon_cells(name))
                 if not selected_cells and targets.get("rows"):
-                    selected_cells = {(r, c) for r in targets["rows"] for c in range(7)}
+                    selected_cells = {(r, c) for r in targets["rows"] for c in range(8)}
                 if not selected_cells and targets.get("columns"):
                     selected_cells = {(r, c) for r in range(len(row_ids)) for c in targets["columns"]}
                 if not selected_cells:
@@ -1784,7 +1787,7 @@ class App(tk.Tk):
         for dr,line in enumerate(matrix):
             for dc,value in enumerate(line):
                 r=start_row+dr;c=start_col+dc
-                if r<max_rows and c<7:updates[(r,c)]=value
+                if r<max_rows and c<8:updates[(r,c)]=value
         count=self._ribbon_write_cells(name,updates)
         messagebox.showinfo("Paste",f"Pasted {count} cell value(s).",parent=self)
 
@@ -1826,7 +1829,7 @@ class App(tk.Tk):
             if not cols and current:cols={current.column}
         if rows:cells.update((r,c) for r in rows for c in range(1,7))
         if cols:cells.update((r,c) for r in range(len(row_ids)) for c in cols if c>0)
-        cells={(r,c) for r,c in cells if 0<=r<len(row_ids) and 0<c<7}
+        cells={(r,c) for r,c in cells if 0<=r<len(row_ids) and 0<c<8}
         if not cells:
             messagebox.showinfo("Clear","Select a row, column or cell first.",parent=self);return
         count=self._ribbon_write_cells(name,{cell:"" for cell in cells})
@@ -1854,7 +1857,7 @@ class App(tk.Tk):
     def ribbon_change_font_size(self,name,step):
         targets=self._selection_targets(name)
         if targets.get("headers"):
-            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            keys=("sl","badge","name","ppt_no","nat","cat","agent","status")
             for idx in targets["headers"]:
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,keys[idx])).fetchone()
                 style=json.loads(row["style_json"] or "{}") if row else {}
@@ -2001,23 +2004,23 @@ class App(tk.Tk):
         kind=getattr(self,"_vcore_selection_kind",{}).get(name)
         if kind=="all":
             empty["rows"]=list(range(len(self.ledger_row_ids.get(name,[]))))
-            empty["columns"]=list(range(7))
+            empty["columns"]=list(range(8))
             return empty
         if kind=="header":
-            empty["headers"]=sorted(c for c in getattr(self,"_vcore_selected_headers",{}).get(name,set()) if 0<=c<7)
+            empty["headers"]=sorted(c for c in getattr(self,"_vcore_selected_headers",{}).get(name,set()) if 0<=c<8)
             return empty
         if kind=="range":
             empty["include_headers"]=True
         row_count=len(self.ledger_row_ids.get(name,[]))
         rows=sorted(r for r in sheet.get_selected_rows() if 0<=r<row_count)
-        cols=sorted(c for c in sheet.get_selected_columns() if 0<=c<7)
+        cols=sorted(c for c in sheet.get_selected_columns() if 0<=c<8)
         if kind=="row" and rows:empty["rows"]=rows;return empty
         if cols and not rows:empty["columns"]=cols;return empty
         if rows and not cols:empty["rows"]=rows;return empty
-        cells=sorted((r,c) for r,c in sheet.get_selected_cells() if 0<=r<row_count and 0<=c<7)
+        cells=sorted((r,c) for r,c in sheet.get_selected_cells() if 0<=r<row_count and 0<=c<8)
         if not cells:
             current=sheet.get_currently_selected()
-            if current and 0<=current.row<row_count and 0<=current.column<7:
+            if current and 0<=current.row<row_count and 0<=current.column<8:
                 cells=[(current.row,current.column)]
         empty["cells"]=cells
         return empty
@@ -2026,7 +2029,7 @@ class App(tk.Tk):
         if sheet is None:return
         targets=self._selection_targets(name)
         if targets.get("headers"):
-            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            keys=("sl","badge","name","ppt_no","nat","cat","agent","status")
             for idx in targets["headers"]:
                 col=keys[idx]
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
@@ -2047,7 +2050,7 @@ class App(tk.Tk):
             self.c.commit()
         elif targets["columns"]:
             for idx in targets["columns"]:
-                col=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                col=("sl","badge","name","ppt_no","nat","cat","agent","status")[idx]
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
                 style=json.loads(row["style_json"]) if row else {}
                 style["fill" if key=="fill" else "foreground"]=value
@@ -2060,7 +2063,7 @@ class App(tk.Tk):
         else:
             for r,cidx in targets["cells"]:
                 if r>=len(row_ids):continue
-                wid=row_ids[r]; col=("sl","badge","name","ppt_no","nat","cat","agent")[cidx]
+                wid=row_ids[r]; col=("sl","badge","name","ppt_no","nat","cat","agent","status")[cidx]
                 row=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
                 style=json.loads(row["style_json"]) if row else {}
                 style["fill" if key=="fill" else "foreground"]=value
@@ -2079,7 +2082,7 @@ class App(tk.Tk):
                 sheet.highlight_rows([idx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
         elif targets["columns"]:
             for idx in targets["columns"]:
-                col=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                col=("sl","badge","name","ppt_no","nat","cat","agent","status")[idx]
                 saved=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,col)).fetchone()
                 style=json.loads(saved["style_json"] or "{}") if saved else {}
                 sheet.highlight_columns([idx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
@@ -2087,7 +2090,7 @@ class App(tk.Tk):
         else:
             for r,cidx in targets["cells"]:
                 if r>=len(row_ids):continue
-                wid=row_ids[r];col=("sl","badge","name","ppt_no","nat","cat","agent")[cidx]
+                wid=row_ids[r];col=("sl","badge","name","ppt_no","nat","cat","agent","status")[cidx]
                 saved=self.c.execute("SELECT style_json FROM cell_styles WHERE view_name=? AND worker_id=? AND column_key=?",(name,wid,col)).fetchone()
                 style=json.loads(saved["style_json"] or "{}") if saved else {}
                 sheet.highlight_cells(cells=[(r,cidx)],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
@@ -2098,7 +2101,7 @@ class App(tk.Tk):
         if sheet is None:return
         targets=self._selection_targets(name)
         if targets.get("headers"):
-            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            keys=("sl","badge","name","ppt_no","nat","cat","agent","status")
             for idx in targets["headers"]:
                 key=keys[idx]
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
@@ -2111,7 +2114,7 @@ class App(tk.Tk):
         if targets["columns"]:
             # Heading formatting is stored per selected column and survives refresh/restart.
             for idx in targets["columns"]:
-                key=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                key=("sl","badge","name","ppt_no","nat","cat","agent","status")[idx]
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
                 style=json.loads(row["style_json"] or "{}") if row else {}
                 if font is not None:style["header_font"]=font
@@ -2134,7 +2137,7 @@ class App(tk.Tk):
     def _toggle_row_flag(self,name,flag):
         targets=self._selection_targets(name)
         if targets.get("headers"):
-            keys=("sl","badge","name","ppt_no","nat","cat","agent")
+            keys=("sl","badge","name","ppt_no","nat","cat","agent","status")
             for idx in targets["headers"]:
                 key=keys[idx]
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
@@ -2147,7 +2150,7 @@ class App(tk.Tk):
             self.c.commit();self._draw_header_workspace(name);return
         if targets["columns"]:
             for idx in targets["columns"]:
-                key=("sl","badge","name","ppt_no","nat","cat","agent")[idx]
+                key=("sl","badge","name","ppt_no","nat","cat","agent","status")[idx]
                 row=self.c.execute("SELECT anchor,style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,key)).fetchone()
                 style=json.loads(row["style_json"] or "{}") if row else {}
                 style[flag]=not bool(style.get(flag,False))
@@ -2173,7 +2176,7 @@ class App(tk.Tk):
         if sheet is None:return
         targets=self._selection_targets(name)
         row_ids=self.ledger_row_ids.get(name,[])
-        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        keys=("sl","badge","name","ppt_no","nat","cat","agent","status")
         changed=False
         if targets["rows"]:
             # Row selection is the strongest range action: persist on the row
@@ -2245,7 +2248,7 @@ class App(tk.Tk):
         if mt is None:return
         row_ids=self.ledger_row_ids.get(name,[])
         if not row_ids:return
-        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        keys=("sl","badge","name","ppt_no","nat","cat","agent","status")
         styles={}
         for ridx,wid in enumerate(row_ids):
             row=self.c.execute("SELECT style_json FROM row_styles WHERE worker_id=?",(wid,)).fetchone()
@@ -2296,7 +2299,7 @@ class App(tk.Tk):
         if sheet is None:return
         targets=self._selection_targets(name)
         row_ids=self.ledger_row_ids.get(name,[])
-        keys=("sl","badge","name","ppt_no","nat","cat","agent")
+        keys=("sl","badge","name","ppt_no","nat","cat","agent","status")
         if targets.get("headers"):
             for idx in targets["headers"]:
                 col=keys[idx]
@@ -2392,8 +2395,8 @@ class App(tk.Tk):
         columns=[
             ("sl","SL",None,65),("badge","BADGE","BADGE",120),
             ("name","NAME","NAME",240),("ppt_no","PPT NO","PASSPORT",180),
-            ("nat","NAT","NAT",130),("cat","CAT","CATEGORY",130),
-            ("agent","AGENT","AGENT",190),
+            ("nat","NAT","NAT",130),("cat","CATEGORY","CATEGORY",150),
+            ("agent","AGENT","AGENT",170),("status","STATUS","STATUS",130),
         ]
         headers=[item[1] for item in columns]
         term=self.pages[name+"_search"].get().strip().casefold()
@@ -2459,7 +2462,7 @@ class App(tk.Tk):
                 sheet.highlight_rows([ridx],bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
             if style.get("align"):
                 sheet.align_rows(rows=[ridx],align=style["align"],redraw=False)
-        key_to_idx={"sl":0,"badge":1,"name":2,"ppt_no":3,"nat":4,"cat":5,"agent":6}
+        key_to_idx={"sl":0,"badge":1,"name":2,"ppt_no":3,"nat":4,"cat":5,"agent":6,"status":7}
         for col,anchor,style_json in self.c.execute("SELECT column_key,anchor,style_json FROM column_styles WHERE view_name=?",(name,)).fetchall():
             idx=key_to_idx.get(col)
             if idx is None:continue
