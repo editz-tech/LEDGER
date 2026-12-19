@@ -46,21 +46,31 @@ jobs:
           if (-not (Test-Path (Join-Path $fontDir "OFL.txt")) -or (Get-Item (Join-Path $fontDir "OFL.txt")).Length -lt 1000) { throw "The official JetBrains Mono OFL licence could not be downloaded." }
       - name: Build portable executable
         run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --add-data "assets/fonts;assets/fonts" main.py
-      - name: Create SHA256 manifest
+      - name: Scan portable application with Microsoft Defender
         shell: pwsh
         run: |
           $root = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING LEDGER PRO"
-          $manifest = Join-Path $root "SHA256SUMS.txt"
-          Get-ChildItem -Path $root -Recurse -File |
-            Where-Object { $_.FullName -ne $manifest } |
-            ForEach-Object {
-              $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
-              $relative = $_.FullName.Substring($root.Length + 1)
-              "$($hash.Hash.ToLower())  $relative"
-            } | Set-Content -LiteralPath $manifest -Encoding ascii
-      - name: Upload portable folder
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (-not (Test-Path $mp)) { $mp = "$env:ProgramData\Microsoft\Windows Defender\Platform" }
+          if (Test-Path $mp -PathType Container) {
+            $mp = Get-ChildItem $mp -Filter MpCmdRun.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not (Test-Path $mp)) { throw "Microsoft Defender command-line scanner was not found." }
+          & $mp -Scan -ScanType 3 -File $root
+          if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender reported a detection or scan error. Review the job log before distribution." }
+      - name: Create ZIP and SHA256 manifest
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING LEDGER PRO"
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING_LEDGER_PRO_PORTABLE.zip"
+          Compress-Archive -Path (Join-Path $root "*") -DestinationPath $zip -CompressionLevel Optimal -Force
+          $hash = Get-FileHash -LiteralPath $zip -Algorithm SHA256
+          "$($hash.Hash.ToLower())  HIRING_LEDGER_PRO_PORTABLE.zip" | Set-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "dist/SHA256SUMS.txt") -Encoding ascii
+      - name: Upload portable ZIP and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: HIRING_LEDGER_PRO_PORTABLE
-          path: dist/HIRING LEDGER PRO/
+          name: HIRING_LEDGER_PRO_PORTABLE_UNSIGNED
+          path: |
+            dist/HIRING_LEDGER_PRO_PORTABLE.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error
