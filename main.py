@@ -215,12 +215,14 @@ class App(tk.Tk):
         except Exception:
             tk.Label(self.header,text="V-CORE",bg="#000000",fg="#FFFFFF",font=(APP_FONT,25,"bold")).pack(side="left",anchor="w")
         right=tk.Frame(self.header,bg="#000000"); right.pack(side="right",fill="y")
-        # Header navigation and ADMIN share one consistent raised-button style.
-        tk.Button(right,text="ADMIN",command=self.admin_login,bg="#292929",fg="#FFFFFF",
+        # Fixed pixel-sized wrapper makes ADMIN exactly match every navigation control.
+        admin_slot=tk.Frame(right,bg="#000000",width=112,height=42)
+        admin_slot.pack(side="right",anchor="e",pady=(25,0),padx=(0,2))
+        admin_slot.pack_propagate(False)
+        tk.Button(admin_slot,text="ADMIN",command=self.admin_login,bg="#292929",fg="#FFFFFF",
                   activebackground="#505050",activeforeground="#FFFFFF",relief="raised",bd=2,
                   highlightbackground="#858585",highlightthickness=1,
-                  font=(APP_FONT,9,"bold"),width=10,height=2,cursor="hand2").pack(
-                      side="right",anchor="e",pady=(25,0),padx=(0,2))
+                  font=(APP_FONT,9,"bold"),cursor="hand2").pack(fill="both",expand=True)
         self.nav=tk.Frame(self.header,bg="#000000")
         self.nav.pack(side="right",fill="y",padx=(0,12))
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
@@ -248,34 +250,55 @@ class App(tk.Tk):
         self.show_page("DASHBOARD")
     def build_navigation(self):
         for child in self.nav.winfo_children(): child.destroy()
+
+        # Every top navigation control uses the same fixed 112 x 42 px slot.
+        slot_width=112
+        slot_height=42
+        def add_slot(widget):
+            holder=tk.Frame(self.nav,bg="#000000",width=slot_width,height=slot_height)
+            holder.pack(side="left",padx=(0,6),pady=(25,0))
+            holder.pack_propagate(False)
+            widget.pack(fill="both",expand=True)
+            return widget
+
+        def button_style():
+            return dict(bg="#292929",fg="#FFFFFF",activebackground="#505050",
+                        activeforeground="#FFFFFF",relief="raised",bd=2,
+                        highlightbackground="#858585",highlightthickness=1,
+                        font=(APP_FONT,9,"bold"),cursor="hand2")
+
         def nav_button(label,target):
             command=self.edit_worker if target=="__EDIT_SELECTED_WORKER__" else lambda n=target:self.show_page(n)
-            tk.Button(self.nav,text=label,command=command,bg="#292929",fg="#FFFFFF",
-                      activebackground="#505050",activeforeground="#FFFFFF",relief="raised",bd=2,
-                      highlightbackground="#858585",highlightthickness=1,
-                      font=(APP_FONT,9,"bold"),width=10,height=2,cursor="hand2").pack(
-                          side="left",padx=(0,6),pady=(25,0))
+            widget=tk.Button(self.nav,text=label,command=command,**button_style())
+            add_slot(widget)
+
         nav_button("DASHBOARD","DASHBOARD")
         nav_button("CORE","CORE")
-        agents=tk.Menubutton(self.nav,text="AGENTS  ▾",bg="#292929",fg="#FFFFFF",
-                             activebackground="#505050",activeforeground="#FFFFFF",relief="raised",bd=2,
-                             highlightbackground="#858585",highlightthickness=1,
-                             font=(APP_FONT,9,"bold"),width=10,height=2,cursor="hand2")
-        menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
+
+        agents=tk.Menubutton(self.nav,text="AGENTS  ▾",**button_style())
+        menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",
+                     activebackground="#3A3A3A",activeforeground="#FFFFFF")
         menu.add_command(label="ADD",command=self.add_agent)
         menu.add_command(label="AGENT LIST",command=self.open_agent_list)
         menu.add_separator()
         for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
-            name=row["name"]; menu.add_command(label=name,command=lambda n=name:self.show_page(n))
-        agents.configure(menu=menu); agents.pack(side="left",padx=(0,6),pady=(25,0))
-        tk.Button(self.nav,text="+ ADD",command=self.add_worker,bg="#292929",fg="#FFFFFF",activebackground="#505050",activeforeground="#FFFFFF",relief="raised",bd=2,highlightbackground="#858585",highlightthickness=1,font=(APP_FONT,9,"bold"),width=10,height=2,cursor="hand2").pack(side="left",padx=(0,6),pady=(25,0))
+            name=row["name"]
+            menu.add_command(label=name,command=lambda n=name:self.show_page(n))
+        agents.configure(menu=menu)
+        add_slot(agents)
+
+        add_worker=tk.Button(self.nav,text="+ ADD",command=self.add_worker,**button_style())
+        add_slot(add_worker)
         nav_button("EDIT","__EDIT_SELECTED_WORKER__")
-        more=tk.Menubutton(self.nav,text="MORE  ▾",bg="#292929",fg="#FFFFFF",activebackground="#505050",activeforeground="#FFFFFF",relief="raised",bd=2,highlightbackground="#858585",highlightthickness=1,font=(APP_FONT,9,"bold"),width=10,height=2,cursor="hand2")
-        more_menu=tk.Menu(more,tearoff=0,bg="#171717",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF")
+
+        more=tk.Menubutton(self.nav,text="MORE  ▾",**button_style())
+        more_menu=tk.Menu(more,tearoff=0,bg="#171717",fg="#FFFFFF",
+                          activebackground="#3A3A3A",activeforeground="#FFFFFF")
         more_menu.add_command(label="IMPORT",command=self.import_excel)
         more_menu.add_command(label="EXPORT",command=self.export_csv)
         more_menu.add_command(label="ARCHIVE",command=self.archive_worker)
-        more.configure(menu=more_menu); more.pack(side="left",padx=(0,6),pady=(25,0))
+        more.configure(menu=more_menu)
+        add_slot(more)
 
     def show_page(self,name):
         page=self.pages.get(name)
