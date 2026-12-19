@@ -215,15 +215,8 @@ class App(tk.Tk):
         except Exception:
             tk.Label(self.header,text="V-CORE",bg="#000000",fg="#FFFFFF",font=(APP_FONT,25,"bold")).pack(side="left",anchor="w")
         right=tk.Frame(self.header,bg="#000000"); right.pack(side="right",fill="y")
-        searchrow=tk.Frame(right,bg="#000000"); searchrow.pack(anchor="e",pady=(29,0))
-        self.global_search_var=tk.StringVar()
-        search=tk.Entry(searchrow,textvariable=self.global_search_var,bg="#FFFFFF",fg="#000000",insertbackground="#000000",relief="solid",bd=1,font=(APP_FONT,11),width=32)
-        search.pack(side="left",ipady=8,padx=(0,9))
-        search.insert(0,"Search name / badge / passport...")
-        search.bind("<FocusIn>",lambda e: search.delete(0,"end") if search.get()=="Search name / badge / passport..." else None)
-        search.bind("<Return>",lambda e:self.run_global_search())
-        tk.Button(searchrow,text="SEARCH",command=self.run_global_search,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),padx=11,pady=8,cursor="hand2").pack(side="left",padx=(0,9))
-        tk.Button(searchrow,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),padx=13,pady=8,cursor="hand2").pack(side="left")
+        # Keep ADMIN in the top-right header; global search now lives in the CORE toolbar.
+        tk.Button(right,text="ADMIN",command=self.admin_login,bg="#202020",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),padx=13,pady=8,cursor="hand2").pack(side="right",anchor="e",pady=(29,0))
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
         self.nav=tk.Frame(self,bg="#000000"); self.nav.pack(fill="x",padx=26,pady=(14,10))
         # Shared section heading occupies the former blank options row.
@@ -494,8 +487,9 @@ class App(tk.Tk):
     def _build_format_toolbar(self,name,bar):
         # The toolbar is intentionally limited to the two requested groups.
         # Equal grid weights make both groups share the full available width.
-        bar.grid_columnconfigure(0,weight=1,uniform="toolbar_groups")
-        bar.grid_columnconfigure(1,weight=1,uniform="toolbar_groups")
+        bar.grid_columnconfigure(0,weight=5,uniform="toolbar_groups")
+        bar.grid_columnconfigure(1,weight=5,uniform="toolbar_groups")
+        bar.grid_columnconfigure(2,weight=4,uniform="toolbar_groups")
         bar.grid_rowconfigure(0,weight=1)
         font_group=self._ribbon_group(bar,"FONT",0)
         self._ribbon_btn(font_group,"Font",lambda:self._format_menu(name,"font"))
@@ -514,6 +508,21 @@ class App(tk.Tk):
         self._ribbon_btn(alignment_group,"Top Align",lambda:self._set_vertical_alignment(name,"top"))
         self._ribbon_btn(alignment_group,"Middle Align",lambda:self._set_vertical_alignment(name,"middle"))
         self._ribbon_btn(alignment_group,"Bottom Align",lambda:self._set_vertical_alignment(name,"bottom"))
+        search_group=self._ribbon_group(bar,"SEARCH",2)
+        search_row=tk.Frame(search_group,bg="#111111")
+        search_row.pack(fill="both",expand=True,padx=7,pady=(5,2))
+        self.global_search_var=tk.StringVar()
+        search_entry=tk.Entry(search_row,textvariable=self.global_search_var,
+                              bg="#FFFFFF",fg="#000000",insertbackground="#000000",
+                              relief="solid",bd=1,font=(APP_FONT,10))
+        search_entry.pack(side="left",fill="x",expand=True,ipady=7,padx=(0,6))
+        search_entry.insert(0,"Name / badge / passport")
+        search_entry.bind("<FocusIn>",lambda e,w=search_entry: w.delete(0,"end") if w.get()=="Name / badge / passport" else None)
+        search_entry.bind("<Return>",lambda e:self.run_global_search())
+        tk.Button(search_row,text="SEARCH",command=self.run_global_search,
+                  bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                  activeforeground="#FFFFFF",relief="solid",bd=1,
+                  font=(APP_FONT,9),padx=10,pady=7,cursor="hand2").pack(side="left")
 
     def _ribbon_field_map(self):
         return (None,"BADGE","NAME","PASSPORT","NAT","CATEGORY","AGENT","STATUS")
