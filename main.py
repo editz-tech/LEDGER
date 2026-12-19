@@ -3606,9 +3606,6 @@ class App(tk.Tk):
         tk.Label(toolbar, text="DRAG TO SELECT • CTRL+C COPY",
                  bg="#000000", fg="#AFAFAF", font=(APP_FONT, 7)).pack(side="left", padx=8)
 
-        actions = tk.Frame(outer, bg="#000000")
-        actions.pack(fill="x")
-
         def delete_selected_agent():
             selected_rows = set()
             try:
