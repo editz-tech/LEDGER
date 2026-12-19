@@ -3610,46 +3610,71 @@ class App(tk.Tk):
         actions.pack(fill="x")
 
         def delete_selected_agent():
+            selected_rows = set()
+            try:
+                selected_rows.update(int(r) for r in sheet.get_selected_rows())
+            except Exception:
+                pass
+            try:
+                selected_rows.update(int(r) for r, _c in sheet.get_selected_cells())
+            except Exception:
+                pass
             current = sheet.get_currently_selected()
-            if not current or not 0 <= current.row < len(rows):
-                messagebox.showwarning("Select agent", "Select an agent row before deleting.", parent=win)
+            if not selected_rows and current is not None:
+                selected_rows.add(int(current.row))
+            selected_rows = sorted(r for r in selected_rows if 0 <= r < len(rows))
+            if not selected_rows:
+                messagebox.showwarning("Select agent", "Select one or more agent rows before deleting.", parent=win)
                 return
-            name = rows[current.row]["name"]
-            linked = self.c.execute(
-                "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
-                "JOIN values_store v ON v.worker_id=w.id "
-                "JOIN fields f ON f.id=v.field_id "
-                "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
-                (name,)
-            ).fetchone()["n"]
-            prompt = ("Delete the agent profile and agent name '" + name + "'?\\n\\n" +
-                      str(linked) + " saved worker record(s) are linked to this agent.\\n\\n" +
-                      "Worker records, photos, resumes, and all saved worker details will NOT be deleted. " +
-                      "Existing AGENT field values will remain unchanged.")
-            if not messagebox.askyesno("Confirm agent deletion", prompt, parent=win):
+            names = list(dict.fromkeys(rows[r]["name"] for r in selected_rows))
+            linked_total = 0
+            for name in names:
+                linked_total += self.c.execute(
+                    "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
+                    "JOIN values_store v ON v.worker_id=w.id "
+                    "JOIN fields f ON f.id=v.field_id "
+                    "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
+                    (name,)
+                ).fetchone()["n"]
+            preview = "\\n".join("• " + name for name in names[:12])
+            if len(names) > 12:
+                preview += "\\n… and " + str(len(names)-12) + " more"
+            prompt = ("Permanently delete " + str(len(names)) + " selected agent profile(s)?\\n\\n" +
+                      preview + "\\n\\n" + str(linked_total) +
+                      " worker record(s) are linked to these agents.\\n\\n" +
+                      "Only agent profiles will be deleted. Worker records, photos, resumes, and saved worker details will remain. " +
+                      "Existing AGENT field values will remain unchanged. This action cannot be undone.")
+            if not messagebox.askyesno("Confirm permanent agent deletion", prompt, parent=win):
                 return
-            self.c.execute("DELETE FROM agents WHERE name=?", (name,))
-            self.c.execute("INSERT OR REPLACE INTO deleted_agents(name,deleted_at) VALUES(?,?)",
-                           (name, datetime.now().isoformat(timespec="seconds")))
-            add_audit(self.c, "DELETE AGENT PROFILE", name + "; preserved " + str(linked) + " worker record(s)")
-            self.c.commit()
-            agent_page = self.pages.pop(name, None)
-            if agent_page is not None:
-                try:
-                    self.nb.forget(agent_page)
-                    agent_page.destroy()
-                except (tk.TclError, AttributeError):
-                    pass
-            if getattr(self, "current_view", None) == name:
-                self.show_page("DASHBOARD")
-            for key in list(self.pages):
-                if key.startswith(name + "_"): self.pages.pop(key, None)
-            self.build_navigation()
-            self.refresh_all()
-            load_agent_rows()
-            messagebox.showinfo("Agent deleted",
-                                "Agent profile '" + name + "' was deleted. All " + str(linked) +
-                                " linked worker record(s) remain saved.", parent=win)
+            try:
+                for name in names:
+                    self.c.execute("DELETE FROM agents WHERE name=?", (name,))
+                    self.c.execute("INSERT OR REPLACE INTO deleted_agents(name,deleted_at) VALUES(?,?)",
+                                   (name, datetime.now().isoformat(timespec="seconds")))
+                    add_audit(self.c, "DELETE AGENT PROFILE", name + "; linked worker records preserved")
+                    agent_page = self.pages.pop(name, None)
+                    if agent_page is not None:
+                        try:
+                            self.nb.forget(agent_page)
+                            agent_page.destroy()
+                        except (tk.TclError, AttributeError):
+                            pass
+                    for key in list(self.pages):
+                        if key.startswith(name + "_"):
+                            self.pages.pop(key, None)
+                self.c.commit()
+                if getattr(self, "current_view", None) in names:
+                    self.show_page("DASHBOARD")
+                self.build_navigation()
+                self.refresh_all()
+                load_agent_rows()
+                messagebox.showinfo("Agents deleted",
+                                    str(len(names)) + " agent profile(s) permanently deleted. " +
+                                    str(linked_total) + " linked worker record(s) remain saved.",
+                                    parent=win)
+            except Exception as exc:
+                self.c.rollback()
+                messagebox.showerror("Delete failed", str(exc), parent=win)
 
         def load_agent_rows():
             nonlocal rows
