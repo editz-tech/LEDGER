@@ -859,25 +859,31 @@ class App(tk.Tk):
         for idx in range(min(len(labels),len(positions)-1)):
             row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,keys[idx])).fetchone()
             style=json.loads(row["style_json"] or "{}") if row else {}
-            fill=style.get("header_fill","#292929");fg=style.get("header_foreground","#FFFFFF")
+            # Use a consistent metallic raised treatment for every heading.
+            # Do not let older locally-saved flat header colours mask the new theme.
+            fill="#303030";fg="#FFFFFF"
             if idx in selected:fill="#294F7D";fg="#FFFFFF"
             left,right=positions[idx],positions[idx+1]
             width=max(1,right-left)
             height=max(1,canvas.winfo_height())
-            # Layered charcoal cell with subtle silver bevel: brighter top edge,
-            # dark lower edge, and a fine divider between heading cells.
-            canvas.create_rectangle(left,0,right,height,fill=fill,outline="#A0A0A0",width=1)
+            # Dark metallic face with a clearly visible silver bevel:
+            # bright top/left edges and darker bottom/right edges create depth.
+            canvas.create_rectangle(left,0,right,height,fill=fill,outline="#B0B0B0",width=1)
             if idx not in selected:
-                canvas.create_line(left+1,1,right-1,1,fill="#B8B8B8",width=1)
-                canvas.create_line(left+1,2,left+1,height-2,fill="#777777",width=1)
-                canvas.create_line(left+1,height-2,right-1,height-2,fill="#080808",width=2)
-                canvas.create_line(right-2,2,right-2,height-2,fill="#111111",width=1)
-            font=(style.get("header_font",APP_FONT),int(style.get("header_size",11)),style.get("header_weight","bold"))
-            if style.get("header_italic"):font=(font[0],font[1],"italic" if font[2]=="normal" else "bold italic")
+                canvas.create_rectangle(left+2,2,right-2,max(3,height-3),
+                                        fill="#303030",outline="#555555",width=1)
+                canvas.create_rectangle(left+3,3,right-3,min(height-4,10),
+                                        fill="#414141",outline="")
+                canvas.create_line(left+1,1,right-1,1,fill="#E0E0E0",width=2)
+                canvas.create_line(left+1,2,left+1,height-2,fill="#A8A8A8",width=2)
+                canvas.create_line(left+2,height-2,right-1,height-2,fill="#101010",width=3)
+                canvas.create_line(right-2,2,right-2,height-2,fill="#151515",width=2)
+            font=(style.get("header_font",APP_FONT),max(11,int(style.get("header_size",11))),"bold")
+            if style.get("header_italic"):font=(font[0],font[1],"bold italic")
             align=style.get("header_align","center");anchor={"w":"w","left":"w","e":"e","right":"e"}.get(align,"center")
             tx=left+8 if anchor=="w" else (right-8 if anchor=="e" else (left+right)/2)
             canvas.create_text(tx,height/2,text=str(labels[idx] or ""),fill=fg,font=font,anchor=anchor,width=max(20,width-14))
-        total=positions[min(7,len(positions)-1)] if len(positions)>1 else canvas.winfo_width()
+        total=positions[-1] if len(positions)>1 else canvas.winfo_width()
         canvas.configure(scrollregion=(0,0,max(total,canvas.winfo_width()),canvas.winfo_height()))
         self._draw_column_letters(name)
     def _draw_column_letters(self,name):
