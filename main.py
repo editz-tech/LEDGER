@@ -356,7 +356,7 @@ class App(tk.Tk):
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,10))
         self.pages[name+"_cards"]=cards
         tk.Frame(f,bg="#444444",height=1).pack(fill="x",pady=(0,5))
-        toolbar=tk.Frame(f,bg="#D9D9A8",highlightbackground="#777755",highlightthickness=1,bd=0)
+        toolbar=tk.Frame(f,bg="#080808",highlightbackground="#555555",highlightthickness=1,bd=0)
         self.pages[name+"_format_toolbar"]=toolbar
         self._build_format_toolbar(name,toolbar)
         toolbar.pack(fill="x",padx=0,pady=(0,7))
@@ -476,14 +476,17 @@ class App(tk.Tk):
         self.title(APP_NAME + ("  |  "+text if text else ""))
 
     def _ribbon_group(self,bar,title):
-        group=tk.Frame(bar,bg="#D9D9A8",padx=3,pady=1)
+        group=tk.Frame(bar,bg="#101010",highlightbackground="#444444",
+                       highlightthickness=1,padx=3,pady=1)
         group.pack(side="left",fill="y",padx=2,pady=2)
-        tk.Label(group,text=title,bg="#D9D9A8",fg="#555533",font=(APP_FONT,7)).pack(side="bottom")
+        tk.Label(group,text=title,bg="#101010",fg="#FFFFFF",
+                 font=(APP_FONT,7,"bold")).pack(side="bottom")
         return group
 
     def _ribbon_btn(self,parent,text,command):
-        tk.Button(parent,text=text,command=command,bg="#ECECCB",fg="#222222",
-                  activebackground="#FFF7A8",relief="flat",bd=0,
+        tk.Button(parent,text=text,command=command,bg="#242424",fg="#FFFFFF",
+                  activebackground="#444444",activeforeground="#FFFFFF",
+                  relief="solid",bd=1,highlightbackground="#555555",
                   font=(APP_FONT,8),padx=5,pady=4,cursor="hand2").pack(side="left",padx=1,pady=2)
 
     def _build_format_toolbar(self,name,bar):
