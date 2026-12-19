@@ -3704,14 +3704,10 @@ class App(tk.Tk):
             resize_agent_table()
             vertical_styles.clear()
 
-        tk.Button(actions, text="DELETE SELECTED AGENT", command=delete_selected_agent,
-                  bg="#FFFFFF", fg="#000000", activebackground="#E5E5E5",
-                  activeforeground="#000000", relief="solid", bd=1,
-                  font=(APP_FONT, 10, "bold"), padx=18, pady=10).pack(side="left")
-        tk.Button(actions, text="CLOSE", command=win.destroy, bg="#FFFFFF", fg="#000000",
-                  activebackground="#E5E5E5", activeforeground="#000000",
-                  relief="solid", bd=1, font=(APP_FONT, 10, "bold"),
-                  padx=18, pady=10).pack(side="right")
+        tk.Button(heading, text="DELETE AGENT", command=delete_selected_agent,
+                  bg="#292929", fg="#FFFFFF", activebackground="#444444",
+                  activeforeground="#FFFFFF", relief="solid", bd=1,
+                  font=(APP_FONT, 9, "bold"), padx=12, pady=5).pack(side="left", padx=(125, 0))
 
         win.protocol("WM_DELETE_WINDOW", win.destroy)
         def bring_agent_list_forward():
