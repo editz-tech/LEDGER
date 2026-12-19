@@ -3162,9 +3162,19 @@ class App(tk.Tk):
             except Exception:
                 self.c.rollback()
                 raise
+            # Reconcile every imported AGENT value into the master directory,
+            # rebuild navigation, and refresh every view backed by worker data.
+            self.sync_agent_directory()
+            self.build_navigation()
             self.refresh_all()
+            agent_refresh = getattr(self, "_refresh_agent_directory_view", None)
+            if callable(agent_refresh):
+                try:
+                    agent_refresh()
+                except (tk.TclError, sqlite3.Error):
+                    pass
             if count:
-                messagebox.showinfo("Import complete",f"Imported {count} worker row(s) from {Path(p).name}.\nThis workbook is now listed in MORE → DELETE IMPORTED FILE.")
+                messagebox.showinfo("Import complete",f"Imported {count} worker row(s) from {Path(p).name}.\nWorker ledgers, agent directory, countdown and other linked sections have been refreshed.")
             else:
                 messagebox.showinfo("Import complete","No worker rows were found in the selected workbook.")
         except Exception as e:
