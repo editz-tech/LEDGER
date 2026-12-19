@@ -3263,8 +3263,17 @@ class App(tk.Tk):
                 messagebox.showerror("Delete failed",str(exc),parent=win)
                 return
             removed_files=0
-            for candidate,managed_dir in ([(p,RESUMES) for p in resume_paths]+[(p,PHOTOS) for p in photo_paths]):
+            for candidate,managed_dir,table,column in (
+                [(p,RESUMES,"resumes","stored_path") for p in resume_paths]+
+                [(p,PHOTOS,"photos","path") for p in photo_paths]
+            ):
                 try:
+                    # Preserve a file if another worker or resume record still references it.
+                    if self.c.execute(
+                        f"SELECT 1 FROM {table} WHERE {column}=? LIMIT 1",
+                        (str(candidate),)
+                    ).fetchone():
+                        continue
                     resolved=candidate.resolve()
                     root=managed_dir.resolve()
                     if resolved != root and root in resolved.parents and resolved.is_file():
