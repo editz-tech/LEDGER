@@ -3050,9 +3050,7 @@ class App(tk.Tk):
 
         headers = ["AGENT NAME", "AGENCY NAME", "NATIONALITY", "CONTACT NUMBERS", "SAVED WORKERS"]
         widths = [220, 260, 180, 440, 150]  # Recalculated to fill the available window width.
-        sheet = Sheet(table_box, headers=headers, show_row_index=True,
-                      row_index_width=48, row_index_align="center",
-                      row_index_bg="#252525", row_index_fg="#FFFFFF",
+        sheet = Sheet(table_box, headers=headers, show_row_index=False,
                       theme="dark", font=(APP_FONT, 10, "normal"),
                       header_font=(APP_FONT, 10, "bold"),
                       default_column_width=180, show_vertical_grid=True,
@@ -3073,7 +3071,7 @@ class App(tk.Tk):
 
         def resize_agent_columns(event=None):
             try:
-                available = max(900, sheet.winfo_width() - 55)
+                available = max(900, sheet.winfo_width() - 12)
                 proportions = (0.20, 0.23, 0.14, 0.29, 0.14)
                 sheet.set_column_widths([int(available * p) for p in proportions])
             except (tk.TclError, ValueError):
