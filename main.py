@@ -254,12 +254,11 @@ class App(tk.Tk):
         # Every top navigation control uses the same fixed 112 x 42 px slot.
         slot_width=112
         slot_height=42
-        def add_slot(widget):
+        def make_slot():
             holder=tk.Frame(self.nav,bg="#000000",width=slot_width,height=slot_height)
             holder.pack(side="left",padx=(0,6),pady=(25,0))
             holder.pack_propagate(False)
-            widget.pack(fill="both",expand=True)
-            return widget
+            return holder
 
         def button_style():
             return dict(bg="#292929",fg="#FFFFFF",activebackground="#505050",
@@ -269,13 +268,14 @@ class App(tk.Tk):
 
         def nav_button(label,target):
             command=self.edit_worker if target=="__EDIT_SELECTED_WORKER__" else lambda n=target:self.show_page(n)
-            widget=tk.Button(self.nav,text=label,command=command,**button_style())
-            add_slot(widget)
+            holder=make_slot()
+            tk.Button(holder,text=label,command=command,**button_style()).pack(fill="both",expand=True)
 
         nav_button("DASHBOARD","DASHBOARD")
         nav_button("CORE","CORE")
 
-        agents=tk.Menubutton(self.nav,text="AGENTS  ▾",**button_style())
+        agents_holder=make_slot()
+        agents=tk.Menubutton(agents_holder,text="AGENTS  ▾",**button_style())
         menu=tk.Menu(agents,tearoff=0,bg="#171717",fg="#FFFFFF",
                      activebackground="#3A3A3A",activeforeground="#FFFFFF")
         menu.add_command(label="ADD",command=self.add_agent)
@@ -285,20 +285,21 @@ class App(tk.Tk):
             name=row["name"]
             menu.add_command(label=name,command=lambda n=name:self.show_page(n))
         agents.configure(menu=menu)
-        add_slot(agents)
+        agents.pack(fill="both",expand=True)
 
-        add_worker=tk.Button(self.nav,text="+ ADD",command=self.add_worker,**button_style())
-        add_slot(add_worker)
+        add_holder=make_slot()
+        tk.Button(add_holder,text="+ ADD",command=self.add_worker,**button_style()).pack(fill="both",expand=True)
         nav_button("EDIT","__EDIT_SELECTED_WORKER__")
 
-        more=tk.Menubutton(self.nav,text="MORE  ▾",**button_style())
+        more_holder=make_slot()
+        more=tk.Menubutton(more_holder,text="MORE  ▾",**button_style())
         more_menu=tk.Menu(more,tearoff=0,bg="#171717",fg="#FFFFFF",
                           activebackground="#3A3A3A",activeforeground="#FFFFFF")
         more_menu.add_command(label="IMPORT",command=self.import_excel)
         more_menu.add_command(label="EXPORT",command=self.export_csv)
         more_menu.add_command(label="ARCHIVE",command=self.archive_worker)
         more.configure(menu=more_menu)
-        add_slot(more)
+        more.pack(fill="both",expand=True)
 
     def show_page(self,name):
         page=self.pages.get(name)
