@@ -3083,18 +3083,48 @@ class App(tk.Tk):
         headers = ["SL", "AGENT NAME", "AGENCY NAME", "NATIONALITY", "CONTACT NUMBER", "VISA COUNT"]
         sheet = Sheet(table_box, headers=headers, show_row_index=False,
                       theme="dark", font=(APP_FONT, 10, "normal"),
-                      header_font=(APP_FONT, 10, "bold"),
+                      header_font=(APP_FONT, 11, "bold"),
                       default_column_width=180, show_vertical_grid=True,
                       show_horizontal_grid=True, table_bg="#000000",
                       table_fg="#FFFFFF", table_grid_fg="#777777",
-                      header_bg="#292929", header_fg="#FFFFFF",
-                      header_grid_fg="#AAAAAA", header_align="center",
+                      header_bg="#303030", header_fg="#FFFFFF",
+                      header_grid_fg="#B0B0B0", header_align="center",
                       table_align="left", default_row_height=42,
                       default_header_height=60)
         sheet.pack(fill="both", expand=True, padx=2, pady=2)
 
-        # Center the yellow/olive column-heading labels vertically in the
-        # header band (tksheet's header_align controls horizontal alignment).
+        # Apply the raised metallic-charcoal treatment to Agent Directory
+        # headings only. It is redrawn for every visible heading, including
+        # columns added in the future.
+        def draw_agent_header_bevel(event=None):
+            try:
+                canvas = sheet.CH
+                canvas.delete("agent_header_bevel")
+                height = max(1, canvas.winfo_height())
+                positions = list(sheet.MT.col_positions)
+                if len(positions) < 2:
+                    return
+                for left, right in zip(positions[:-1], positions[1:]):
+                    if right <= left:
+                        continue
+                    canvas.create_line(left+1, 1, right-1, 1,
+                                       fill="#E0E0E0", width=2,
+                                       tags="agent_header_bevel")
+                    canvas.create_line(left+1, 2, left+1, height-2,
+                                       fill="#A8A8A8", width=2,
+                                       tags="agent_header_bevel")
+                    canvas.create_line(left+2, height-2, right-1, height-2,
+                                       fill="#101010", width=3,
+                                       tags="agent_header_bevel")
+                    canvas.create_line(right-2, 2, right-2, height-2,
+                                       fill="#151515", width=2,
+                                       tags="agent_header_bevel")
+                canvas.tag_lower("agent_header_bevel")
+            except (tk.TclError, AttributeError, IndexError, TypeError):
+                pass
+
+        # Keep heading labels vertically centred and redraw the bevel after
+        # tksheet refreshes or resizes its header canvas.
         def center_agent_header_text(event=None):
             try:
                 header_canvas = sheet.CH
@@ -3110,6 +3140,7 @@ class App(tk.Tk):
                     delta = target_top - bounds[1]
                     if abs(delta) > 0.5:
                         header_canvas.move(item_id, 0, delta)
+                draw_agent_header_bevel()
             except (tk.TclError, AttributeError):
                 pass
 
