@@ -476,20 +476,20 @@ class App(tk.Tk):
         self.title(APP_NAME + ("  |  "+text if text else ""))
 
     def _ribbon_group(self,bar,title,column):
-        group=tk.Frame(bar,bg="#101010",highlightbackground="#444444",
-                       highlightthickness=1,padx=5,pady=3)
+        group=tk.Frame(bar,bg="#111111",highlightbackground="#777777",
+                       highlightthickness=1,padx=6,pady=4,bd=1,relief="ridge")
         group.grid(row=0,column=column,sticky="nsew",padx=3,pady=3)
-        tk.Label(group,text=title,bg="#101010",fg="#FFFFFF",
-                 font=(APP_FONT,8,"bold")).pack(side="bottom",pady=(3,0))
+        tk.Label(group,text=title,bg="#111111",fg="#E8E8E8",
+                 font=(APP_FONT,8,"bold")).pack(side="bottom",pady=(4,0))
         return group
 
     def _ribbon_btn(self,parent,text,command):
-        tk.Button(parent,text=text,command=command,bg="#242424",fg="#FFFFFF",
-                  activebackground="#444444",activeforeground="#FFFFFF",
-                  relief="solid",bd=1,highlightbackground="#555555",
-                  font=(APP_FONT,9,"bold"),padx=8,pady=8,
-                  cursor="hand2").pack(side="left",fill="both",expand=True,
-                                       padx=2,pady=2)
+        tk.Button(parent,text=text,command=command,bg="#292929",fg="#FFFFFF",
+                  activebackground="#505050",activeforeground="#FFFFFF",
+                  relief="raised",bd=2,highlightbackground="#858585",
+                  highlightthickness=1,font=(APP_FONT,9,"bold"),
+                  padx=8,pady=8,cursor="hand2").pack(
+                      side="left",fill="both",expand=True,padx=2,pady=2)
 
     def _build_format_toolbar(self,name,bar):
         # The toolbar is intentionally limited to the two requested groups.
@@ -854,16 +854,24 @@ class App(tk.Tk):
         for idx in range(min(7,len(labels),len(positions)-1)):
             row=self.c.execute("SELECT style_json FROM column_styles WHERE view_name=? AND column_key=?",(name,keys[idx])).fetchone()
             style=json.loads(row["style_json"] or "{}") if row else {}
-            fill=style.get("header_fill","#4A1E18");fg=style.get("header_foreground","#FFFFFF")
+            fill=style.get("header_fill","#292929");fg=style.get("header_foreground","#FFFFFF")
             if idx in selected:fill="#294F7D";fg="#FFFFFF"
             left,right=positions[idx],positions[idx+1]
             width=max(1,right-left)
-            canvas.create_rectangle(left,0,right,canvas.winfo_height(),fill=fill,outline="#888888",width=1)
-            font=(style.get("header_font",APP_FONT),int(style.get("header_size",10)),style.get("header_weight","bold"))
+            height=max(1,canvas.winfo_height())
+            # Layered charcoal cell with subtle silver bevel: brighter top edge,
+            # dark lower edge, and a fine divider between heading cells.
+            canvas.create_rectangle(left,0,right,height,fill=fill,outline="#A0A0A0",width=1)
+            if idx not in selected:
+                canvas.create_line(left+1,1,right-1,1,fill="#B8B8B8",width=1)
+                canvas.create_line(left+1,2,left+1,height-2,fill="#777777",width=1)
+                canvas.create_line(left+1,height-2,right-1,height-2,fill="#080808",width=2)
+                canvas.create_line(right-2,2,right-2,height-2,fill="#111111",width=1)
+            font=(style.get("header_font",APP_FONT),int(style.get("header_size",11)),style.get("header_weight","bold"))
             if style.get("header_italic"):font=(font[0],font[1],"italic" if font[2]=="normal" else "bold italic")
             align=style.get("header_align","center");anchor={"w":"w","left":"w","e":"e","right":"e"}.get(align,"center")
             tx=left+8 if anchor=="w" else (right-8 if anchor=="e" else (left+right)/2)
-            canvas.create_text(tx,canvas.winfo_height()/2,text=str(labels[idx] or ""),fill=fg,font=font,anchor=anchor,width=max(20,width-14))
+            canvas.create_text(tx,height/2,text=str(labels[idx] or ""),fill=fg,font=font,anchor=anchor,width=max(20,width-14))
         total=positions[min(7,len(positions)-1)] if len(positions)>1 else canvas.winfo_width()
         canvas.configure(scrollregion=(0,0,max(total,canvas.winfo_width()),canvas.winfo_height()))
         self._draw_column_letters(name)
