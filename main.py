@@ -3189,6 +3189,9 @@ class App(tk.Tk):
             for r, c in targets: by_row.setdefault(r, []).append(c)
             for r, cols in by_row.items():
                 sheet.align_cells(cells=[(r, c) for c in cols], align=anchor, redraw=False)
+                for c in cols:
+                    saved_formatting.setdefault('cells', {}).setdefault(rows[r]['name'] + '|' + str(c), {})['align'] = anchor
+            save_agent_directory_settings()
             sheet.refresh()
 
         def apply_vertical(mode):
@@ -3196,7 +3199,11 @@ class App(tk.Tk):
             if not targets:
                 messagebox.showinfo("Vertical alignment", "Select cells, rows or columns first.", parent=win)
                 return
-            for cell in targets: vertical_styles[cell] = mode
+            for cell in targets:
+                vertical_styles[cell] = mode
+                r, c = cell
+                saved_formatting.setdefault('cells', {}).setdefault(rows[r]['name'] + '|' + str(c), {})['vertical'] = mode
+            save_agent_directory_settings()
             sheet.refresh()
 
         left_group = tk.Frame(toolbar, bg="#000000")
