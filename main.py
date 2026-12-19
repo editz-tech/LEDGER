@@ -2500,31 +2500,73 @@ class App(tk.Tk):
         self.c.commit()
         sheet.refresh()
     def refresh_summary_cards(self,name):
+        """Render the selected worker's details in the upper information panel."""
         cards=self.pages.get(name+"_cards")
         if not cards:return
-        for w in cards.winfo_children():w.destroy()
-        fs=field_rows(self.c); by={f["name"]:f["id"] for f in fs}
-        total=0; active=0; approaching=0
-        for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
-            wid=r["id"]
-            # Ignore only truly empty worker records in this view. A record
-            # with any saved field remains counted and visible; nothing is
-            # deleted or modified in the database.
-            if not any(str(getv(self.c,wid,f["id"]) or "").strip() for f in fs):
-                continue
-            agent=getv(self.c,wid,by.get("AGENT",-1))
-            if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():continue
-            total+=1
-            left=counters(getv(self.c,wid,by.get("JOINING DATE",-1)))[1]
-            if left!="":
-                if int(left)>0:active+=1
-                if 0<int(left)<=30:approaching+=1
-        metrics=[("TOTAL WORKERS",str(total)),("IN SERVICE",str(active)),("6-MONTH MILESTONE",str(approaching).zfill(2))]
-        for i,(label,value) in enumerate(metrics):
-            card=tk.Frame(cards,bg=self.colors["panel"],highlightbackground="#444444",highlightthickness=1,height=78)
-            card.pack(side="left",fill="both",expand=True,padx=(0,10 if i<2 else 0)); card.pack_propagate(False)
-            tk.Label(card,text=label,bg="#000000",fg="#FFFFFF",font=(APP_FONT,8)).pack(anchor="w",padx=11,pady=(9,2))
-            tk.Label(card,text=value,bg="#000000",fg="#FFFFFF",font=(APP_FONT,18,"bold")).pack(anchor="w",padx=11)
+        for widget in cards.winfo_children():
+            widget.destroy()
+        cards.configure(bg="#000000",height=112)
+        cards.pack_propagate(False)
+        worker_id=getattr(self,"selected_id",None)
+        if worker_id is not None:
+            exists=self.c.execute("SELECT 1 FROM workers WHERE id=? AND archived=0",(worker_id,)).fetchone()
+            if not exists:worker_id=None
+        field_rows_all=field_rows(self.c)
+        fields_by_name={str(field["name"]).strip().upper():field["id"] for field in field_rows_all}
+        def value_for(*names):
+            for field_name in names:
+                field_id=fields_by_name.get(field_name.upper())
+                if field_id is not None and worker_id is not None:
+                    value=getv(self.c,worker_id,field_id)
+                    if str(value or "").strip():
+                        return str(value).strip()
+            return "—"
+        joining=value_for("JOINING DATE")
+        milestone="—"
+        active_days="—"
+        if joining!="—":
+            target,remaining,elapsed=counters(joining)
+            if target:
+                try:
+                    milestone=f"{date.fromisoformat(target).strftime('%d %b %Y')}  ({remaining}d left)"
+                    active_days=f"{int(elapsed):,} days"
+                except (TypeError,ValueError):
+                    pass
+        details=[
+            ("BADGE",value_for("BADGE")),
+            ("NAME",value_for("NAME")),
+            ("PPT NO.",value_for("PASSPORT","PPT NO","PPT NO." ,"PASSPORT NUMBER")),
+            ("PPT EXP",value_for("PPT EXP","PPT EXPIRY","PASSPORT EXPIRY","PASSPORT EXP")),
+            ("NAT",value_for("NAT","NATIONALITY")),
+            ("CAT",value_for("CATEGORY","CAT")),
+            ("E-VISA STATUS",value_for("E-VISA STATUS","EVISA STATUS")),
+            ("AGENT",value_for("AGENT")),
+            ("MB NUMBER",value_for("MB NUMBER","MOBILE NUMBER","CONTACT NUMBER")),
+            ("COMPANY",value_for("COMPANY")),
+            ("JOINING DATE",joining),
+            ("WORK STATUS",value_for("WORK STATUS","STATUS")),
+            ("6-MONTH MILESTONE",milestone),
+            ("ACTIVE DAYS",active_days),
+        ]
+        for column in range(7):
+            cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
+        for row in range(2):
+            cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
+        for index,(label,value) in enumerate(details):
+            row,column=divmod(index,7)
+            card=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",
+                          highlightthickness=1,bd=0)
+            card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
+                      pady=(0 if row==0 else 3,0))
+            tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
+                     font=("Segoe UI",7,"bold"),anchor="w").pack(
+                         fill="x",padx=7,pady=(5,1))
+            shown=value if value else "—"
+            value_label=tk.Label(card,text=shown,bg="#080808",fg="#FFFFFF",
+                                 font=("Segoe UI",9,"bold"),anchor="w",
+                                 justify="left")
+            value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
+            value_label.configure(wraplength=180)
     def tab_changed(self,_=None):
         page=self.nb.nametowidget(self.nb.select())
         for n,p in self.pages.items():
@@ -2685,6 +2727,7 @@ class App(tk.Tk):
             rows=[current.row] if current else []
         row_ids=self.ledger_row_ids.get(name,[])
         self.selected_id=row_ids[rows[0]] if rows and rows[0]<len(row_ids) else None
+        self.refresh_summary_cards(name)
     def copy_tree_cell(self,event=None):
         name=getattr(self,"current_view","")
         sheet=self.pages.get(name+"_tree")
