@@ -3165,6 +3165,9 @@ class App(tk.Tk):
             # Reconcile every imported AGENT value into the master directory,
             # rebuild navigation, and refresh every view backed by worker data.
             self.sync_agent_directory()
+            for agent_row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
+                if agent_row["name"] not in self.pages:
+                    self.build_ledger_page(agent_row["name"])
             self.build_navigation()
             self.refresh_all()
             agent_refresh = getattr(self, "_refresh_agent_directory_view", None)
@@ -4054,6 +4057,7 @@ class App(tk.Tk):
             vertical_styles.clear()
 
         self._refresh_agent_directory_view = load_agent_rows
+        load_agent_rows()
         button_style = dict(
             bg="#292929", fg="#FFFFFF", activebackground="#444444",
             activeforeground="#FFFFFF", relief="solid", bd=1,
