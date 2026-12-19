@@ -1536,7 +1536,7 @@ class App(tk.Tk):
             if sheet is None:
                 return None
             labels = [str(v or "") for v in sheet.headers()]
-            keys = ("sl", "badge", "name", "ppt_no", "nat", "cat", "agent")
+            keys = ("sl", "badge", "name", "ppt_no", "nat", "cat", "agent", "status")
             row_ids = list(self.ledger_row_ids.get(name, []))
             selected_headers = targets.get("headers", [])
             if selected_headers:
