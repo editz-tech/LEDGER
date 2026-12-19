@@ -189,6 +189,15 @@ class PageStack(ttk.Frame):
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
+        # Start maximized on Windows, retaining the normal title bar and controls.
+        try:
+            self.state("zoomed")
+        except tk.TclError:
+            try:
+                self.attributes("-zoomed", True)
+            except tk.TclError:
+                pass
+        self.bind("<Map>", self._keep_main_window_maximized, add="+")
         self.configure(bg="#000000"); self._bundled_font_files=register_bundled_fonts(); apply_default_tk_fonts(self); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
         self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
@@ -460,6 +469,15 @@ class App(tk.Tk):
         # Identify the current page by highlighting its navigation button.
         self._highlight_active_navigation(name)
 
+
+    def _keep_main_window_maximized(self, event=None):
+        if event is not None and event.widget is not self:
+            return
+        try:
+            if self.state() == "normal":
+                self.after_idle(lambda: self.state("zoomed"))
+        except (tk.TclError, RuntimeError):
+            pass
 
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
