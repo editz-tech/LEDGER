@@ -64,7 +64,14 @@ def connect():
     c=sqlite3.connect(DB); c.row_factory=sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
     c.executescript("""
-    CREATE TABLE IF NOT EXISTS workers(id INTEGER PRIMARY KEY, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS import_batches(
+        id INTEGER PRIMARY KEY,
+        filename TEXT NOT NULL,
+        source_path TEXT NOT NULL DEFAULT '',
+        imported_at TEXT NOT NULL,
+        worker_count INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS workers(id INTEGER PRIMARY KEY, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, imported_batch_id INTEGER REFERENCES import_batches(id));
     CREATE TABLE IF NOT EXISTS fields(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, visible INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL, standard INTEGER NOT NULL DEFAULT 0, choices TEXT DEFAULT '', archived INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS values_store(worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE, field_id INTEGER NOT NULL REFERENCES fields(id), value TEXT, PRIMARY KEY(worker_id,field_id));
     CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1, nationality TEXT NOT NULL DEFAULT '', contact_numbers TEXT NOT NULL DEFAULT '[]');
@@ -92,6 +99,9 @@ def connect():
     );
     """)
     # Safe additive migration for databases created by earlier V-CORE versions.
+    worker_columns = {r[1] for r in c.execute("PRAGMA table_info(workers)")}
+    if "imported_batch_id" not in worker_columns:
+        c.execute("ALTER TABLE workers ADD COLUMN imported_batch_id INTEGER REFERENCES import_batches(id)")
     column_style_columns = {r[1] for r in c.execute("PRAGMA table_info(column_styles)")}
     if "style_json" not in column_style_columns:
         c.execute("ALTER TABLE column_styles ADD COLUMN style_json TEXT NOT NULL DEFAULT '{}'")
@@ -353,7 +363,7 @@ class App(tk.Tk):
         self.show_popup_menu(items, anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height() + 3)
 
     def _show_more_popup(self, anchor):
-        items = [("IMPORT", self.import_excel), ("EXPORT", self.export_csv), ("ARCHIVE", self.archive_worker)]
+        items = [("IMPORT", self.import_excel), ("EXPORT", self.export_csv), ("ARCHIVE", self.archive_worker), None, ("DELETE IMPORTED FILE", self.open_imported_files_delete_window)]
         self.show_popup_menu(items, anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height() + 3)
 
     def build_navigation(self):
