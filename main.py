@@ -3031,18 +3031,25 @@ class App(tk.Tk):
         outer.pack(fill="both", expand=True, padx=12, pady=10)
         titlebar = tk.Frame(outer, bg="#000000")
         titlebar.pack(fill="x", pady=(0, 8))
-        tk.Label(titlebar, text="AGENT DIRECTORY", bg="#000000", fg="#FFFFFF",
+        heading = tk.Frame(titlebar, bg="#000000")
+        heading.pack(side="left", fill="y")
+        tk.Label(heading, text="AGENT DIRECTORY", bg="#000000", fg="#FFFFFF",
                  font=(APP_FONT, 18, "bold")).pack(side="left")
-        tk.Label(titlebar, text="All agent details and total saved workers",
+        tk.Label(heading, text="All agent details and total saved workers",
                  bg="#000000", fg="#BDBDBD", font=(APP_FONT, 9)).pack(side="left", padx=18)
 
+        # Compact alignment toolbar sits in the top-right header area, matching
+        # the requested clean Agent Directory layout.
+        toolbar = tk.Frame(titlebar, bg="#000000", highlightthickness=1,
+                           highlightbackground="#555555")
+        toolbar.pack(side="right", padx=(12, 0), pady=2)
         table_box = tk.LabelFrame(outer, text=" AGENT DETAILS ", bg="#000000", fg="#FFFFFF",
                                   font=(APP_FONT, 10, "bold"), bd=1, relief="solid",
                                   labelanchor="nw")
         table_box.pack(fill="both", expand=True, pady=(0, 8))
 
         headers = ["AGENT NAME", "AGENCY NAME", "NATIONALITY", "CONTACT NUMBERS", "SAVED WORKERS"]
-        widths = [220, 260, 180, 440, 150]
+        widths = [220, 260, 180, 440, 150]  # Recalculated to fill the available window width.
         sheet = Sheet(table_box, headers=headers, show_row_index=True,
                       row_index_width=48, row_index_align="center",
                       row_index_bg="#252525", row_index_fg="#FFFFFF",
@@ -3063,6 +3070,15 @@ class App(tk.Tk):
                                "rc_insert_row", "rc_delete_row",
                                "rc_insert_column", "rc_delete_column")
         sheet.set_column_widths(widths)
+
+        def resize_agent_columns(event=None):
+            try:
+                available = max(900, sheet.winfo_width() - 55)
+                proportions = (0.20, 0.23, 0.14, 0.29, 0.14)
+                sheet.set_column_widths([int(available * p) for p in proportions])
+            except (tk.TclError, ValueError):
+                pass
+        sheet.bind("<Configure>", resize_agent_columns, add="+")
 
         rows = self.c.execute(
             "SELECT name,agency_name,nationality,contact_numbers FROM agents WHERE active=1 ORDER BY name"
@@ -3165,11 +3181,8 @@ class App(tk.Tk):
             for cell in targets: vertical_styles[cell] = mode
             sheet.refresh()
 
-        toolbar = tk.LabelFrame(outer, text=" CELL TOOLS ", bg="#000000", fg="#FFFFFF",
-                                font=(APP_FONT, 9, "bold"), bd=1, relief="solid")
-        toolbar.pack(fill="x", pady=(0, 8))
         left_group = tk.Frame(toolbar, bg="#000000")
-        left_group.pack(side="left", padx=8, pady=7)
+        left_group.pack(side="left", padx=6, pady=5)
         tk.Label(left_group, text="HORIZONTAL:", bg="#000000", fg="#BDBDBD",
                  font=(APP_FONT, 8, "bold")).pack(side="left", padx=(0, 6))
         for label, anchor in (("LEFT", "w"), ("CENTER", "center"), ("RIGHT", "e")):
@@ -3178,7 +3191,7 @@ class App(tk.Tk):
                       activeforeground="#FFFFFF", relief="solid", bd=1,
                       font=(APP_FONT, 9, "bold"), padx=12, pady=5).pack(side="left", padx=3)
         vertical_group = tk.Frame(toolbar, bg="#000000")
-        vertical_group.pack(side="left", padx=18, pady=7)
+        vertical_group.pack(side="left", padx=10, pady=5)
         tk.Label(vertical_group, text="VERTICAL:", bg="#000000", fg="#BDBDBD",
                  font=(APP_FONT, 8, "bold")).pack(side="left", padx=(0, 6))
         for label, mode in (("TOP ALIGN", "top"), ("MIDDLE ALIGN", "middle"), ("BOTTOM ALIGN", "bottom")):
@@ -3186,8 +3199,8 @@ class App(tk.Tk):
                       bg="#292929", fg="#FFFFFF", activebackground="#444444",
                       activeforeground="#FFFFFF", relief="solid", bd=1,
                       font=(APP_FONT, 9, "bold"), padx=10, pady=5).pack(side="left", padx=3)
-        tk.Label(toolbar, text="Select cells / drag ranges / click row or column headers • Ctrl+C copies selected cells, rows or columns",
-                 bg="#000000", fg="#AFAFAF", font=(APP_FONT, 8)).pack(side="left", padx=16)
+        tk.Label(toolbar, text="DRAG TO SELECT • CTRL+C COPY",
+                 bg="#000000", fg="#AFAFAF", font=(APP_FONT, 7)).pack(side="left", padx=8)
 
         actions = tk.Frame(outer, bg="#000000")
         actions.pack(fill="x")
@@ -3260,12 +3273,13 @@ class App(tk.Tk):
             vertical_styles.clear()
 
         tk.Button(actions, text="DELETE SELECTED AGENT", command=delete_selected_agent,
-                  bg="#7A1717", fg="#FFFFFF", activebackground="#A02020",
-                  activeforeground="#FFFFFF", relief="flat", font=(APP_FONT, 10, "bold"),
-                  padx=18, pady=10).pack(side="left")
-        tk.Button(actions, text="CLOSE", command=win.destroy, bg="#252525", fg="#FFFFFF",
-                  activebackground="#3A3A3A", activeforeground="#FFFFFF",
-                  relief="flat", font=(APP_FONT, 10), padx=18, pady=10).pack(side="right")
+                  bg="#FFFFFF", fg="#000000", activebackground="#E5E5E5",
+                  activeforeground="#000000", relief="solid", bd=1,
+                  font=(APP_FONT, 10, "bold"), padx=18, pady=10).pack(side="left")
+        tk.Button(actions, text="CLOSE", command=win.destroy, bg="#FFFFFF", fg="#000000",
+                  activebackground="#E5E5E5", activeforeground="#000000",
+                  relief="solid", bd=1, font=(APP_FONT, 10, "bold"),
+                  padx=18, pady=10).pack(side="right")
 
         win.protocol("WM_DELETE_WINDOW", win.destroy)
         win.lift()
