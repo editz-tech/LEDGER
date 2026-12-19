@@ -3123,7 +3123,7 @@ class App(tk.Tk):
                                     if key in vertical_styles:
                                         cell_items.setdefault(key, []).append(iid)
                                     break
-                    for (r, c), mode in cell_items and vertical_styles.items():
+                    for (r, c), mode in vertical_styles.items():
                         if r + 1 >= len(mt.row_positions): continue
                         items = cell_items.get((r, c), [])
                         boxes = [mt.bbox(iid) for iid in items]
