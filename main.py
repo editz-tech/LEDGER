@@ -189,15 +189,18 @@ class PageStack(ttk.Frame):
 class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title(APP_NAME); self.geometry("1450x850"); self.minsize(1050,650)
-        # Start maximized on Windows, retaining the normal title bar and controls.
+        # Launch in true fullscreen and restore fullscreen whenever the main
+        # window is mapped again (including after minimizing/restoring).
         try:
-            self.state("zoomed")
+            self.attributes("-fullscreen", True)
         except tk.TclError:
             try:
-                self.attributes("-zoomed", True)
+                self.state("zoomed")
             except tk.TclError:
                 pass
         self.bind("<Map>", self._keep_main_window_maximized, add="+")
+        self.bind("<F11>", lambda _event: self.attributes("-fullscreen", True))
+        self.bind("<Escape>", lambda _event: self.attributes("-fullscreen", True))
         self.configure(bg="#000000"); self._bundled_font_files=register_bundled_fonts(); apply_default_tk_fonts(self); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
         self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
@@ -474,8 +477,8 @@ class App(tk.Tk):
         if event is not None and event.widget is not self:
             return
         try:
-            if self.state() == "normal":
-                self.after_idle(lambda: self.state("zoomed"))
+            self.after_idle(lambda: self.attributes("-fullscreen", True)
+                            if self.winfo_exists() else None)
         except (tk.TclError, RuntimeError):
             pass
 
@@ -3328,22 +3331,42 @@ class App(tk.Tk):
 
         footer=tk.Frame(outer,bg="#000000")
         footer.pack(fill="x",pady=(12,0))
-        # Keep DELETE clearly visible at the bottom-right of the dialog.
-        tk.Button(
+        tk.Label(
+            footer,text="SELECT AN IMPORTED FILE, THEN CLICK DELETE",
+            bg="#000000",fg="#BDBDBD",font=(APP_FONT,9,"bold")
+        ).pack(side="left",anchor="center")
+        delete_button=tk.Button(
             footer,text="DELETE",command=permanently_delete_import,
-            bg="#7A1717",fg="#FFFFFF",activebackground="#A02020",
-            activeforeground="#FFFFFF",relief="raised",bd=1,
-            font=(APP_FONT,10,"bold"),width=14,padx=14,pady=9
-        ).pack(side="right",padx=(8,0))
+            bg="#A01818",fg="#FFFFFF",activebackground="#C02020",
+            activeforeground="#FFFFFF",relief="raised",bd=2,
+            highlightbackground="#FF7777",highlightthickness=1,
+            font=(APP_FONT,11,"bold"),width=16,padx=18,pady=11,
+            cursor="hand2"
+        )
+        delete_button.pack(side="right",padx=(10,0))
         tk.Button(
             footer,text="CLOSE",command=win.destroy,
             bg="#292929",fg="#FFFFFF",activebackground="#505050",
             activeforeground="#FFFFFF",relief="raised",bd=1,
-            font=(APP_FONT,10,"bold"),width=12,padx=14,pady=9
+            font=(APP_FONT,10,"bold"),width=12,padx=14,pady=11,
+            cursor="hand2"
         ).pack(side="right")
+        tree.bind("<Double-1>",lambda _event: permanently_delete_import())
+        win.bind("<Delete>",lambda _event: permanently_delete_import())
         refresh_import_list()
+        win.update_idletasks()
+        screen_w,screen_h=win.winfo_screenwidth(),win.winfo_screenheight()
+        win_w=min(1100,max(820,win.winfo_reqwidth()))
+        win_h=min(680,max(500,win.winfo_reqheight()))
+        win.geometry(f"{win_w}x{win_h}+{max(0,(screen_w-win_w)//2)}+{max(0,(screen_h-win_h)//2)}")
+        win.deiconify()
         win.lift()
         win.focus_force()
+        try:
+            win.attributes("-topmost",True)
+            win.after(500,lambda: win.attributes("-topmost",False) if win.winfo_exists() else None)
+        except tk.TclError:
+            pass
 
     def export_csv(self):
         p=filedialog.asksaveasfilename(defaultextension=".csv",filetypes=[("CSV","*.csv")])
