@@ -2600,15 +2600,25 @@ class App(tk.Tk):
             return "—"
         joining=value_for("JOINING DATE")
         milestone="—"
-        active_days="—"
         if joining!="—":
-            target,remaining,elapsed=counters(joining)
+            target,remaining,_elapsed=counters(joining)
             if target:
                 try:
                     milestone=f"{date.fromisoformat(target).strftime('%d %b %Y')}  ({remaining}d left)"
-                    active_days=f"{int(elapsed):,} days"
                 except (TypeError,ValueError):
                     pass
+        ticket_date=value_for("TICKET DATE")
+        if ticket_date!="—":
+            try:
+                ticket_date=datetime.strptime(ticket_date,"%Y-%m-%d").strftime("%d-%m-%Y")
+            except (TypeError,ValueError):
+                pass
+        ticket_details="\\n".join((
+            "DATE: "+ticket_date,
+            "TIME: "+value_for("TICKET TIME"),
+            "AIRPORT: "+value_for("AIRPORT"),
+            "TERMINAL NO.: "+value_for("TERMINAL"),
+        ))
         details=[
             ("BADGE",value_for("BADGE")),
             ("NAME",value_for("NAME")),
@@ -2623,7 +2633,7 @@ class App(tk.Tk):
             ("JOINING DATE",joining),
             ("WORK STATUS",value_for("WORK STATUS","STATUS")),
             ("6-MONTH MILESTONE",milestone),
-            ("ACTIVE DAYS",active_days),
+            ("TICKET DETAILS",ticket_details),
         ]
         for column in range(7):
             cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
