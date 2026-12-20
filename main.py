@@ -3313,7 +3313,7 @@ class App(tk.Tk):
                          highlightthickness=1, highlightbackground="#BDBDBD",
                          font=(APP_FONT, 10)).pack(side="left", fill="x", expand=True, ipady=6)
                 mode = ttk.Combobox(time_line, textvariable=time_mode_var,
-                                    values=("24H", "AM", "PM"), state="readonly", width=5)
+                                    values=("24H", "12H AM", "12H PM"), state="readonly", width=5)
                 mode.pack(side="left", padx=(4,0), ipady=2)
                 mode.set("24H")
             else:
@@ -3556,11 +3556,11 @@ class App(tk.Tk):
                     vals[field["id"]]=parsed.isoformat()
                 elif label=="TICKET TIME":
                     raw_time=vals[field["id"]].strip()
-                    if time_mode_var.get() in ("AM","PM") and raw_time and not any(mark in raw_time.upper() for mark in ("AM","PM")):
-                        raw_time=raw_time+" "+time_mode_var.get()
+                    if time_mode_var.get() in ("12H AM","12H PM") and raw_time and not any(mark in raw_time.upper() for mark in ("AM","PM")):
+                        raw_time=raw_time+" "+time_mode_var.get().split()[-1]
                     parsed=parse_time_value(raw_time)
                     if parsed is None:
-                        messagebox.showerror("Invalid time","Choose 24H and enter 14:30, or choose AM/PM and enter a 12-hour time such as 02:30.",parent=win);return
+                        messagebox.showerror("Invalid time","Choose 24H and enter 14:30, or choose 12H AM / 12H PM and enter a time such as 02:30.",parent=win);return
                     vals[field["id"]]=parsed
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
