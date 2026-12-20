@@ -3511,13 +3511,21 @@ class App(tk.Tk):
                                selectforeground=[("readonly", "#000000")],
                                selectbackground=[("readonly", "#FFFFFF")])
                 mode = ttk.Combobox(time_line, textvariable=time_mode_var,
-                                    values=("24H", "12H AM", "12H PM"), state="readonly",
+                                    values=("AM", "PM", "24H"), state="readonly",
                                     width=7, style="WorkerTime.TCombobox")
                 mode.pack(side="left", padx=(4,0), ipady=2)
                 mode.set("24H")
+            elif field_name=="TICKET DATE":
+                # Date is a plain day-first text field; never show a dropdown arrow.
+                tk.Entry(cell,textvariable=value,bg="#FFFFFF",fg="#000000",
+                         insertbackground="#000000",selectforeground="#000000",
+                         selectbackground="#DCE8F5",relief="solid",bd=1,
+                         highlightthickness=1,highlightbackground="#BDBDBD",
+                         font=(APP_FONT,10)).pack(fill="x",ipady=6)
+            elif field_name=="AIRPORT":
+                make_field_input(cell,"AIRPORT",value,pack=True,fill="x",ipady=6)
             else:
-                make_field_input(cell,label if field_name=="AIRPORT" else "TERMINAL",
-                                 value,pack=True,fill="x",ipady=6)
+                make_field_input(cell,"TERMINAL",value,pack=True,fill="x",ipady=6)
             vars[field["id"]] = value
 
         ticket_path = tk.StringVar(value="")
@@ -3757,11 +3765,11 @@ class App(tk.Tk):
                     vals[field["id"]]=parsed.isoformat()
                 elif label=="TICKET TIME":
                     raw_time=vals[field["id"]].strip()
-                    if time_mode_var.get() in ("12H AM","12H PM") and raw_time and not any(mark in raw_time.upper() for mark in ("AM","PM")):
-                        raw_time=raw_time+" "+time_mode_var.get().split()[-1]
+                    if time_mode_var.get() in ("AM","PM") and raw_time and not any(mark in raw_time.upper() for mark in ("AM","PM")):
+                        raw_time=raw_time+" "+time_mode_var.get()
                     parsed=parse_time_value(raw_time)
                     if parsed is None:
-                        messagebox.showerror("Invalid time","Choose 24H and enter 14:30, or choose 12H AM / 12H PM and enter a time such as 02:30.",parent=win);return
+                        messagebox.showerror("Invalid time","Choose AM or PM and enter a time such as 02:30, or choose 24H and enter 14:30.",parent=win);return
                     vals[field["id"]]=parsed
             # Track the exact date a worker changes to RUNAWAY. The saved date
             # remains fixed so the working-day count cannot continue increasing.
