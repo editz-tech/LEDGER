@@ -2604,6 +2604,10 @@ class App(tk.Tk):
                     active_days=f"{int(elapsed):,} days"
                 except (TypeError,ValueError):
                     pass
+        ticket_record=self.c.execute(
+            "SELECT filename FROM worker_tickets WHERE worker_id=?", (worker_id,)
+        ).fetchone() if worker_id is not None else None
+        ticket_filename=ticket_record["filename"] if ticket_record else "—"
         details=[
             ("BADGE",value_for("BADGE")),
             ("NAME",value_for("NAME")),
@@ -2621,11 +2625,7 @@ class App(tk.Tk):
             ("TICKET TIME",value_for("TICKET TIME")),
             ("AIRPORT",value_for("AIRPORT")),
             ("TERMINAL",value_for("TERMINAL")),
-            ("TICKET FILE",(
-                self.c.execute("SELECT filename FROM worker_tickets WHERE worker_id=?", (worker_id,)).fetchone()["filename"]
-                if worker_id is not None and self.c.execute("SELECT 1 FROM worker_tickets WHERE worker_id=?", (worker_id,)).fetchone()
-                else "—"
-            )),
+            ("TICKET FILE",ticket_filename),
             ("6-MONTH MILESTONE",milestone),
             ("ACTIVE DAYS",active_days),
         ]
@@ -3114,7 +3114,7 @@ class App(tk.Tk):
         ticket_box = tk.Frame(ticket_glass, bg="#1B1B1B", highlightbackground="#4A4A4A",
                               highlightthickness=1, bd=0, padx=13, pady=11)
         ticket_box.pack(fill="both", expand=True)
-        tk.Label(ticket_box, text="UPLOAD TICKET", bg="#1B1B1B", fg="#FFFFFF",
+        tk.Label(ticket_box, text="ATTACHED FILE", bg="#1B1B1B", fg="#FFFFFF",
                  font=(APP_FONT, 10, "bold")).pack(side="left", padx=(0, 12))
         ticket_name = tk.Label(ticket_box,
                                text=ticket_record["filename"] if ticket_record else "No ticket uploaded",
@@ -3138,7 +3138,7 @@ class App(tk.Tk):
             ticket_path.set(selected)
             ticket_name.configure(text=Path(selected).name, fg="#FFFFFF")
 
-        tk.Button(ticket_box, text="BROWSE", command=choose_worker_ticket,
+        tk.Button(ticket_box, text="UPLOAD TICKET", command=choose_worker_ticket,
                   bg="#303030", fg="#FFFFFF", activebackground="#505050",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   highlightthickness=1, highlightbackground="#626262",
