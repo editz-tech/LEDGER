@@ -2998,7 +2998,6 @@ class App(tk.Tk):
             ("PASSPORT EXPIRY DATE", "PASSPORT EXPIRY DATE"),
             ("NATIONALITY", "NAT"),
             ("CATEGORY", "CATEGORY"),
-            ("STATUS", "STATUS"),
             ("AGENT", "AGENT"),
             ("MB NUMBER", "MB NUMBER"),
             ("E-VISA STATUS", "E-VISA STATUS"),
