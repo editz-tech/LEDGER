@@ -2704,42 +2704,16 @@ class App(tk.Tk):
                           highlightthickness=1,bd=0)
             card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
                       pady=(0 if row==0 else 3,0))
-            # Keep each summary card heading. The JOINING DATE card is split
-            # into two equal side-by-side date areas with a clear divider.
-            if label != "JOINING DATE":
-                tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
-                         font=("Segoe UI",7,"bold"),anchor="w").pack(
-                             fill="x",padx=7,pady=(5,1))
-            if label == "JOINING DATE":
-                split=tk.Frame(card,bg="#080808")
-                split.pack(fill="both",expand=True,padx=5,pady=(1,4))
-                split.grid_columnconfigure(0,weight=1,uniform="date_split")
-                split.grid_columnconfigure(1,weight=1,uniform="date_split")
-                for date_col,(date_heading,date_value) in enumerate((
-                    ("ARRIVED DATE",arrived_display),
-                    ("JOINING DATE",joining_display),
-                )):
-                    pane=tk.Frame(split,bg="#080808")
-                    pane.grid(row=0,column=date_col,sticky="nsew",
-                              padx=(0 if date_col==0 else 5,0))
-                    if date_col==1:
-                        pane.configure(highlightbackground="#555555",
-                                       highlightthickness=0)
-                    tk.Label(pane,text=date_heading,bg="#080808",fg="#AFAFAF",
-                             font=("Segoe UI",7,"bold"),anchor="w").pack(
-                                 fill="x",pady=(2,3))
-                    tk.Label(pane,text=date_value,bg="#080808",fg="#FFFFFF",
-                             font=("Segoe UI",9,"bold"),anchor="w",
-                             justify="left").pack(fill="both",expand=True)
-                divider=tk.Frame(split,bg="#555555",width=1)
-                divider.place(relx=0.5,rely=0,relheight=1,anchor="n")
-            else:
-                shown=value if value else "—"
-                value_label=tk.Label(card,text=shown,bg="#080808",fg="#FFFFFF",
-                                     font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
-                                     anchor="w",justify="left")
-                value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
-                value_label.configure(wraplength=180)
+            # Each date has its own dashboard card; never combine or repeat ARRIVED DATE.
+            tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
+                     font=("Segoe UI",7,"bold"),anchor="w").pack(
+                         fill="x",padx=7,pady=(5,1))
+            shown=value if value else "—"
+            value_label=tk.Label(card,text=shown,bg="#080808",fg="#FFFFFF",
+                                 font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
+                                 anchor="w",justify="left")
+            value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
+            value_label.configure(wraplength=180)
         has_worker=worker_id is not None
         action_state="normal" if has_worker else "disabled"
         action_cursor="hand2" if has_worker else "arrow"
