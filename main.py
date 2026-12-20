@@ -4185,23 +4185,28 @@ class App(tk.Tk):
             font=(APP_FONT, 9, "bold"), width=12, padx=8, pady=5
         )
         def open_agent_actions_menu():
-            menu = tk.Menu(win, tearoff=0, bg="#202020", fg="#FFFFFF",
-                           activebackground="#3A3A3A", activeforeground="#FFFFFF",
-                           font=(APP_FONT, 9))
-            menu.add_command(label="+ ADD", command=self.add_agent)
-            menu.add_command(label="EDIT SELECTED", command=edit_selected_agent)
-            menu.add_command(label="DELETE", command=delete_selected_agent)
-            try:
-                menu.tk_popup(edit_button.winfo_rootx(),
-                              edit_button.winfo_rooty() + edit_button.winfo_height())
-            finally:
-                menu.grab_release()
+            # Use the application's shared popup renderer so this menu has
+            # the same charcoal styling, typography, spacing and hover state
+            # as every other dropdown in the software.
+            items = [
+                ("+ ADD", self.add_agent),
+                ("EDIT SELECTED", edit_selected_agent),
+                None,
+                ("DELETE", delete_selected_agent),
+            ]
+            self.show_popup_menu(
+                items,
+                edit_button.winfo_rootx(),
+                edit_button.winfo_rooty() + edit_button.winfo_height() + 3
+            )
 
         edit_button = tk.Button(
-            heading, text="EDIT  ▼", command=open_agent_actions_menu,
-            **button_style
+            toolbar, text="EDIT  ▼", command=open_agent_actions_menu,
+            bg="#292929", fg="#FFFFFF", activebackground="#444444",
+            activeforeground="#FFFFFF", relief="solid", bd=1,
+            font=(APP_FONT, 9, "bold"), padx=14, pady=5
         )
-        edit_button.pack(side="left", padx=(0, 0))
+        edit_button.pack(side="right", padx=(8, 8), pady=5)
 
         win.protocol("WM_DELETE_WINDOW", win.destroy)
         def bring_agent_list_forward():
