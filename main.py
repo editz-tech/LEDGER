@@ -2731,10 +2731,30 @@ class App(tk.Tk):
         has_worker=worker_id is not None
         action_state="normal" if has_worker else "disabled"
         action_cursor="hand2" if has_worker else "arrow"
-        self.resume_button.configure(state=action_state,cursor=action_cursor)
-        self.ticket_button.configure(state=action_state,cursor=action_cursor)
+        self.resume_button.configure(
+            state=action_state,cursor=action_cursor,
+            fg="#35C759" if has_worker and self._dashboard_has_resume(worker_id) else "#FFFFFF"
+        )
+        self.ticket_button.configure(
+            state=action_state,cursor=action_cursor,
+            fg="#35C759" if has_worker and self._dashboard_has_ticket(worker_id) else "#FFFFFF"
+        )
         self.download_button.configure(state=action_state,cursor=action_cursor)
         self.delete_worker_button.configure(state=action_state,cursor=action_cursor)
+    def _dashboard_has_resume(self,worker_id):
+        row=self.c.execute(
+            "SELECT stored_path FROM resumes WHERE worker_id=? AND archived=0 ORDER BY uploaded_at DESC,id DESC LIMIT 1",
+            (worker_id,)
+        ).fetchone()
+        return bool(row and row["stored_path"] and Path(row["stored_path"]).is_file())
+
+    def _dashboard_has_ticket(self,worker_id):
+        row=self.c.execute(
+            "SELECT stored_path FROM worker_tickets WHERE worker_id=? ORDER BY rowid DESC LIMIT 1",
+            (worker_id,)
+        ).fetchone()
+        return bool(row and row["stored_path"] and Path(row["stored_path"]).is_file())
+
     def _selected_worker_resume(self):
         worker_id=getattr(self,"selected_id",None)
         if worker_id is None:
