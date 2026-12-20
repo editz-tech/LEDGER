@@ -3321,6 +3321,8 @@ class App(tk.Tk):
             if label=="WORKER STATUS" and wid and not value:
                 legacy=next((f for f in field_rows(self.c) if f["name"]=="WORK STATUS"),None)
                 if legacy:value=getv(self.c,wid,legacy["id"])
+            if label=="IMMIGRATION STATUS":
+                value={"PASSED":"APPROVED","FAIL":"REJECTED"}.get(str(value).strip().upper(),value)
             if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and value and value.upper()!="WAITING FOR TICKET":value=format_date_value(self.c,value) or value
             elif label=="TICKET TIME" and value:value=format_time_value(self.c,value) or value
             return value
@@ -3417,7 +3419,7 @@ class App(tk.Tk):
         main_labels = [
             "BADGE", "NAME", "PASSPORT NUMBER", "PASSPORT EXPIRY DATE",
             "NATIONALITY", "CATEGORY", "AGENT", "IMMIGRATION STATUS",
-            "E-VISA STATUS", "COMPANY"
+            "E-VISA STATUS", "COMPANY NAME"
         ]
         left_labels = main_labels[0::2]
         right_labels = main_labels[1::2]
