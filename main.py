@@ -4081,7 +4081,11 @@ class App(tk.Tk):
         tk.Label(body,text="DATE & TIME OPTIONS",bg="#000000",fg="#FFFFFF",font=(APP_FONT,16,"bold")).pack(anchor="w",pady=(0,8))
         tk.Label(body,text="Global preferences. Date entry accepts numeric or alphabetic month names.",bg="#000000",fg="#BDBDBD",font=(APP_FONT,9)).pack(anchor="w",pady=(0,12))
         prefs=date_preferences(self.c);vars_={}
-        options=(("YEAR FORMAT","year",(("DD-MM-YYYY","YYYY"),("DD-MM-YY","YY"))),("MONTH FORMAT","month",(("Numbers (01–12)","NUMERIC"),("Letters (JAN–DEC)","LETTERS"))),("TIME FORMAT","time",(("12-hour (AM / PM)","12H"),("24-hour","24H")))
+        options = [
+            ("YEAR FORMAT", "year", (("DD-MM-YYYY", "YYYY"), ("DD-MM-YY", "YY"))),
+            ("MONTH FORMAT", "month", (("Numbers (01-12)", "NUMERIC"), ("Letters (JAN-DEC)", "LETTERS"))),
+            ("TIME FORMAT", "time", (("12-hour (AM / PM)", "12H"), ("24-hour", "24H"))),
+        ]
         for label,key,choices in options:
             tk.Label(body,text=label,bg="#000000",fg="#FFFFFF",font=(APP_FONT,10,"bold")).pack(anchor="w",pady=(10,4))
             var=tk.StringVar(value=prefs[key]);vars_[key]=var;line=tk.Frame(body,bg="#000000");line.pack(anchor="w")
