@@ -2599,7 +2599,20 @@ class App(tk.Tk):
                     if str(value or "").strip():
                         return str(value).strip()
             return "—"
+        arrived=value_for("ARRIVED DATE")
         joining=value_for("JOINING DATE")
+        def display_worker_date(raw):
+            if raw == "—":
+                return raw
+            for fmt in ("%Y-%m-%d", "%d-%m-%Y"):
+                try:
+                    return datetime.strptime(raw, fmt).strftime("%d-%m-%Y")
+                except (TypeError, ValueError):
+                    pass
+            return raw
+        joining_display=display_worker_date(joining)
+        arrived_display=display_worker_date(arrived)
+        joining_summary="ARRIVED DATE " + arrived_display + "\nJOINING DATE " + joining_display
         milestone="—"
         if joining!="—":
             target,remaining,_elapsed=counters(joining)
@@ -2629,7 +2642,7 @@ class App(tk.Tk):
             ("AGENT",value_for("AGENT")),
             ("MB NUMBER",value_for("MB NUMBER","MOBILE NUMBER","CONTACT NUMBER")),
             ("COMPANY",value_for("COMPANY")),
-            ("JOINING DATE",joining),
+            ("JOINING DATE",joining_summary),
             ("WORK STATUS",value_for("WORK STATUS","STATUS")),
             ("6-MONTH MILESTONE",milestone),
             ("TICKET DETAILS",ticket_details),
@@ -3059,6 +3072,7 @@ class App(tk.Tk):
             ("E-VISA STATUS", "E-VISA STATUS"),
             ("COMPANY", "COMPANY"),
             ("WORK STATUS", "WORK STATUS"),
+            ("ARRIVED DATE", "ARRIVED DATE"),
             ("JOINING DATE", "JOINING DATE"),
             ("TICKET DATE", "TICKET DATE"),
             ("TICKET TIME", "TICKET TIME"),
@@ -3071,7 +3085,7 @@ class App(tk.Tk):
                 pos = len(field_rows(self.c))
                 cur = self.c.execute(
                     "INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,1)",
-                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "JOINING DATE", "TICKET DATE") else "text", pos)
+                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE") else "text", pos)
                 )
                 existing[db_name] = self.c.execute(
                     "SELECT * FROM fields WHERE id=?", (cur.lastrowid,)
@@ -3096,7 +3110,8 @@ class App(tk.Tk):
         vars = {}
         ticket_fields = {field["name"]: field for _label, field in fields
                          if field["name"] in ("TICKET DATE","TICKET TIME","AIRPORT","TERMINAL")}
-        for index, (label, field) in enumerate(fields[:12]):
+        form_fields = fields[:13]
+        for index, (label, field) in enumerate(form_fields):
             row, col = divmod(index, 2)
             cell = tk.Frame(outer, bg="#101010", highlightbackground="#777777", highlightthickness=1, bd=0, padx=10, pady=9)
             cell.grid(row=row + 1, column=col, sticky="nsew", padx=4, pady=4)
@@ -3105,7 +3120,7 @@ class App(tk.Tk):
                 font=(APP_FONT, 11, "bold")
             ).pack(anchor="w", pady=(0, 6))
             saved_value = getv(self.c, wid, field["id"]) if wid else ""
-            if label in ("PASSPORT EXPIRY DATE", "JOINING DATE") and saved_value:
+            if label in ("PASSPORT EXPIRY DATE", "ARRIVED DATE", "JOINING DATE") and saved_value:
                 try:
                     saved_value = datetime.strptime(saved_value, "%Y-%m-%d").strftime("%d-%m-%Y")
                 except ValueError:
@@ -3125,10 +3140,11 @@ class App(tk.Tk):
 
         outer.grid_columnconfigure(0, weight=1, uniform="worker_fields", minsize=360)
         outer.grid_columnconfigure(1, weight=1, uniform="worker_fields", minsize=360)
-        ticket_upload_row = 8
+        ticket_heading_row = 1 + (len(form_fields) + 1) // 2
+        ticket_upload_row = ticket_heading_row + 1
         tk.Label(outer, text="TICKET DETAILS", bg="#000000", fg="#FFFFFF",
                  font=(APP_FONT, 13, "bold")).grid(
-                     row=7, column=0, columnspan=2, sticky="w", padx=4, pady=(12, 2))
+                     row=ticket_heading_row, column=0, columnspan=2, sticky="w", padx=4, pady=(12, 2))
         ticket_panel = tk.Frame(outer, bg="#101010", highlightbackground="#777777",
                                 highlightthickness=1, bd=0, padx=12, pady=10)
         ticket_panel.grid(row=ticket_upload_row, column=0, columnspan=2,
@@ -3266,7 +3282,7 @@ class App(tk.Tk):
             # Dates are entered/displayed as DD-MM-YYYY but stored as ISO
             # YYYY-MM-DD so existing sorting and milestone calculations remain valid.
             for label, field in fields:
-                if label in ("PASSPORT EXPIRY DATE", "JOINING DATE", "TICKET DATE"):
+                if label in ("PASSPORT EXPIRY DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE"):
                     raw_date = vals[field["id"]].strip()
                     if not raw_date:
                         vals[field["id"]] = ""
@@ -3403,7 +3419,8 @@ class App(tk.Tk):
                 "PPT EXP":"PASSPORT EXPIRY", "PPT EXPIRY":"PASSPORT EXPIRY",
                 "NATIONALITY":"NAT", "CAT":"CATEGORY",
                 "COMPANY NAME":"COMPANY", "E VISA STATUS":"E-VISA STATUS",
-                "E-VISA":"E-VISA STATUS", "JOINING":"JOINING DATE"
+                "E-VISA":"E-VISA STATUS", "JOINING":"JOINING DATE",
+                "ARRIVED":"ARRIVED DATE", "ARRIVAL DATE":"ARRIVED DATE"
             }
             headers=[]
             for cell in header_row:
