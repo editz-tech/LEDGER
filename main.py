@@ -2580,8 +2580,8 @@ class App(tk.Tk):
         if not cards:return
         for widget in cards.winfo_children():
             widget.destroy()
-        # Expanded selected-worker details panel uses more of the available vertical space.
-        cards.configure(bg="#000000",height=300)
+        # Keep the original compact dashboard panel height and column sizing.
+        cards.configure(bg="#000000",height=210)
         cards.pack_propagate(False)
         worker_id=getattr(self,"selected_id",None)
         if worker_id not in self.ledger_row_ids.get(name,[]):
@@ -2646,14 +2646,17 @@ class App(tk.Tk):
                           highlightthickness=1,bd=0)
             card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
                       pady=(0 if row==0 else 3,0))
-            tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
-                     font=("Segoe UI",7,"bold"),anchor="w").pack(
-                         fill="x",padx=7,pady=(5,1))
+            # Ticket information is shown directly in its compact card without
+            # an extra heading; all other worker cards retain their labels.
+            if label != "TICKET DETAILS":
+                tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
+                         font=("Segoe UI",7,"bold"),anchor="w").pack(
+                             fill="x",padx=7,pady=(5,1))
             shown=value if value else "—"
             value_label=tk.Label(card,text=shown,bg="#080808",fg="#FFFFFF",
-                                 font=("Segoe UI",9,"bold"),anchor="w",
-                                 justify="left")
-            value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
+                                 font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
+                                 anchor="w",justify="left")
+            value_label.pack(fill="both",expand=True,padx=7,pady=(4 if label == "TICKET DETAILS" else 0,4))
             value_label.configure(wraplength=180)
         has_worker=worker_id is not None
         action_state="normal" if has_worker else "disabled"
