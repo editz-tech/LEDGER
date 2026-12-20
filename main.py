@@ -2734,7 +2734,7 @@ class App(tk.Tk):
             ("TICKET DETAILS",ticket_details),
             ("ARRIVED DATE",arrived_display),
             ("JOINING DATE",joining_display),
-            ("WORKER STATUS",worker_status_display(value_for("WORKER STATUS","WORK STATUS","STATUS"), joining, worker_id, self.c)),
+            ("WORKER STATUS",worker_status_display(value_for("STATUS","WORKER STATUS","WORK STATUS"), joining, worker_id, self.c)),
             ("6 MONTH MILE STONE",milestone),
         ]
         for column in range(8):
@@ -2777,7 +2777,7 @@ class App(tk.Tk):
             shown=value if value else "—"
             value_color="#FFFFFF"
             if label=="WORKER STATUS":
-                status_for_color=value_for("WORKER STATUS","WORK STATUS","STATUS").strip().upper()
+                status_for_color=value_for("STATUS","WORKER STATUS","WORK STATUS").strip().upper()
                 if status_for_color=="ACTIVE":
                     value_color="#35C759"
                 elif status_for_color=="RUNAWAY":
