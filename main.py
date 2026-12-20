@@ -138,7 +138,7 @@ def parse_flexible_date(raw):
     try:return date.fromisoformat(value)
     except ValueError:pass
     for fmt in ("%d-%m-%Y","%d-%m-%y","%d-%b-%Y","%d-%b-%y","%d-%B-%Y","%d-%B-%y","%d/%m/%Y","%d/%m/%y","%d/%b/%Y","%d/%b/%y","%d/%B/%Y","%d/%B/%y"):
-        try:return datetime.strptime(value.upper(),fmt.upper()).date()
+        try:return datetime.strptime(value.upper(),fmt).date()
         except ValueError:pass
     return None
 
