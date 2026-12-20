@@ -277,6 +277,11 @@ class App(tk.Tk):
             command=self.open_selected_worker_resume,**resume_button_style
         )
         self.resume_button.pack(side="left",padx=(0,6))
+        self.ticket_button=tk.Button(
+            self.worker_resume_actions,text="TICKET",
+            command=self.show_selected_worker_ticket_details,**resume_button_style
+        )
+        self.ticket_button.pack(side="left",padx=(0,6))
         self.download_button=tk.Button(
             self.worker_resume_actions,text="DOWNLOAD",
             command=self.download_selected_worker_resume,**resume_button_style
@@ -2604,10 +2609,6 @@ class App(tk.Tk):
                     active_days=f"{int(elapsed):,} days"
                 except (TypeError,ValueError):
                     pass
-        ticket_record=self.c.execute(
-            "SELECT filename FROM worker_tickets WHERE worker_id=?", (worker_id,)
-        ).fetchone() if worker_id is not None else None
-        ticket_filename=ticket_record["filename"] if ticket_record else "—"
         details=[
             ("BADGE",value_for("BADGE")),
             ("NAME",value_for("NAME")),
@@ -2621,11 +2622,6 @@ class App(tk.Tk):
             ("COMPANY",value_for("COMPANY")),
             ("JOINING DATE",joining),
             ("WORK STATUS",value_for("WORK STATUS","STATUS")),
-            ("TICKET DATE",value_for("TICKET DATE")),
-            ("TICKET TIME",value_for("TICKET TIME")),
-            ("AIRPORT",value_for("AIRPORT")),
-            ("TERMINAL",value_for("TERMINAL")),
-            ("TICKET FILE",ticket_filename),
             ("6-MONTH MILESTONE",milestone),
             ("ACTIVE DAYS",active_days),
         ]
@@ -2652,6 +2648,7 @@ class App(tk.Tk):
         action_state="normal" if has_worker else "disabled"
         action_cursor="hand2" if has_worker else "arrow"
         self.resume_button.configure(state=action_state,cursor=action_cursor)
+        self.ticket_button.configure(state=action_state,cursor=action_cursor)
         self.download_button.configure(state=action_state,cursor=action_cursor)
         self.delete_worker_button.configure(state=action_state,cursor=action_cursor)
     def _selected_worker_resume(self):
@@ -2679,6 +2676,35 @@ class App(tk.Tk):
             else:subprocess.Popen(["xdg-open",str(path)])
         except Exception as exc:
             messagebox.showerror("Cannot open resume",str(exc),parent=self)
+
+    def show_selected_worker_ticket_details(self):
+        worker_id=getattr(self,"selected_id",None)
+        if worker_id is None:
+            messagebox.showinfo("Ticket Details","Select a worker first.",parent=self)
+            return
+        values={}
+        for field_name in ("TICKET DATE","TICKET TIME","AIRPORT","TERMINAL"):
+            field=self.c.execute(
+                "SELECT id FROM fields WHERE name=? COLLATE NOCASE AND archived=0 LIMIT 1",
+                (field_name,)
+            ).fetchone()
+            values[field_name]=getv(self.c,worker_id,field["id"]) if field else ""
+        ticket=self.c.execute(
+            "SELECT filename FROM worker_tickets WHERE worker_id=?",(worker_id,)
+        ).fetchone()
+        date_value=values["TICKET DATE"]
+        try:
+            date_value=datetime.strptime(date_value,"%Y-%m-%d").strftime("%d-%m-%Y")
+        except (TypeError,ValueError):
+            pass
+        message="\\n".join([
+            "DATE: "+(date_value or "—"),
+            "TIME: "+(values["TICKET TIME"] or "—"),
+            "AIRPORT: "+(values["AIRPORT"] or "—"),
+            "TERMINAL NO.: "+(values["TERMINAL"] or "—"),
+            "ATTACHED FILE: "+(ticket["filename"] if ticket else "No ticket uploaded")
+        ])
+        messagebox.showinfo("TICKET DETAILS",message,parent=self)
 
     def download_selected_worker_resume(self):
         row=self._selected_worker_resume()
@@ -3057,17 +3083,10 @@ class App(tk.Tk):
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 14))
 
         vars = {}
-        ticket_start_index = 12
-        for index, (label, field) in enumerate(fields):
-            if index == ticket_start_index:
-                tk.Label(outer, text="TICKET DETAILS", bg="#000000", fg="#FFFFFF",
-                         font=(APP_FONT, 13, "bold")).grid(
-                             row=7, column=0, columnspan=2, sticky="w", padx=4, pady=(12, 2))
-            if index < ticket_start_index:
-                row, col = divmod(index, 2)
-            else:
-                row, col = divmod(index - ticket_start_index, 2)
-                row += 7
+        ticket_fields = {field["name"]: field for _label, field in fields
+                         if field["name"] in ("TICKET DATE","TICKET TIME","AIRPORT","TERMINAL")}
+        for index, (label, field) in enumerate(fields[:12]):
+            row, col = divmod(index, 2)
             cell = tk.Frame(outer, bg="#101010", highlightbackground="#777777", highlightthickness=1, bd=0, padx=10, pady=9)
             cell.grid(row=row + 1, column=col, sticky="nsew", padx=4, pady=4)
             tk.Label(
@@ -3075,7 +3094,7 @@ class App(tk.Tk):
                 font=(APP_FONT, 11, "bold")
             ).pack(anchor="w", pady=(0, 6))
             saved_value = getv(self.c, wid, field["id"]) if wid else ""
-            if label in ("PASSPORT EXPIRY DATE", "JOINING DATE", "TICKET DATE") and saved_value:
+            if label in ("PASSPORT EXPIRY DATE", "JOINING DATE") and saved_value:
                 try:
                     saved_value = datetime.strptime(saved_value, "%Y-%m-%d").strftime("%d-%m-%Y")
                 except ValueError:
@@ -3095,8 +3114,39 @@ class App(tk.Tk):
 
         outer.grid_columnconfigure(0, weight=1, uniform="worker_fields", minsize=360)
         outer.grid_columnconfigure(1, weight=1, uniform="worker_fields", minsize=360)
-        ticket_upload_row = (len(fields) - 4) // 2 + 4
-        for grid_row in range(ticket_upload_row + 2): outer.grid_rowconfigure(grid_row + 1, weight=1)
+        ticket_upload_row = 8
+        tk.Label(outer, text="TICKET DETAILS", bg="#000000", fg="#FFFFFF",
+                 font=(APP_FONT, 13, "bold")).grid(
+                     row=7, column=0, columnspan=2, sticky="w", padx=4, pady=(12, 2))
+        ticket_panel = tk.Frame(outer, bg="#101010", highlightbackground="#777777",
+                                highlightthickness=1, bd=0, padx=12, pady=10)
+        ticket_panel.grid(row=ticket_upload_row, column=0, columnspan=2,
+                          sticky="ew", padx=4, pady=4)
+        ticket_panel.grid_columnconfigure((0,1,2,3), weight=1, uniform="ticket_fields")
+        for col, (field_name, label) in enumerate((
+            ("TICKET DATE","DATE"),("TICKET TIME","TIME"),
+            ("AIRPORT","AIRPORT"),("TERMINAL","TERMINAL NO.")
+        )):
+            field = ticket_fields.get(field_name)
+            if field is None:
+                continue
+            cell = tk.Frame(ticket_panel, bg="#101010")
+            cell.grid(row=0, column=col, sticky="ew", padx=5)
+            tk.Label(cell, text=label, bg="#101010", fg="#FFFFFF",
+                     font=(APP_FONT, 9, "bold")).pack(anchor="w", pady=(0,5))
+            saved_value = getv(self.c, wid, field["id"]) if wid else ""
+            if field_name == "TICKET DATE" and saved_value:
+                try:
+                    saved_value = datetime.strptime(saved_value, "%Y-%m-%d").strftime("%d-%m-%Y")
+                except ValueError:
+                    pass
+            value = tk.StringVar(value=saved_value)
+            tk.Entry(cell, textvariable=value, bg="#FFFFFF", fg="#000000",
+                     insertbackground="#000000", relief="solid", bd=1,
+                     font=(APP_FONT, 10)).pack(fill="x", ipady=7)
+            vars[field["id"]] = value
+        for grid_row in range(ticket_upload_row + 2):
+            outer.grid_rowconfigure(grid_row + 1, weight=1)
 
         # Optional resume attachment is saved against the worker created/edited
         # by this form and is therefore available in Resume Library and the
@@ -3107,16 +3157,11 @@ class App(tk.Tk):
             "SELECT filename,stored_path FROM worker_tickets WHERE worker_id=?", (wid,)
         ).fetchone() if wid is not None else None
         ticket_row = ticket_upload_row
-        ticket_glass = tk.Frame(outer, bg="#343434", highlightbackground="#777777",
-                                highlightthickness=1, bd=0, padx=1, pady=1)
-        ticket_glass.grid(row=ticket_row, column=0, columnspan=2, sticky="ew",
-                          padx=4, pady=(8, 4))
-        ticket_box = tk.Frame(ticket_glass, bg="#1B1B1B", highlightbackground="#4A4A4A",
-                              highlightthickness=1, bd=0, padx=13, pady=11)
-        ticket_box.pack(fill="both", expand=True)
-        tk.Label(ticket_box, text="ATTACHED FILE", bg="#1B1B1B", fg="#FFFFFF",
-                 font=(APP_FONT, 10, "bold")).pack(side="left", padx=(0, 12))
-        ticket_name = tk.Label(ticket_box,
+        ticket_glass = tk.Frame(ticket_panel, bg="#1B1B1B")
+        ticket_glass.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(12,0))
+        tk.Label(ticket_glass, text="ATTACHED FILE", bg="#1B1B1B", fg="#FFFFFF",
+                 font=(APP_FONT, 9, "bold")).pack(side="left", padx=(0, 10))
+        ticket_name = tk.Label(ticket_glass,
                                text=ticket_record["filename"] if ticket_record else "No ticket uploaded",
                                bg="#1B1B1B", fg="#B8B8B8", font=(APP_FONT, 9))
         ticket_name.pack(side="left", fill="x", expand=True)
