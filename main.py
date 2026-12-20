@@ -3127,47 +3127,96 @@ class App(tk.Tk):
         outer = tk.Frame(win, bg="#000000", padx=8, pady=8)
         outer.pack(fill="both", expand=True)
         vars = {}
+        field_by_label = {label: field for label, field in fields}
         ticket_fields = {field["name"]: field for _label, field in fields
                          if field["name"] in ("TICKET DATE","TICKET TIME","AIRPORT","TERMINAL")}
-        form_fields = fields[:13]
-        for index, (label, field) in enumerate(form_fields):
-            row, col = divmod(index, 2)
-            cell = tk.Frame(outer, bg="#101010", highlightbackground="#777777", highlightthickness=1, bd=0, padx=10, pady=9)
-            cell.grid(row=row, column=col, sticky="nsew", padx=4, pady=4)
-            tk.Label(
-                cell, text=label, bg="#000000", fg="#FFFFFF",
-                font=(APP_FONT, 11, "bold")
-            ).pack(anchor="w", pady=(0, 6))
-            saved_value = getv(self.c, wid, field["id"]) if wid else ""
-            if label in ("PASSPORT EXPIRY DATE", "ARRIVED DATE", "JOINING DATE") and saved_value:
+
+        # Use the reference form's horizontal label/input rows while retaining
+        # the original black and charcoal LEDGER palette.
+        panel_bg = "#101010"
+        line_color = "#555555"
+        header_bg = "#202020"
+
+        def saved_display_value(label, field):
+            value = getv(self.c, wid, field["id"]) if wid else ""
+            if label in ("PASSPORT EXPIRY DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE") and value:
                 try:
-                    saved_value = datetime.strptime(saved_value, "%Y-%m-%d").strftime("%d-%m-%Y")
+                    value = datetime.strptime(value, "%Y-%m-%d").strftime("%d-%m-%Y")
                 except ValueError:
                     try:
-                        saved_value = datetime.strptime(saved_value, "%d-%m-%Y").strftime("%d-%m-%Y")
+                        value = datetime.strptime(value, "%d-%m-%Y").strftime("%d-%m-%Y")
                     except ValueError:
                         pass
-            value = tk.StringVar(value=saved_value)
-            entry = tk.Entry(
-                cell, textvariable=value, bg="#FFFFFF", fg="#000000",
-                insertbackground="#000000", relief="solid", bd=1,
-                highlightthickness=1, highlightbackground="#BDBDBD",
-                font=(APP_FONT, 10), width=27
-            )
-            entry.pack(fill="x", ipady=7)
-            vars[field["id"]] = value
+            return value
 
-        outer.grid_columnconfigure(0, weight=1, uniform="worker_fields", minsize=360)
-        outer.grid_columnconfigure(1, weight=1, uniform="worker_fields", minsize=360)
-        ticket_heading_row = (len(form_fields) + 1) // 2
-        ticket_upload_row = ticket_heading_row + 1
-        tk.Label(outer, text="TICKET DETAILS", bg="#000000", fg="#FFFFFF",
-                 font=(APP_FONT, 13, "bold")).grid(
-                     row=ticket_heading_row, column=0, columnspan=2, sticky="w", padx=4, pady=(12, 2))
-        ticket_panel = tk.Frame(outer, bg="#101010", highlightbackground="#777777",
-                                highlightthickness=1, bd=0, padx=12, pady=10)
-        ticket_panel.grid(row=ticket_upload_row, column=0, columnspan=2,
-                          sticky="ew", padx=4, pady=4)
+        def add_horizontal_field(parent, label, field, row, column=0, columns=1):
+            cell = tk.Frame(parent, bg=panel_bg, highlightbackground=line_color,
+                            highlightthickness=1, bd=0, padx=8, pady=5)
+            cell.grid(row=row, column=column, columnspan=columns,
+                      sticky="nsew", padx=3, pady=3)
+            cell.grid_columnconfigure(1, weight=1, minsize=180)
+            tk.Label(cell, text=label, bg=panel_bg, fg="#FFFFFF",
+                     font=(APP_FONT, 10, "bold"), anchor="w",
+                     width=21).grid(row=0, column=0, sticky="w", padx=(2,10))
+            value = tk.StringVar(value=saved_display_value(label, field))
+            entry = tk.Entry(cell, textvariable=value, bg="#FFFFFF", fg="#000000",
+                             insertbackground="#000000", relief="solid", bd=1,
+                             highlightthickness=1, highlightbackground="#BDBDBD",
+                             font=(APP_FONT, 10))
+            entry.grid(row=0, column=1, sticky="ew", ipady=5)
+            vars[field["id"]] = value
+            return cell
+
+        # Ten main fields are balanced into matching left and right columns.
+        main_labels = [
+            "BADGE", "NAME", "PASSPORT NUMBER", "PASSPORT EXPIRY DATE",
+            "NATIONALITY", "CATEGORY", "AGENT", "MB NUMBER",
+            "E-VISA STATUS", "COMPANY"
+        ]
+        left_labels = main_labels[0::2]
+        right_labels = main_labels[1::2]
+        main_panel = tk.Frame(outer, bg="#000000")
+        main_panel.pack(fill="x")
+        main_panel.grid_columnconfigure(0, weight=1, uniform="main_columns")
+        main_panel.grid_columnconfigure(1, weight=1, uniform="main_columns")
+        for col, labels in enumerate((left_labels, right_labels)):
+            side = tk.Frame(main_panel, bg="#000000",
+                            highlightbackground=line_color, highlightthickness=1)
+            side.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 5, 0))
+            side.grid_columnconfigure(0, weight=1)
+            for row, label in enumerate(labels):
+                add_horizontal_field(side, label, field_by_label[label], row)
+
+        # Keep WORK STATUS visible without disturbing the balanced two-column layout.
+        status_panel = tk.Frame(outer, bg="#000000")
+        status_panel.pack(fill="x", pady=(5,0))
+        status_panel.grid_columnconfigure(0, weight=1)
+        add_horizontal_field(status_panel, "WORK STATUS",
+                             field_by_label["WORK STATUS"], 0)
+
+        def add_section_header(parent, title):
+            bar = tk.Frame(parent, bg=header_bg, highlightbackground=line_color,
+                           highlightthickness=1, padx=10, pady=7)
+            bar.pack(fill="x", pady=(8,0))
+            tk.Label(bar, text=title, bg=header_bg, fg="#FFFFFF",
+                     font=(APP_FONT, 12, "bold"), anchor="w").pack(fill="x")
+            return bar
+
+        add_section_header(outer, "DATE INFORMATION")
+        date_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
+                              highlightthickness=1, padx=3, pady=3)
+        date_panel.pack(fill="x")
+        date_panel.grid_columnconfigure(0, weight=1, uniform="date_columns")
+        date_panel.grid_columnconfigure(1, weight=1, uniform="date_columns")
+        add_horizontal_field(date_panel, "ARRIVED DATE",
+                             field_by_label["ARRIVED DATE"], 0, 0)
+        add_horizontal_field(date_panel, "JOINING DATE",
+                             field_by_label["JOINING DATE"], 0, 1)
+
+        add_section_header(outer, "TICKET DETAILS")
+        ticket_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
+                                highlightthickness=1, padx=5, pady=5)
+        ticket_panel.pack(fill="x")
         for ticket_col in range(4):
             ticket_panel.grid_columnconfigure(ticket_col, weight=1, uniform="ticket_fields")
         for col, (field_name, label) in enumerate((
@@ -3177,41 +3226,22 @@ class App(tk.Tk):
             field = ticket_fields.get(field_name)
             if field is None:
                 continue
-            cell = tk.Frame(ticket_panel, bg="#101010")
-            cell.grid(row=0, column=col, sticky="ew", padx=5)
-            tk.Label(cell, text=label, bg="#101010", fg="#FFFFFF",
-                     font=(APP_FONT, 9, "bold")).pack(anchor="w", pady=(0,5))
-            saved_value = getv(self.c, wid, field["id"]) if wid else ""
-            if field_name == "TICKET DATE" and saved_value:
-                try:
-                    saved_value = datetime.strptime(saved_value, "%Y-%m-%d").strftime("%d-%m-%Y")
-                except ValueError:
-                    pass
-            value = tk.StringVar(value=saved_value)
+            cell = tk.Frame(ticket_panel, bg=panel_bg, padx=5, pady=3)
+            cell.grid(row=0, column=col, sticky="nsew")
+            tk.Label(cell, text=label, bg=panel_bg, fg="#FFFFFF",
+                     font=(APP_FONT, 9, "bold"), anchor="w").pack(fill="x", pady=(0,4))
+            value = tk.StringVar(value=saved_display_value(field_name, field))
             tk.Entry(cell, textvariable=value, bg="#FFFFFF", fg="#000000",
                      insertbackground="#000000", relief="solid", bd=1,
-                     font=(APP_FONT, 10)).pack(fill="x", ipady=7)
+                     highlightthickness=1, highlightbackground="#BDBDBD",
+                     font=(APP_FONT, 10)).pack(fill="x", ipady=6)
             vars[field["id"]] = value
-        for grid_row in range(ticket_upload_row + 2):
-            outer.grid_rowconfigure(grid_row + 1, weight=1)
 
-        # Optional resume attachment is saved against the worker created/edited
-        # by this form and is therefore available in Resume Library and the
-        # worker RESUME / DOWNLOAD toolbar actions.
-        resume_path = tk.StringVar(value="")
         ticket_path = tk.StringVar(value="")
+        resume_path = tk.StringVar(value="")
         ticket_record = self.c.execute(
             "SELECT filename,stored_path FROM worker_tickets WHERE worker_id=?", (wid,)
         ).fetchone() if wid is not None else None
-        ticket_row = ticket_upload_row
-        ticket_glass = tk.Frame(ticket_panel, bg="#1B1B1B")
-        ticket_glass.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(12,0))
-        tk.Label(ticket_glass, text="ATTACHED FILE", bg="#1B1B1B", fg="#FFFFFF",
-                 font=(APP_FONT, 9, "bold")).pack(side="left", padx=(0, 10))
-        ticket_name = tk.Label(ticket_glass,
-                               text=ticket_record["filename"] if ticket_record else "No ticket uploaded",
-                               bg="#1B1B1B", fg="#B8B8B8", font=(APP_FONT, 9))
-        ticket_name.pack(side="left", fill="x", expand=True)
 
         def choose_worker_ticket():
             selected = filedialog.askopenfilename(
@@ -3229,32 +3259,6 @@ class App(tk.Tk):
                 return
             ticket_path.set(selected)
             ticket_name.configure(text=Path(selected).name, fg="#FFFFFF")
-
-        tk.Button(ticket_glass, text="UPLOAD TICKET", command=choose_worker_ticket,
-                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
-                  activeforeground="#FFFFFF", relief="flat", bd=0,
-                  highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=14, pady=6,
-                  cursor="hand2").pack(side="right")
-
-        resume_row = ticket_upload_row + 1
-        # Layered charcoal surfaces create a soft frosted-glass appearance
-        # while remaining compatible with Tkinter's native Windows widgets.
-        resume_glass = tk.Frame(outer, bg="#343434",
-                                highlightbackground="#777777", highlightthickness=1,
-                                bd=0, padx=1, pady=1)
-        resume_glass.grid(row=resume_row, column=0, columnspan=2,
-                          sticky="ew", padx=4, pady=(8, 4))
-        resume_box = tk.Frame(resume_glass, bg="#1B1B1B",
-                              highlightbackground="#4A4A4A", highlightthickness=1,
-                              bd=0, padx=13, pady=11)
-        resume_box.pack(fill="both", expand=True)
-        tk.Label(resume_box, text="UPLOAD RESUME (PDF)", bg="#1B1B1B",
-                 fg="#FFFFFF", font=(APP_FONT, 10, "bold")).pack(side="left", padx=(0, 12))
-        resume_name = tk.Label(resume_box, text="No resume selected",
-                               bg="#1B1B1B", fg="#B8B8B8",
-                               font=(APP_FONT, 9))
-        resume_name.pack(side="left", fill="x", expand=True)
 
         def choose_worker_resume():
             selected = filedialog.askopenfilename(
@@ -3276,15 +3280,50 @@ class App(tk.Tk):
             resume_path.set(selected)
             resume_name.configure(text=Path(selected).name, fg="#FFFFFF")
 
-        tk.Button(
-            resume_box, text="BROWSE", command=choose_worker_resume,
-            bg="#303030", fg="#FFFFFF", activebackground="#505050",
-            activeforeground="#FFFFFF", relief="flat", bd=0,
-            highlightthickness=1, highlightbackground="#626262",
-            font=(APP_FONT, 9, "bold"), padx=14, pady=6, cursor="hand2"
-        ).pack(side="right")
+        add_section_header(outer, "FILES")
+        files_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
+                               highlightthickness=1, padx=5, pady=5)
+        files_panel.pack(fill="x")
+        files_panel.grid_columnconfigure(0, weight=1, uniform="file_columns")
+        files_panel.grid_columnconfigure(1, weight=1, uniform="file_columns")
+
+        ticket_box = tk.Frame(files_panel, bg="#1B1B1B",
+                              highlightbackground="#626262", highlightthickness=1,
+                              padx=9, pady=8)
+        ticket_box.grid(row=0, column=0, sticky="nsew", padx=4, pady=3)
+        tk.Label(ticket_box, text="UPLOAD TICKET", bg="#1B1B1B", fg="#FFFFFF",
+                 font=(APP_FONT, 10, "bold")).pack(anchor="w")
+        ticket_name = tk.Label(ticket_box,
+                               text=ticket_record["filename"] if ticket_record else "No ticket uploaded",
+                               bg="#1B1B1B", fg="#B8B8B8", font=(APP_FONT, 9),
+                               anchor="w")
+        ticket_name.pack(fill="x", pady=(4,6))
+        tk.Button(ticket_box, text="BROWSE", command=choose_worker_ticket,
+                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
+                  activeforeground="#FFFFFF", relief="flat", bd=0,
+                  highlightthickness=1, highlightbackground="#626262",
+                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
+                  cursor="hand2").pack(anchor="e")
+
+        resume_box = tk.Frame(files_panel, bg="#1B1B1B",
+                              highlightbackground="#626262", highlightthickness=1,
+                              padx=9, pady=8)
+        resume_box.grid(row=0, column=1, sticky="nsew", padx=4, pady=3)
+        tk.Label(resume_box, text="UPLOAD RESUME (PDF)", bg="#1B1B1B", fg="#FFFFFF",
+                 font=(APP_FONT, 10, "bold")).pack(anchor="w")
+        resume_name = tk.Label(resume_box, text="No resume selected",
+                               bg="#1B1B1B", fg="#B8B8B8",
+                               font=(APP_FONT, 9), anchor="w")
+        resume_name.pack(fill="x", pady=(4,6))
+        tk.Button(resume_box, text="BROWSE", command=choose_worker_resume,
+                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
+                  activeforeground="#FFFFFF", relief="flat", bd=0,
+                  highlightthickness=1, highlightbackground="#626262",
+                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
+                  cursor="hand2").pack(anchor="e")
 
         def save():
+
             vals = {fid: variable.get().strip() for fid, variable in vars.items()}
             before_values = {fid: getv(self.c, wid, fid) for fid in vars} if wid is not None else {}
             agent_field = next((field for label, field in fields if field["name"] == "AGENT"), None)
