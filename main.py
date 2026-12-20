@@ -3360,13 +3360,33 @@ class App(tk.Tk):
             if not any(item.casefold()==value.casefold() for item in values):values.append(value)
             self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                            ("worker_form_options:"+label,json.dumps(values,ensure_ascii=False)))
+        worker_dropdown_style=ttk.Style(win)
+        worker_dropdown_style.configure(
+            "WorkerField.TCombobox",foreground="#000000",
+            fieldbackground="#FFFFFF",background="#FFFFFF",
+            arrowcolor="#000000",selectforeground="#000000",
+            selectbackground="#FFFFFF",font=(APP_FONT,10)
+        )
+        worker_dropdown_style.map(
+            "WorkerField.TCombobox",
+            foreground=[("readonly","#000000"),("!disabled","#000000")],
+            fieldbackground=[("readonly","#FFFFFF"),("!disabled","#FFFFFF")],
+            selectforeground=[("readonly","#000000")],
+            selectbackground=[("readonly","#FFFFFF")]
+        )
         def make_field_input(parent,label,value,**layout_options):
             use_pack=layout_options.pop("pack",False)
             if label in option_defaults:
-                widget=ttk.Combobox(parent,textvariable=value,values=get_field_options(label),state="normal",font=(APP_FONT,10))
+                widget=ttk.Combobox(
+                    parent,textvariable=value,values=get_field_options(label),
+                    state="normal",font=(APP_FONT,10),style="WorkerField.TCombobox"
+                )
             else:
-                widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg="#000000",insertbackground="#000000",
-                                relief="solid",bd=1,highlightthickness=1,highlightbackground="#BDBDBD",
+                # Date fields intentionally remain plain text entries: no calendar popup.
+                widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg="#000000",
+                                insertbackground="#000000",selectforeground="#000000",
+                                selectbackground="#DCE8F5",relief="solid",bd=1,
+                                highlightthickness=1,highlightbackground="#BDBDBD",
                                 font=(APP_FONT,10))
             (widget.pack if use_pack else widget.grid)(**layout_options)
             if label in option_defaults:
@@ -3483,7 +3503,8 @@ class App(tk.Tk):
                          font=(APP_FONT, 10)).pack(side="left", fill="x", expand=True, ipady=6)
                 time_style = ttk.Style(win)
                 time_style.configure("WorkerTime.TCombobox", foreground="#000000",
-                                      fieldbackground="#FFFFFF", background="#FFFFFF")
+                                      fieldbackground="#FFFFFF", background="#FFFFFF",
+                                      arrowcolor="#000000")
                 time_style.map("WorkerTime.TCombobox",
                                foreground=[("readonly", "#000000")],
                                fieldbackground=[("readonly", "#FFFFFF")],
