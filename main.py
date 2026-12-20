@@ -2615,11 +2615,9 @@ class App(tk.Tk):
             except (TypeError,ValueError):
                 pass
         ticket_details="\n".join((
-            "DATE: "+ticket_date,
-            "TIME: "+value_for("TICKET TIME"),
-            "AIRPORT: "+value_for("AIRPORT"),
-            "TERMINAL NO.: "+value_for("TERMINAL"),
-        ))
+            (ticket_date if ticket_date != "—" else "") + (", " if ticket_date != "—" and value_for("TICKET TIME") != "—" else "") + (value_for("TICKET TIME") if value_for("TICKET TIME") != "—" else ""),
+            (value_for("AIRPORT") if value_for("AIRPORT") != "—" else "") + (", " if value_for("AIRPORT") != "—" and value_for("TERMINAL") != "—" else "") + (value_for("TERMINAL") if value_for("TERMINAL") != "—" else ""),
+        )).strip("\n")
         details=[
             ("BADGE",value_for("BADGE")),
             ("NAME",value_for("NAME")),
@@ -2646,17 +2644,16 @@ class App(tk.Tk):
                           highlightthickness=1,bd=0)
             card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
                       pady=(0 if row==0 else 3,0))
-            # Ticket information is shown directly in its compact card without
-            # an extra heading; all other worker cards retain their labels.
-            if label != "TICKET DETAILS":
-                tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
-                         font=("Segoe UI",7,"bold"),anchor="w").pack(
-                             fill="x",padx=7,pady=(5,1))
+            # Keep the TICKET DETAILS heading; show only the two compact
+            # value rows beneath it, without DATE/TIME/AIRPORT/TERMINAL labels.
+            tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
+                     font=("Segoe UI",7,"bold"),anchor="w").pack(
+                         fill="x",padx=7,pady=(5,1))
             shown=value if value else "—"
             value_label=tk.Label(card,text=shown,bg="#080808",fg="#FFFFFF",
                                  font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
                                  anchor="w",justify="left")
-            value_label.pack(fill="both",expand=True,padx=7,pady=(4 if label == "TICKET DETAILS" else 0,4))
+            value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
             value_label.configure(wraplength=180)
         has_worker=worker_id is not None
         action_state="normal" if has_worker else "disabled"
