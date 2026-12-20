@@ -3364,20 +3364,12 @@ class App(tk.Tk):
         ).pack(side="left",anchor="center")
         delete_button=tk.Button(
             footer,text="DELETE",command=permanently_delete_import,
-            bg="#A01818",fg="#FFFFFF",activebackground="#C02020",
-            activeforeground="#FFFFFF",relief="raised",bd=2,
-            highlightbackground="#FF7777",highlightthickness=1,
-            font=(APP_FONT,11,"bold"),width=16,padx=18,pady=11,
+            bg="#292929",fg="#FFFFFF",activebackground="#444444",
+            activeforeground="#FFFFFF",relief="solid",bd=1,
+            font=(APP_FONT,9,"bold"),padx=12,pady=5,
             cursor="hand2"
         )
         delete_button.pack(side="right",padx=(10,0))
-        tk.Button(
-            footer,text="CLOSE",command=win.destroy,
-            bg="#292929",fg="#FFFFFF",activebackground="#505050",
-            activeforeground="#FFFFFF",relief="raised",bd=1,
-            font=(APP_FONT,10,"bold"),width=12,padx=14,pady=11,
-            cursor="hand2"
-        ).pack(side="right")
         tree.bind("<Double-1>",lambda _event: permanently_delete_import())
         win.bind("<Delete>",lambda _event: permanently_delete_import())
         refresh_import_list()
