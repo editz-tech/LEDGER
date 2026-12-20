@@ -73,6 +73,10 @@ def connect():
         worker_count INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS workers(id INTEGER PRIMARY KEY, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, imported_batch_id INTEGER REFERENCES import_batches(id));
+    CREATE TABLE IF NOT EXISTS worker_status_tracking(
+        worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE,
+        runaway_since TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS fields(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, visible INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL, standard INTEGER NOT NULL DEFAULT 0, choices TEXT DEFAULT '', archived INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS values_store(worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE CASCADE, field_id INTEGER NOT NULL REFERENCES fields(id), value TEXT, PRIMARY KEY(worker_id,field_id));
     CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1, nationality TEXT NOT NULL DEFAULT '', contact_numbers TEXT NOT NULL DEFAULT '[]');
@@ -186,6 +190,29 @@ def counters(join):
         target=plus_months(d);today=date.today()
         return target.isoformat(),str(max(0,(target-today).days)),str(max(0,(today-d).days))
     except Exception:return "","",""
+def worker_status_display(status, joining, worker_id, connection):
+    """Show elapsed work days in the existing status value, without a new heading."""
+    status_text = str(status or "").strip()
+    if not status_text or status_text == "—":
+        return status_text or "—"
+    normalized = status_text.upper()
+    if normalized == "RUNAWAY":
+        stopped = connection.execute(
+            "SELECT runaway_since FROM worker_status_tracking WHERE worker_id=?",
+            (worker_id,)
+        ).fetchone() if worker_id is not None else None
+        start = parse_flexible_date(joining)
+        end = parse_flexible_date(stopped["runaway_since"]) if stopped else None
+        if start and end:
+            return f"{status_text}  |  {max(0, (end - start).days)} DAYS"
+        return status_text
+    if normalized == "ACTIVE":
+        start = parse_flexible_date(joining)
+        if start:
+            return f"{status_text}  |  {max(0, (date.today() - start).days)} DAYS"
+    return status_text
+
+
 def password_hash(pw,salt=None):
     salt=salt or secrets.token_bytes(16)
     return salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",pw.encode(),salt,310000).hex()
@@ -2691,7 +2718,7 @@ class App(tk.Tk):
             ("TICKET DETAILS",ticket_details),
             ("ARRIVED DATE",arrived_display),
             ("JOINING DATE",joining_display),
-            ("WORKER STATUS",value_for("WORKER STATUS","WORK STATUS","STATUS")),
+            ("WORKER STATUS",worker_status_display(value_for("WORKER STATUS","WORK STATUS","STATUS"), joining, worker_id, self.c)),
             ("6 MONTH MILE STONE",milestone),
         ]
         for column in range(8):
@@ -3590,6 +3617,26 @@ class App(tk.Tk):
                     if parsed is None:
                         messagebox.showerror("Invalid time","Choose 24H and enter 14:30, or choose 12H AM / 12H PM and enter a time such as 02:30.",parent=win);return
                     vals[field["id"]]=parsed
+            # Track the exact date a worker changes to RUNAWAY. The saved date
+            # remains fixed so the working-day count cannot continue increasing.
+            status_field = next(
+                (field for _label, field in fields
+                 if str(field["name"]).strip().upper() in ("WORKER STATUS", "WORK STATUS", "STATUS")),
+                None
+            )
+            if status_field:
+                old_status = ""
+                if wid is not None:
+                    old_status = getv(self.c, worker, status_field["id"]).strip().upper()
+                new_status = str(vals.get(status_field["id"], "")).strip().upper()
+                if new_status == "RUNAWAY" and old_status != "RUNAWAY":
+                    self.c.execute(
+                        "INSERT INTO worker_status_tracking(worker_id,runaway_since) VALUES(?,?) "
+                        "ON CONFLICT(worker_id) DO UPDATE SET runaway_since=excluded.runaway_since",
+                        (worker, date.today().isoformat())
+                    )
+                elif new_status != "RUNAWAY":
+                    self.c.execute("DELETE FROM worker_status_tracking WHERE worker_id=?", (worker,))
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
             # Keep resume-library search metadata synchronized with the worker record.
