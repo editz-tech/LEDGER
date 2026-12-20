@@ -638,19 +638,7 @@ class App(tk.Tk):
         self._build_format_toolbar(name,toolbar)
         toolbar.pack(fill="x",padx=0,pady=(0,7))
         if name=="CORE":
-            status_filter_frame=tk.Frame(f,bg="#080808",highlightbackground="#444444",highlightthickness=1)
-            status_filter_frame.pack(fill="x",padx=0,pady=(0,7))
-            tk.Label(status_filter_frame,text="STATUS FILTER",bg="#080808",fg="#D0D0D0",
-                     font=("Segoe UI",9,"bold")).pack(side="left",padx=(10,8),pady=6)
             self.pages[name+"_status_filter"]=tk.StringVar(value="ALL")
-            status_filter=ttk.Combobox(status_filter_frame,
-                textvariable=self.pages[name+"_status_filter"],
-                values=("ALL","OUTSIDE","INSIDE","ACTIVE","RUNAWAY","CUSTOM"),
-                state="readonly",width=16,font=(APP_FONT,10))
-            status_filter.pack(side="left",padx=(0,8),pady=5)
-            status_filter.bind("<<ComboboxSelected>>",
-                lambda event,n=name:self._on_core_status_filter_changed(n))
-            self.pages[name+"_status_filter_widget"]=status_filter
             self.pages[name+"_status_custom_filter"]=""
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
@@ -1191,6 +1179,16 @@ class App(tk.Tk):
             align=style.get("header_align","center");anchor={"w":"w","left":"w","e":"e","right":"e"}.get(align,"center")
             tx=left+8 if anchor=="w" else (right-8 if anchor=="e" else (left+right)/2)
             canvas.create_text(tx,height/2,text=str(labels[idx] or ""),fill=fg,font=font,anchor=anchor,width=max(20,width-14))
+            if name=="CORE" and idx==7:
+                # Compact in-cell dropdown control, matching the STATUS heading.
+                control_w=min(28,max(22,width//5))
+                control_left=right-control_w-5
+                canvas.create_rectangle(control_left,5,right-5,height-5,
+                                        fill="#3B3B3B",outline="#777777",width=1,
+                                        tags=("core_status_sort_control",))
+                canvas.create_text((control_left+right-5)/2,height/2+1,text="▾",
+                                   fill="#FFFFFF",font=("Segoe UI Symbol",11,"bold"),
+                                   tags=("core_status_sort_control",))
         total=positions[-1] if len(positions)>1 else canvas.winfo_width()
         canvas.configure(scrollregion=(0,0,max(total,canvas.winfo_width()),canvas.winfo_height()))
         self._draw_column_letters(name)
@@ -1290,7 +1288,14 @@ class App(tk.Tk):
                 drag.update(kind="height",y=event.y,height=height)
                 canvas.configure(cursor="sb_v_double_arrow")
                 return "break"
-            col=self._header_column_at_x(name,canvas.canvasx(event.x))
+            canvas_x=canvas.canvasx(event.x)
+            col=self._header_column_at_x(name,canvas_x)
+            if name=="CORE" and col==7:
+                positions=list(sheet.MT.col_positions)
+                if len(positions)>8 and canvas_x>=positions[8]-38:
+                    self._open_core_status_sort_menu(name,event)
+                    drag["kind"]=None
+                    return "break"
             if col is not None:
                 drag["kind"]="select"
                 drag["start_col"]=col
@@ -2919,10 +2924,31 @@ class App(tk.Tk):
         page=self.nb.nametowidget(self.nb.select())
         for n,p in self.pages.items():
             if p==page and isinstance(n,str) and not n.endswith(("_tree","_search")): self.current_view=n; break
-    def _on_core_status_filter_changed(self,name):
+    def _open_core_status_sort_menu(self,name,event=None):
+        """Show status choices from the dropdown embedded in the STATUS heading."""
+        menu=tk.Menu(self,tearoff=0,bg="#202020",fg="#FFFFFF",
+                    activebackground="#365F8C",activeforeground="#FFFFFF",
+                    bd=1,relief="solid",font=(APP_FONT,10))
+        choices=("ALL","OUTSIDE","INSIDE","ACTIVE","RUNAWAY","CUSTOM")
+        current=self.pages.get(name+"_status_filter")
+        selected=current.get().strip().upper() if current else "ALL"
+        for choice in choices:
+            menu.add_command(
+                label=("✓  " if choice==selected else "    ")+choice,
+                command=lambda value=choice:self._apply_core_status_sort_choice(name,value))
+        if event is not None:
+            menu.tk_popup(event.x_root,event.y_root+4)
+        else:
+            canvas=self.pages.get(name+"_header_canvas")
+            if canvas is not None:
+                menu.tk_popup(canvas.winfo_rootx()+canvas.winfo_width()-36,
+                              canvas.winfo_rooty()+canvas.winfo_height())
+        try:menu.grab_release()
+        except tk.TclError:pass
+
+    def _apply_core_status_sort_choice(self,name,choice):
         selected=self.pages.get(name+"_status_filter")
-        if selected is None:return
-        choice=selected.get().strip().upper()
+        if selected is not None:selected.set(choice)
         if choice=="CUSTOM":
             self._open_core_custom_status_popup(name)
             return
@@ -3007,8 +3033,7 @@ class App(tk.Tk):
                 continue
             agent=values_by_name.get("AGENT","")
             if name=="CORE":
-                selected_status=self.pages.get(name+"_status_filter")
-                status_choice=selected_status.get().strip().upper() if selected_status else "ALL"
+                status_choice=self.pages.get(name+"_status_filter").get().strip().upper()
                 status_value=str(values_by_name.get("STATUS","") or "").strip()
                 if status_choice in ("OUTSIDE","INSIDE","ACTIVE","RUNAWAY"):
                     if status_value.casefold()!=status_choice.casefold():continue
