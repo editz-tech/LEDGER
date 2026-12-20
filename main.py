@@ -662,6 +662,11 @@ class App(tk.Tk):
 
         def save():
             vals = {fid: variable.get().strip() for fid, variable in vars.items()}
+            arrival_date=arrival_var.get().strip()
+            if arrival_date:
+                try: date.fromisoformat(arrival_date)
+                except ValueError:
+                    messagebox.showerror("Invalid arrival date","ARRIVAL DATE must use YYYY-MM-DD.",parent=win); return
             before_values = {fid: getv(self.c, wid, fid) for fid in vars} if wid is not None else {}
             agent_field = next((field for label, field in fields if field["name"] == "AGENT"), None)
             if agent_field:
@@ -683,11 +688,6 @@ class App(tk.Tk):
                         return
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
-            arrival_date=arrival_var.get().strip()
-            if arrival_date:
-                try: date.fromisoformat(arrival_date)
-                except ValueError:
-                    messagebox.showerror("Invalid arrival date","ARRIVAL DATE must use YYYY-MM-DD.",parent=win); return
             flight_datetime=flight_var.get().strip()
             airport_name=airport_var.get().strip()
             if any((arrival_date,flight_datetime,airport_name,ticket_path_var.get().strip())):
