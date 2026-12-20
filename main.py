@@ -540,13 +540,13 @@ class App(tk.Tk):
         from tkinter import colorchooser
         self.c.execute("CREATE TABLE IF NOT EXISTS agent_directory_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)")
         self.c.commit()
-        setting_row = self.c.execute("SELECT setting_value FROM agent_directory_settings WHERE setting_key='formatting'").fetchone()
+        setting_row = self.c.execute("SELECT setting_value FROM agent_directory_settings WHERE setting_key='agent_list_formatting'").fetchone()
         try:
             saved_formatting = json.loads(setting_row["setting_value"]) if setting_row else {}
         except (TypeError, ValueError, KeyError):
             saved_formatting = {}
         def save_agent_directory_settings():
-            self.c.execute("INSERT OR REPLACE INTO agent_directory_settings(setting_key,setting_value) VALUES('formatting',?)", (json.dumps(saved_formatting),))
+            self.c.execute("INSERT OR REPLACE INTO agent_directory_settings(setting_key,setting_value) VALUES('agent_list_formatting',?)", (json.dumps(saved_formatting),))
             self.c.commit()
         f=ttk.Frame(self.nb); self.nb.add(f,text=name); self.pages[name]=f
         cards=tk.Frame(f,bg=self.colors["bg"]); cards.pack(fill="x",pady=(0,10))
@@ -3599,7 +3599,7 @@ class App(tk.Tk):
         self.c.execute("CREATE TABLE IF NOT EXISTS agent_directory_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)")
         self.c.commit()
         setting_row = self.c.execute(
-            "SELECT setting_value FROM agent_directory_settings WHERE setting_key='formatting'"
+            "SELECT setting_value FROM agent_directory_settings WHERE setting_key='agent_list_formatting'"
         ).fetchone()
         try:
             saved_formatting = json.loads(setting_row["setting_value"]) if setting_row else {}
@@ -3608,7 +3608,7 @@ class App(tk.Tk):
         saved_formatting.setdefault("cells", {})
         def save_agent_directory_settings():
             self.c.execute(
-                "INSERT OR REPLACE INTO agent_directory_settings(setting_key,setting_value) VALUES('formatting',?)",
+                "INSERT OR REPLACE INTO agent_directory_settings(setting_key,setting_value) VALUES('agent_list_formatting',?)",
                 (json.dumps(saved_formatting),)
             )
             self.c.commit()
