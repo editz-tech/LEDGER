@@ -3057,6 +3057,50 @@ class App(tk.Tk):
         outer.grid_columnconfigure(1, weight=1, uniform="worker_fields", minsize=360)
         for grid_row in range((len(fields) + 1) // 2): outer.grid_rowconfigure(grid_row + 1, weight=1)
 
+        # Optional resume attachment is saved against the worker created/edited
+        # by this form and is therefore available in Resume Library and the
+        # worker RESUME / DOWNLOAD toolbar actions.
+        resume_path = tk.StringVar(value="")
+        resume_row = (len(fields) + 1) // 2 + 1
+        resume_box = tk.Frame(outer, bg="#101010",
+                              highlightbackground="#777777", highlightthickness=1,
+                              bd=0, padx=10, pady=9)
+        resume_box.grid(row=resume_row, column=0, columnspan=2,
+                        sticky="ew", padx=4, pady=(8, 4))
+        tk.Label(resume_box, text="UPLOAD RESUME (PDF)", bg="#101010",
+                 fg="#FFFFFF", font=(APP_FONT, 10, "bold")).pack(side="left", padx=(0, 12))
+        resume_name = tk.Label(resume_box, text="No resume selected",
+                               bg="#101010", fg="#AFAFAF",
+                               font=(APP_FONT, 9))
+        resume_name.pack(side="left", fill="x", expand=True)
+
+        def choose_worker_resume():
+            selected = filedialog.askopenfilename(
+                parent=win, title="Select worker resume",
+                filetypes=[("PDF documents", "*.pdf")]
+            )
+            if not selected:
+                return
+            if Path(selected).suffix.lower() != ".pdf":
+                messagebox.showerror("Invalid file", "Only PDF files are accepted.", parent=win)
+                return
+            try:
+                with open(selected, "rb") as handle:
+                    if handle.read(5) != b"%PDF-":
+                        raise ValueError("This file does not contain a valid PDF.")
+            except Exception as exc:
+                messagebox.showerror("Invalid resume", str(exc), parent=win)
+                return
+            resume_path.set(selected)
+            resume_name.configure(text=Path(selected).name, fg="#FFFFFF")
+
+        tk.Button(
+            resume_box, text="BROWSE", command=choose_worker_resume,
+            bg="#292929", fg="#FFFFFF", activebackground="#444444",
+            activeforeground="#FFFFFF", relief="solid", bd=1,
+            font=(APP_FONT, 9, "bold"), padx=12, pady=5, cursor="hand2"
+        ).pack(side="right")
+
         def save():
             vals = {fid: variable.get().strip() for fid, variable in vars.items()}
             before_values = {fid: getv(self.c, wid, fid) for fid in vars} if wid is not None else {}
@@ -3082,13 +3126,27 @@ class App(tk.Tk):
                 setv(self.c, worker, fid, val)
             # Keep resume-library search metadata synchronized with the worker record.
             by_name = {field["name"]: field for field in field_rows(self.c)}
+            resume_metadata = (
+                getv(self.c, worker, by_name["PASSPORT"]["id"]) if "PASSPORT" in by_name else "",
+                getv(self.c, worker, by_name["NAME"]["id"]) if "NAME" in by_name else "",
+                getv(self.c, worker, by_name["BADGE"]["id"]) if "BADGE" in by_name else "",
+                getv(self.c, worker, by_name["NAT"]["id"]) if "NAT" in by_name else ""
+            )
             self.c.execute(
                 "UPDATE resumes SET passport=?,name=?,badge=?,nationality=? WHERE worker_id=?",
-                (getv(self.c, worker, by_name["PASSPORT"]["id"]) if "PASSPORT" in by_name else "",
-                 getv(self.c, worker, by_name["NAME"]["id"]) if "NAME" in by_name else "",
-                 getv(self.c, worker, by_name["BADGE"]["id"]) if "BADGE" in by_name else "",
-                 getv(self.c, worker, by_name["NAT"]["id"]) if "NAT" in by_name else "", worker)
+                (*resume_metadata, worker)
             )
+            selected_resume = resume_path.get().strip()
+            if selected_resume:
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                stored_resume = RESUMES / f"{stamp}_{secrets.token_hex(3)}.pdf"
+                shutil.copy2(selected_resume, stored_resume)
+                self.c.execute(
+                    "INSERT INTO resumes(worker_id,filename,stored_path,passport,name,badge,nationality,uploaded_at) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
+                    (worker, Path(selected_resume).name, str(stored_resume),
+                     *resume_metadata, datetime.now().isoformat(timespec="seconds"))
+                )
             self.c.commit()
             if wid is not None and before_values != vals:
                 self.undo_stack.append({"type":"edit","worker_id":worker,"before":before_values,"after":dict(vals)})
@@ -3100,6 +3158,8 @@ class App(tk.Tk):
                 self.build_navigation()
             win.destroy()
             self.refresh_all()
+            if selected_resume and hasattr(self, "resume_tree"):
+                self.search_resumes()
 
         tk.Button(
             outer, text="SAVE WORKER", command=save,
