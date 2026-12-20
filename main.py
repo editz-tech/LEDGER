@@ -3167,7 +3167,7 @@ class App(tk.Tk):
             activeforeground="#FFFFFF", relief="flat",
             font=(APP_FONT, 10), padx=22, pady=10,
             cursor="hand2"
-        ).grid(row=(len(fields) + 1) // 2 + 1, column=0,
+        ).grid(row=resume_row + 1, column=0,
                columnspan=2, pady=(18, 2))
 
         win.update_idletasks()
