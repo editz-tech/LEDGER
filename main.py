@@ -135,6 +135,10 @@ def plus_months(d,months=6):
 def parse_flexible_date(raw):
     value=str(raw or "").strip()
     if not value:return None
+    # Excel imports may serialize a date-only cell as an ISO datetime,
+    # for example 2026-06-17T00:00:00. Ignore the time component.
+    try:return datetime.fromisoformat(value.replace("Z","+00:00")).date()
+    except ValueError:pass
     try:return date.fromisoformat(value)
     except ValueError:pass
     for fmt in ("%d-%m-%Y","%d-%m-%y","%d-%b-%Y","%d-%b-%y","%d-%B-%Y","%d-%B-%y","%d/%m/%Y","%d/%m/%y","%d/%b/%Y","%d/%b/%y","%d/%B/%Y","%d/%B/%y"):
