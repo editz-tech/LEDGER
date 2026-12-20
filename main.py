@@ -2666,6 +2666,16 @@ class App(tk.Tk):
             value_for("PASSPORT EXPIRY DATE","PPT EXP","PPT EXPIRY",
                       "PASSPORT EXPIRY","PASSPORT EXP")
         )
+        resume_submission=value_for("RESUME SUBMISSION DATE")
+        if resume_submission=="—":
+            resume_row=self.c.execute(
+                "SELECT uploaded_at FROM resumes WHERE worker_id=? AND archived=0 ORDER BY uploaded_at DESC,id DESC LIMIT 1",
+                (worker_id,)
+            ).fetchone() if worker_id is not None else None
+            if resume_row and resume_row["uploaded_at"]:
+                resume_submission=str(resume_row["uploaded_at"])[:10]
+        resume_submission=display_worker_date(resume_submission)
+        mol_signed=display_worker_date(value_for("MOL SIGNED DATE"))
         details=[
             ("BADGE",value_for("BADGE")),
             ("NAME",value_for("NAME")),
@@ -2673,21 +2683,23 @@ class App(tk.Tk):
             ("PASSPORT EXPIRY DATE",passport_expiry_display),
             ("NATIONALITY",value_for("NATIONALITY","NAT")),
             ("CATEGORY",value_for("CATEGORY","CAT")),
-            ("E-VISA STATUS",value_for("E-VISA STATUS","EVISA STATUS")),
-            ("AGENT NAME",value_for("AGENT NAME","AGENT")),
-            ("MB NUMBER",value_for("MB NUMBER","MOBILE NUMBER","CONTACT NUMBER")),
+            ("RESUME SUBMISSION DATE",resume_submission),
             ("COMPANY NAME",value_for("COMPANY NAME","COMPANY")),
-            ("JOINING DATE",(arrived_display,joining_display)),
-            ("WORK STATUS",value_for("WORK STATUS","STATUS")),
-            ("6-MONTH MILESTONE",milestone),
+            ("MOL SIGNED DATE",mol_signed),
+            ("E-VISA STATUS",value_for("E-VISA STATUS","EVISA STATUS")),
+            ("IMMIGRATION STATUS",value_for("IMMIGRATION STATUS")),
             ("TICKET DETAILS",ticket_details),
+            ("ARRIVED DATE",arrived_display),
+            ("JOINING DATE",joining_display),
+            ("WORKER STATUS",value_for("WORKER STATUS","WORK STATUS","STATUS")),
+            ("6 MONTH MILE STONE",milestone),
         ]
-        for column in range(7):
+        for column in range(8):
             cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
         for row in range(2):
             cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
         for index,(label,value) in enumerate(details):
-            row,column=divmod(index,7)
+            row,column=divmod(index,8)
             card=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",
                           highlightthickness=1,bd=0)
             card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
