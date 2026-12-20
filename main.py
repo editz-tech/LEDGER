@@ -284,6 +284,16 @@ class App(tk.Tk):
                                     highlightbackground="#858585",highlightthickness=1,
                                     font=(APP_FONT,9,"bold"),cursor="hand2")
         self.admin_button.pack(fill="both",expand=True)
+        date_time_slot=tk.Frame(right,bg="#000000",width=112,height=42)
+        date_time_slot.pack(side="right",anchor="e",pady=(25,0),padx=(0,8))
+        date_time_slot.pack_propagate(False)
+        self.date_time_button=tk.Button(date_time_slot,text="DATE / TIME",
+                                        command=self.open_date_time_preferences,
+                                        bg="#292929",fg="#FFFFFF",activebackground="#505050",
+                                        activeforeground="#FFFFFF",relief="raised",bd=2,
+                                        highlightbackground="#858585",highlightthickness=1,
+                                        font=(APP_FONT,8,"bold"),cursor="hand2")
+        self.date_time_button.pack(fill="both",expand=True)
         self.nav=tk.Frame(self.header,bg="#000000")
         self.nav.pack(side="right",fill="y",padx=(0,12))
         self.nav_buttons={}
