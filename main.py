@@ -2993,6 +2993,7 @@ class App(tk.Tk):
         # Worker entry form: fixed field list, shown in two columns.
         # PASSPORT maps to the existing database field so previously saved values remain intact.
         requested = [
+            ("BADGE", "BADGE"),
             ("NAME", "NAME"),
             ("PASSPORT NUMBER", "PASSPORT"),
             ("PASSPORT EXPIRY DATE", "PASSPORT EXPIRY DATE"),
@@ -3001,7 +3002,6 @@ class App(tk.Tk):
             ("AGENT", "AGENT"),
             ("MB NUMBER", "MB NUMBER"),
             ("E-VISA STATUS", "E-VISA STATUS"),
-            ("BADGE", "BADGE"),
             ("COMPANY", "COMPANY"),
             ("WORK STATUS", "WORK STATUS"),
             ("JOINING DATE", "JOINING DATE"),
