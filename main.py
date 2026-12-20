@@ -3013,7 +3013,7 @@ class App(tk.Tk):
                 pos = len(field_rows(self.c))
                 cur = self.c.execute(
                     "INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,1)",
-                    (db_name, "text", pos)
+                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "JOINING DATE") else "text", pos)
                 )
                 existing[db_name] = self.c.execute(
                     "SELECT * FROM fields WHERE id=?", (cur.lastrowid,)
