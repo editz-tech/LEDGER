@@ -3187,12 +3187,47 @@ class App(tk.Tk):
             for row, label in enumerate(labels):
                 add_horizontal_field(side, label, field_by_label[label], row)
 
-        # Keep WORK STATUS visible without disturbing the balanced two-column layout.
-        status_panel = tk.Frame(outer, bg="#000000")
-        status_panel.pack(fill="x", pady=(5,0))
-        status_panel.grid_columnconfigure(0, weight=1)
-        add_horizontal_field(status_panel, "WORK STATUS",
-                             field_by_label["WORK STATUS"], 0)
+        # WORK STATUS, ARRIVED DATE, and JOINING DATE share one row.
+        # Keep the existing LEDGER black/charcoal palette and white entry styling.
+        status_date_panel = tk.Frame(
+            outer, bg=panel_bg, highlightbackground=line_color,
+            highlightthickness=1, padx=3, pady=3
+        )
+        status_date_panel.pack(fill="x", pady=(5, 0))
+        status_date_panel.grid_columnconfigure(0, weight=4, uniform="status_date")
+        status_date_panel.grid_columnconfigure(1, weight=3, uniform="status_date")
+        status_date_panel.grid_columnconfigure(2, weight=3, uniform="status_date")
+
+        def add_compact_row_field(parent, label, field, column, label_width):
+            cell = tk.Frame(parent, bg=panel_bg, padx=5, pady=5)
+            cell.grid(row=0, column=column, sticky="nsew")
+            cell.grid_columnconfigure(1, weight=1, minsize=65)
+            tk.Label(
+                cell, text=label, bg=panel_bg, fg="#FFFFFF",
+                font=(APP_FONT, 10, "bold"), anchor="w",
+                width=label_width
+            ).grid(row=0, column=0, sticky="w", padx=(1, 7))
+            value = tk.StringVar(value=saved_display_value(label, field))
+            tk.Entry(
+                cell, textvariable=value, bg="#FFFFFF", fg="#000000",
+                insertbackground="#000000", relief="solid", bd=1,
+                highlightthickness=1, highlightbackground="#BDBDBD",
+                font=(APP_FONT, 10)
+            ).grid(row=0, column=1, sticky="ew", ipady=5)
+            vars[field["id"]] = value
+
+        add_compact_row_field(
+            status_date_panel, "WORK STATUS",
+            field_by_label["WORK STATUS"], 0, 12
+        )
+        add_compact_row_field(
+            status_date_panel, "ARRIVED DATE",
+            field_by_label["ARRIVED DATE"], 1, 13
+        )
+        add_compact_row_field(
+            status_date_panel, "JOINING DATE",
+            field_by_label["JOINING DATE"], 2, 13
+        )
 
         def add_section_header(parent, title):
             bar = tk.Frame(parent, bg=header_bg, highlightbackground=line_color,
@@ -3201,17 +3236,6 @@ class App(tk.Tk):
             tk.Label(bar, text=title, bg=header_bg, fg="#FFFFFF",
                      font=(APP_FONT, 12, "bold"), anchor="w").pack(fill="x")
             return bar
-
-        add_section_header(outer, "DATE INFORMATION")
-        date_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
-                              highlightthickness=1, padx=3, pady=3)
-        date_panel.pack(fill="x")
-        date_panel.grid_columnconfigure(0, weight=1, uniform="date_columns")
-        date_panel.grid_columnconfigure(1, weight=1, uniform="date_columns")
-        add_horizontal_field(date_panel, "ARRIVED DATE",
-                             field_by_label["ARRIVED DATE"], 0, 0)
-        add_horizontal_field(date_panel, "JOINING DATE",
-                             field_by_label["JOINING DATE"], 0, 1)
 
         add_section_header(outer, "TICKET DETAILS")
         ticket_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
