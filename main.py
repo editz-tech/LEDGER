@@ -368,7 +368,7 @@ class App(tk.Tk):
         return popup
 
     def _show_agents_popup(self, anchor):
-        items = [("ADD", self.add_agent), ("AGENT LIST", self.open_agent_list), None]
+        items = [("AGENT LIST", self.open_agent_list), None]
         items.extend((row["name"], lambda n=row["name"]: self.show_page(n))
                      for row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall())
         self.show_popup_menu(items, anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height() + 3)
@@ -3529,7 +3529,6 @@ class App(tk.Tk):
         ttk.Button(top,text="MOVE UP",command=lambda:self.move_field(-1)).pack(side="left",padx=3)
         ttk.Button(top,text="MOVE DOWN",command=lambda:self.move_field(1)).pack(side="left",padx=3)
         ttk.Button(top,text="ARCHIVE FIELD",command=self.archive_field).pack(side="left",padx=3)
-        ttk.Button(top,text="ADD AGENT TAB",command=self.add_agent).pack(side="left",padx=3)
         ttk.Button(top,text="CHANGE ADMIN PASSWORD",command=self.change_password).pack(side="left",padx=3)
         ttk.Button(top,text="OPEN PAYMENT DETAILS",command=self.open_payment_details).pack(side="left",padx=3)
         self.field_tree=ttk.Treeview(self.admin_controls,columns=("id","name","kind","visible","standard","choices"),show="headings")
@@ -4185,10 +4184,24 @@ class App(tk.Tk):
             activeforeground="#FFFFFF", relief="solid", bd=1,
             font=(APP_FONT, 9, "bold"), width=12, padx=8, pady=5
         )
-        tk.Button(heading, text="EDIT", command=edit_selected_agent,
-                  **button_style).pack(side="left", padx=(125, 5))
-        tk.Button(heading, text="DELETE", command=delete_selected_agent,
-                  **button_style).pack(side="left", padx=(0, 0))
+        def open_agent_actions_menu():
+            menu = tk.Menu(win, tearoff=0, bg="#202020", fg="#FFFFFF",
+                           activebackground="#3A3A3A", activeforeground="#FFFFFF",
+                           font=(APP_FONT, 9))
+            menu.add_command(label="+ ADD", command=self.add_agent)
+            menu.add_command(label="EDIT SELECTED", command=edit_selected_agent)
+            menu.add_command(label="DELETE", command=delete_selected_agent)
+            try:
+                menu.tk_popup(edit_button.winfo_rootx(),
+                              edit_button.winfo_rooty() + edit_button.winfo_height())
+            finally:
+                menu.grab_release()
+
+        edit_button = tk.Button(
+            heading, text="EDIT  ▼", command=open_agent_actions_menu,
+            **button_style
+        )
+        edit_button.pack(side="left", padx=(0, 0))
 
         win.protocol("WM_DELETE_WINDOW", win.destroy)
         def bring_agent_list_forward():
