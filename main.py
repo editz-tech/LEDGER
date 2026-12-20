@@ -30,6 +30,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1, nationality TEXT NOT NULL DEFAULT '', contact_numbers TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, worker_id INTEGER REFERENCES workers(id), filename TEXT NOT NULL, stored_path TEXT NOT NULL, passport TEXT, name TEXT, badge TEXT, nationality TEXT, uploaded_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS photos(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, path TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS worker_travel(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, arrival_date TEXT NOT NULL DEFAULT '', ticket_datetime TEXT NOT NULL DEFAULT '', airport_name TEXT NOT NULL DEFAULT '', ticket_path TEXT NOT NULL DEFAULT '', ticket_filename TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
     """)
@@ -213,9 +214,37 @@ class App(tk.Tk):
 
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
-        # The section title is displayed in the shared heading bar above.
-        # Keep the dashboard workspace completely clear: payment access is
-        # available separately and is no longer displayed as a dashboard card.
+        top=ttk.Frame(f); top.pack(fill="x",padx=8,pady=(0,8))
+        ttk.Label(top,text="UPCOMING WORKER ARRIVALS",font=("Segoe UI",12,"bold")).pack(side="left")
+        ttk.Button(top,text="OPEN SELECTED TICKET",command=self.open_dashboard_ticket).pack(side="right")
+        self.arrival_tree=ttk.Treeview(f,columns=("name","badge","arrival","flight","airport","ticket"),show="headings")
+        for key,label,width in (("name","WORKER NAME",220),("badge","BADGE",110),("arrival","ARRIVAL DATE",130),("flight","FLIGHT DATE & TIME",170),("airport","AIRPORT",190),("ticket","TICKET",220)):
+            self.arrival_tree.heading(key,text=label); self.arrival_tree.column(key,width=width,anchor="w")
+        self.arrival_tree.pack(fill="both",expand=True,padx=8,pady=8)
+        self.arrival_tree.bind("<Double-1>",lambda e:self.open_dashboard_ticket())
+        self.refresh_dashboard()
+
+    def refresh_dashboard(self):
+        if not hasattr(self,"arrival_tree"): return
+        self.arrival_tree.delete(*self.arrival_tree.get_children())
+        fields={f["name"]:f["id"] for f in field_rows(self.c)}
+        rows=self.c.execute("SELECT w.id FROM workers w JOIN worker_travel t ON t.worker_id=w.id WHERE w.archived=0 ORDER BY CASE WHEN t.arrival_date='' THEN 1 ELSE 0 END,t.arrival_date,w.id").fetchall()
+        for row in rows:
+            wid=row["id"]; t=self.c.execute("SELECT * FROM worker_travel WHERE worker_id=?",(wid,)).fetchone()
+            self.arrival_tree.insert("","end",iid=str(wid),values=(getv(self.c,wid,fields.get("NAME",-1)),getv(self.c,wid,fields.get("BADGE",-1)),t["arrival_date"],t["ticket_datetime"],t["airport_name"],t["ticket_filename"] or ("Attached" if t["ticket_path"] else "Not attached")))
+    def open_dashboard_ticket(self):
+        selected=self.arrival_tree.selection() if hasattr(self,"arrival_tree") else ()
+        if not selected:
+            messagebox.showinfo("Select worker","Select an arrival row first.",parent=self); return
+        row=self.c.execute("SELECT ticket_path FROM worker_travel WHERE worker_id=?",(int(selected[0]),)).fetchone()
+        path=Path(row["ticket_path"]) if row and row["ticket_path"] else None
+        if not path or not path.exists():
+            messagebox.showwarning("Ticket unavailable","No ticket file is attached to this worker.",parent=self); return
+        try:
+            if sys.platform=="win32": os.startfile(str(path))
+            elif sys.platform=="darwin": subprocess.Popen(["open",str(path)])
+            else: subprocess.Popen(["xdg-open",str(path)])
+        except Exception as exc: messagebox.showerror("Cannot open ticket",str(exc),parent=self)
 
     def run_global_search(self):
         query=self.global_search_var.get().strip()
@@ -373,6 +402,7 @@ class App(tk.Tk):
         if hasattr(self,"resume_tree"): self.search_resumes()
         if hasattr(self,"count_tree"): self.refresh_countdown()
         if hasattr(self,"payment_tree"): self.refresh_payment_details()
+        if hasattr(self,"arrival_tree"): self.refresh_dashboard()
     def ensure_agent_name(self, raw_name):
         """Register an agent typed in Worker Details without overwriting its profile."""
         name = (raw_name or "").strip()
@@ -560,6 +590,7 @@ class App(tk.Tk):
                 ).fetchone()
         self.c.commit()
         fields = [(label, existing[db_name]) for label, db_name in requested]
+        travel = self.c.execute("SELECT * FROM worker_travel WHERE worker_id=?",(wid,)).fetchone() if wid is not None else None
 
         win = tk.Toplevel(self)
         win.title("Worker Details")
@@ -598,6 +629,37 @@ class App(tk.Tk):
         outer.grid_columnconfigure(1, weight=1, uniform="worker_fields", minsize=360)
         for grid_row in range((len(fields) + 1) // 2): outer.grid_rowconfigure(grid_row + 1, weight=1)
 
+        travel_row=(len(fields)+1)//2+1
+        travel_frame=tk.LabelFrame(outer,text="ARRIVAL DATE & TICKET DETAILS",bg="#000000",fg="#FFFFFF",font=("Segoe UI",11,"bold"),bd=1,relief="solid")
+        travel_frame.grid(row=travel_row,column=0,columnspan=2,sticky="nsew",padx=4,pady=(12,4))
+        arrival_var=tk.StringVar(value=travel["arrival_date"] if travel else "")
+        flight_var=tk.StringVar(value=travel["ticket_datetime"] if travel else "")
+        airport_var=tk.StringVar(value=travel["airport_name"] if travel else "")
+        ticket_path_var=tk.StringVar(value=travel["ticket_path"] if travel else "")
+        ticket_name_var=tk.StringVar(value=travel["ticket_filename"] if travel else "")
+        travel_fields=tk.Frame(travel_frame,bg="#000000"); travel_fields.pack(fill="x",padx=8,pady=8)
+        travel_fields.grid_columnconfigure(0,weight=1); travel_fields.grid_columnconfigure(1,weight=1)
+        def add_travel_entry(label,var,col):
+            cell=tk.Frame(travel_fields,bg="#000000"); cell.grid(row=0,column=col,sticky="ew",padx=5,pady=4)
+            tk.Label(cell,text=label,bg="#000000",fg="#FFFFFF",font=("Segoe UI",10,"bold")).pack(anchor="w",pady=(0,4))
+            tk.Entry(cell,textvariable=var,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=("Segoe UI",10),relief="solid",bd=1).pack(fill="x",ipady=6)
+        add_travel_entry("ARRIVAL DATE (YYYY-MM-DD)",arrival_var,0)
+        add_travel_entry("FLIGHT DATE & TIME (e.g. 2026-12-25 14:30)",flight_var,1)
+        airport_cell=tk.Frame(travel_frame,bg="#000000"); airport_cell.pack(fill="x",padx=13,pady=(0,7))
+        tk.Label(airport_cell,text="AIRPORT NAME",bg="#000000",fg="#FFFFFF",font=("Segoe UI",10,"bold")).pack(anchor="w",pady=(0,4))
+        tk.Entry(airport_cell,textvariable=airport_var,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=("Segoe UI",10),relief="solid",bd=1).pack(fill="x",ipady=6)
+        ticket_row=tk.Frame(travel_frame,bg="#000000"); ticket_row.pack(fill="x",padx=13,pady=(2,8))
+        tk.Label(ticket_row,textvariable=ticket_name_var,bg="#000000",fg="#DDDDDD",font=("Segoe UI",9)).pack(side="right",padx=8)
+        def choose_ticket():
+            selected=filedialog.askopenfilename(parent=win,filetypes=[("Ticket files","*.pdf *.png *.jpg *.jpeg"),("All files","*.*")])
+            if not selected:return
+            try:
+                source=Path(selected); ticket_dir=FILES/"tickets"; ticket_dir.mkdir(parents=True,exist_ok=True)
+                target=ticket_dir/f"worker_{wid or 'new'}_{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}{source.suffix.lower()}"
+                shutil.copy2(source,target); ticket_path_var.set(str(target)); ticket_name_var.set(source.name)
+            except Exception as exc: messagebox.showerror("Ticket upload failed",str(exc),parent=win)
+        tk.Button(ticket_row,text="UPLOAD / REPLACE TICKET",command=choose_ticket,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",relief="flat",font=("Segoe UI Semibold",9),padx=12,pady=7).pack(side="left")
+
         def save():
             vals = {fid: variable.get().strip() for fid, variable in vars.items()}
             before_values = {fid: getv(self.c, wid, fid) for fid in vars} if wid is not None else {}
@@ -621,6 +683,18 @@ class App(tk.Tk):
                         return
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
+            arrival_date=arrival_var.get().strip()
+            if arrival_date:
+                try: date.fromisoformat(arrival_date)
+                except ValueError:
+                    messagebox.showerror("Invalid arrival date","ARRIVAL DATE must use YYYY-MM-DD.",parent=win); return
+            flight_datetime=flight_var.get().strip()
+            airport_name=airport_var.get().strip()
+            if any((arrival_date,flight_datetime,airport_name,ticket_path_var.get().strip())):
+                self.c.execute("INSERT INTO worker_travel(worker_id,arrival_date,ticket_datetime,airport_name,ticket_path,ticket_filename) VALUES(?,?,?,?,?,?) ON CONFLICT(worker_id) DO UPDATE SET arrival_date=excluded.arrival_date,ticket_datetime=excluded.ticket_datetime,airport_name=excluded.airport_name,ticket_path=excluded.ticket_path,ticket_filename=excluded.ticket_filename",
+                    (worker,arrival_date,flight_datetime,airport_name,ticket_path_var.get().strip(),ticket_name_var.get().strip()))
+            else:
+                self.c.execute("DELETE FROM worker_travel WHERE worker_id=?",(worker,))
             # Keep resume-library search metadata synchronized with the worker record.
             by_name = {field["name"]: field for field in field_rows(self.c)}
             self.c.execute(
@@ -648,7 +722,7 @@ class App(tk.Tk):
             activeforeground="#FFFFFF", relief="flat",
             font=("Segoe UI Semibold", 10), padx=22, pady=10,
             cursor="hand2"
-        ).grid(row=(len(fields) + 1) // 2 + 1, column=0,
+        ).grid(row=travel_row+1, column=0,
                columnspan=2, pady=(18, 2))
 
         win.update_idletasks()
