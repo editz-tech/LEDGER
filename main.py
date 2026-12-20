@@ -146,6 +146,15 @@ def parse_flexible_date(raw):
         except ValueError:pass
     return None
 
+def parse_day_first_date(raw):
+    """Parse user-entered dates only in DD-MM-YYYY / DD-MM-YY order."""
+    value=str(raw or "").strip()
+    if not value:return None
+    for fmt in ("%d-%m-%Y","%d-%m-%y","%d-%b-%Y","%d-%b-%y","%d-%B-%Y","%d-%B-%y","%d/%m/%Y","%d/%m/%y","%d/%b/%Y","%d/%b/%y","%d/%B/%Y","%d/%B/%y"):
+        try:return datetime.strptime(value.upper(),fmt).date()
+        except ValueError:pass
+    return None
+
 def date_preferences(c):
     values={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('date_year_format','date_month_format','time_format')").fetchall()}
     return {"year":values.get("date_year_format","YYYY"),"month":values.get("date_month_format","NUMERIC"),"time":values.get("time_format","24H")}
@@ -3554,9 +3563,9 @@ class App(tk.Tk):
                 if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
                     raw_date=vals[field["id"]].strip()
                     if not raw_date:vals[field["id"]]="";continue
-                    parsed=parse_flexible_date(raw_date)
+                    parsed=parse_day_first_date(raw_date)
                     if parsed is None:
-                        messagebox.showerror("Invalid date",label+" accepts DD-MM-YYYY, DD-MM-YY, DD-MMM-YYYY or DD-MMM-YY (example: 25-DEC-2026).",parent=win);return
+                        messagebox.showerror("Invalid date",label+" must be entered DAY-MONTH-YEAR: DD-MM-YYYY, DD-MM-YY, DD-MMM-YYYY or DD-MMM-YY (example: 25-DEC-2026). Month may use numbers or letters; day must come first and year last.",parent=win);return
                     vals[field["id"]]=parsed.isoformat()
                 elif label=="TICKET TIME":
                     raw_time=vals[field["id"]].strip()
@@ -3950,8 +3959,10 @@ class App(tk.Tk):
         with open(p,"w",newline="",encoding="utf-8-sig") as out:
             w=csv.writer(out); w.writerow([f["name"] for f in fs]+["SIX-MONTH DATE","DAYS LEFT","TOTAL DAYS"])
             for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
-                vals=[getv(self.c,r["id"],f["id"]) for f in fs]; six,left,total=counters(next((v for f,v in zip(fs,vals) if f["name"]=="JOINING DATE"),""))
-                w.writerow(vals+[six,left,total])
+                vals=[getv(self.c,r["id"],f["id"]) for f in fs]
+                vals=[format_date_value(self.c,v) if f["name"].strip().upper() in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and v else v for f,v in zip(fs,vals)]
+                six,left,total=counters(next((v for f,v in zip(fs,vals) if f["name"]=="JOINING DATE"),""))
+                w.writerow(vals+[format_date_value(self.c,six) if six else six,left,total])
         messagebox.showinfo("Export complete","CSV exported.")
     def build_resume_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="RESUME LIBRARY"); self.pages["RESUME LIBRARY"]=f
