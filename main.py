@@ -2658,9 +2658,10 @@ class App(tk.Tk):
                       pady=(0 if row==0 else 3,0))
             # Keep each summary card heading. The JOINING DATE card is split
             # into two equal side-by-side date areas with a clear divider.
-            tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
-                     font=("Segoe UI",7,"bold"),anchor="w").pack(
-                         fill="x",padx=7,pady=(5,1))
+            if label != "JOINING DATE":
+                tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
+                         font=("Segoe UI",7,"bold"),anchor="w").pack(
+                             fill="x",padx=7,pady=(5,1))
             if label == "JOINING DATE":
                 split=tk.Frame(card,bg="#080808")
                 split.pack(fill="both",expand=True,padx=5,pady=(1,4))
