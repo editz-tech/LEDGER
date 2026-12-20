@@ -3595,6 +3595,24 @@ class App(tk.Tk):
                 pass
             return
 
+        # Persist Agent List formatting independently of the transient window.
+        self.c.execute("CREATE TABLE IF NOT EXISTS agent_directory_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)")
+        self.c.commit()
+        setting_row = self.c.execute(
+            "SELECT setting_value FROM agent_directory_settings WHERE setting_key='formatting'"
+        ).fetchone()
+        try:
+            saved_formatting = json.loads(setting_row["setting_value"]) if setting_row else {}
+        except (TypeError, ValueError, KeyError):
+            saved_formatting = {}
+        saved_formatting.setdefault("cells", {})
+        def save_agent_directory_settings():
+            self.c.execute(
+                "INSERT OR REPLACE INTO agent_directory_settings(setting_key,setting_value) VALUES('formatting',?)",
+                (json.dumps(saved_formatting),)
+            )
+            self.c.commit()
+
         win = tk.Toplevel(self)
         self.agent_list_window = win
         win.title("AGENT LIST — V-CORE")
@@ -3784,9 +3802,28 @@ class App(tk.Tk):
                     if 0 <= r < len(data) and 0 <= c < len(headers)}
 
         vertical_styles = {}
-        for r in range(len(data)):
-            for c in range(len(headers)):
-                vertical_styles[(r, c)] = "middle"
+        def restore_agent_cell_formatting():
+            # Middle is the default; restore saved choices by agent name so
+            # sorting or refreshing the directory cannot move formatting.
+            vertical_styles.clear()
+            for r, agent_row in enumerate(rows):
+                for col in range(len(headers)):
+                    cell_format = saved_formatting["cells"].get(
+                        agent_row["name"] + "|" + str(col), {}
+                    )
+                    vertical_styles[(r, col)] = cell_format.get("vertical", "middle")
+                    horizontal = cell_format.get("align")
+                    if horizontal:
+                        try:
+                            sheet.align_cells(cells=[(r, col)], align=horizontal, redraw=False)
+                        except Exception:
+                            pass
+            if data:
+                sheet.align_cells(
+                    cells=[(r, c) for r in range(len(data)) for c in (0, 5)],
+                    align="center", redraw=False
+                )
+        restore_agent_cell_formatting()
         mt = getattr(sheet, "MT", None)
         if mt is not None:
             original_redraw = mt.main_table_redraw_grid_and_text
@@ -3844,10 +3881,13 @@ class App(tk.Tk):
             if not targets:
                 messagebox.showinfo("Vertical alignment", "Select cells, rows or columns first.", parent=win)
                 return
-            for cell in targets:
-                vertical_styles[cell] = mode
-                r, c = cell
-                saved_formatting.setdefault('cells', {}).setdefault(rows[r]['name'] + '|' + str(c), {})['vertical'] = mode
+            # Apply to one cell or every cell in a selected group and save
+            # each choice against the agent identity and column.
+            for r, c in sorted(targets):
+                vertical_styles[(r, c)] = mode
+                saved_formatting["cells"].setdefault(
+                    rows[r]["name"] + "|" + str(c), {}
+                )["vertical"] = mode
             save_agent_directory_settings()
             sheet.refresh()
 
@@ -4134,11 +4174,9 @@ class App(tk.Tk):
             for serial, item in enumerate(data, 1):
                 item[0] = str(serial)
             sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
-            if data:
-                sheet.align_cells(cells=[(r, 5) for r in range(len(data))], align="center", redraw=False)
+            restore_agent_cell_formatting()
             sheet.refresh()
             resize_agent_table()
-            vertical_styles.clear()
 
         self._refresh_agent_directory_view = load_agent_rows
         load_agent_rows()
