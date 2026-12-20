@@ -3273,8 +3273,8 @@ class App(tk.Tk):
             ("AGENT", "AGENT"),
             ("IMMIGRATION STATUS", "IMMIGRATION STATUS"),
             ("E-VISA STATUS", "E-VISA STATUS"),
-            ("COMPANY", "COMPANY"),
-            ("WORK STATUS", "WORK STATUS"),
+            ("COMPANY NAME", "COMPANY"),
+            ("WORKER STATUS", "STATUS"),
             ("ARRIVED DATE", "ARRIVED DATE"),
             ("JOINING DATE", "JOINING DATE"),
             ("TICKET DATE", "TICKET DATE"),
@@ -3318,17 +3318,20 @@ class App(tk.Tk):
 
         def saved_display_value(label,field):
             value=getv(self.c,wid,field["id"]) if wid else ""
-            if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and value:value=format_date_value(self.c,value) or value
+            if label=="WORKER STATUS" and wid and not value:
+                legacy=next((f for f in field_rows(self.c) if f["name"]=="WORK STATUS"),None)
+                if legacy:value=getv(self.c,wid,legacy["id"])
+            if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and value and value.upper()!="WAITING FOR TICKET":value=format_date_value(self.c,value) or value
             elif label=="TICKET TIME" and value:value=format_time_value(self.c,value) or value
             return value
 
         option_defaults = {
             "NATIONALITY": [], "CATEGORY": ["HELPER","MASON","CARPENTER","STEEL FIXER"],
             "AGENT": [], "COMPANY": ["RISE RECRUITMENT LLC.","PARAGON EMPLOYMENT SERVICES LLC.","POWER RECRUITMENT LLC."],
-            "WORK STATUS": ["OUTSIDE","INSIDE","ACTIVE","RUNAWAY","CANCELLED"],
+            "WORKER STATUS": ["OUTSIDE","INSIDE","ACTIVE","RUNAWAY","CANCELLED"],
             "AIRPORT": ["DUBAI","ABU DHABI","SHARJAH","RAS AL KHAIMAH","FUJAIRAH"],
             "TERMINAL": ["T1","T2","T3","TA"],
-            "IMMIGRATION STATUS": ["NO NEED IMMIGRATION CHECK","UNDER PROCESSING","PASSED","FAIL"],
+            "IMMIGRATION STATUS": ["NO NEED IMMIGRATION CHECK","UNDER PROCESSING","APPROVED","REJECTED"],
         }
         def get_field_options(label):
             values=list(option_defaults.get(label,[]))
@@ -3430,7 +3433,7 @@ class App(tk.Tk):
             for row, label in enumerate(labels):
                 add_horizontal_field(side, label, field_by_label[label], row)
 
-        # WORK STATUS, ARRIVED DATE, and JOINING DATE share one row.
+        # WORKER STATUS, ARRIVED DATE, and JOINING DATE share one row.
         # Keep the existing LEDGER black/charcoal palette and white entry styling.
         status_date_panel = tk.Frame(
             outer, bg=panel_bg, highlightbackground=line_color,
@@ -3455,8 +3458,8 @@ class App(tk.Tk):
             vars[field["id"]] = value
 
         add_compact_row_field(
-            status_date_panel, "WORK STATUS",
-            field_by_label["WORK STATUS"], 0, 12
+            status_date_panel, "WORKER STATUS",
+            field_by_label["WORKER STATUS"], 0, 12
         )
         add_compact_row_field(
             status_date_panel, "ARRIVED DATE",
@@ -3516,12 +3519,17 @@ class App(tk.Tk):
                 mode.pack(side="left", padx=(4,0), ipady=2)
                 mode.set("24H")
             elif field_name=="TICKET DATE":
-                # Date is a plain day-first text field; never show a dropdown arrow.
-                tk.Entry(cell,textvariable=value,bg="#FFFFFF",fg="#000000",
-                         insertbackground="#000000",selectforeground="#000000",
-                         selectbackground="#DCE8F5",relief="solid",bd=1,
-                         highlightthickness=1,highlightbackground="#BDBDBD",
-                         font=(APP_FONT,10)).pack(fill="x",ipady=6)
+                # The ticket date can also be explicitly marked as waiting for a ticket.
+                ticket_date_style=ttk.Style(win)
+                ticket_date_style.configure("TicketDate.TCombobox",foreground="#000000",
+                    fieldbackground="#FFFFFF",background="#FFFFFF",arrowcolor="#000000")
+                ticket_date_style.map("TicketDate.TCombobox",
+                    foreground=[("readonly","#000000"),("!disabled","#000000")],
+                    fieldbackground=[("readonly","#FFFFFF"),("!disabled","#FFFFFF")],
+                    selectforeground=[("readonly","#000000")],selectbackground=[("readonly","#FFFFFF")])
+                date_choice=ttk.Combobox(cell,textvariable=value,values=("WAITING FOR TICKET",),
+                    state="normal",font=(APP_FONT,10),style="TicketDate.TCombobox")
+                date_choice.pack(fill="x",ipady=4)
             elif field_name=="AIRPORT":
                 make_field_input(cell,"AIRPORT",value,pack=True,fill="x",ipady=6)
             else:
@@ -3759,6 +3767,8 @@ class App(tk.Tk):
                 if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
                     raw_date=vals[field["id"]].strip()
                     if not raw_date:vals[field["id"]]="";continue
+                    if label=="TICKET DATE" and raw_date.upper()=="WAITING FOR TICKET":
+                        vals[field["id"]]="WAITING FOR TICKET";continue
                     parsed=parse_day_first_date(raw_date)
                     if parsed is None:
                         messagebox.showerror("Invalid date",label+" must be entered DAY-MONTH-YEAR: DD-MM-YYYY, DD-MM-YY, DD-MMM-YYYY or DD-MMM-YY (example: 25-DEC-2026). Month may use numbers or letters; day must come first and year last.",parent=win);return
@@ -3775,7 +3785,7 @@ class App(tk.Tk):
             # remains fixed so the working-day count cannot continue increasing.
             status_field = next(
                 (field for _label, field in fields
-                 if str(field["name"]).strip().upper() in ("WORKER STATUS", "WORK STATUS", "STATUS")),
+                 if str(field["name"]).strip().upper() in ("STATUS", "WORKER STATUS", "WORK STATUS")),
                 None
             )
             if status_field:
