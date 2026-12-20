@@ -3360,19 +3360,20 @@ class App(tk.Tk):
             if not any(item.casefold()==value.casefold() for item in values):values.append(value)
             self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                            ("worker_form_options:"+label,json.dumps(values,ensure_ascii=False)))
-        def make_field_input(parent,label,value,**grid_options):
+        def make_field_input(parent,label,value,**layout_options):
+            use_pack=layout_options.pop("pack",False)
             if label in option_defaults:
                 widget=ttk.Combobox(parent,textvariable=value,values=get_field_options(label),state="normal",font=(APP_FONT,10))
-                widget.grid(**grid_options)
+            else:
+                widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg="#000000",insertbackground="#000000",
+                                relief="solid",bd=1,highlightthickness=1,highlightbackground="#BDBDBD",
+                                font=(APP_FONT,10))
+            (widget.pack if use_pack else widget.grid)(**layout_options)
+            if label in option_defaults:
                 def remember(_event=None,field_label=label,variable=value):
                     remember_field_option(field_label,variable.get())
                 widget.bind("<FocusOut>",remember,add="+")
                 widget.bind("<Return>",remember,add="+")
-                return widget
-            widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg="#000000",insertbackground="#000000",
-                            relief="solid",bd=1,highlightthickness=1,highlightbackground="#BDBDBD",
-                            font=(APP_FONT,10))
-            widget.grid(**grid_options)
             return widget
 
         def add_horizontal_field(parent, label, field, row, column=0, columns=1):
@@ -3431,7 +3432,6 @@ class App(tk.Tk):
             ).grid(row=0, column=0, sticky="w", padx=(1, 7))
             value = tk.StringVar(value=saved_display_value(label, field))
             make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
-            vars[field["id"]] = value
             vars[field["id"]] = value
 
         add_compact_row_field(
@@ -3496,7 +3496,7 @@ class App(tk.Tk):
                 mode.set("24H")
             else:
                 make_field_input(cell,label if field_name=="AIRPORT" else "TERMINAL",
-                                 value,fill="x",ipady=6)
+                                 value,pack=True,fill="x",ipady=6)
             vars[field["id"]] = value
 
         ticket_path = tk.StringVar(value="")
