@@ -132,18 +132,47 @@ def add_audit(c,action,detail):
 def plus_months(d,months=6):
     m=d.month-1+months; y=d.year+m//12; m=m%12+1
     return date(y,m,min(d.day,calendar.monthrange(y,m)[1]))
+def parse_flexible_date(raw):
+    value=str(raw or "").strip()
+    if not value:return None
+    try:return date.fromisoformat(value)
+    except ValueError:pass
+    for fmt in ("%d-%m-%Y","%d-%m-%y","%d-%b-%Y","%d-%b-%y","%d-%B-%Y","%d-%B-%y","%d/%m/%Y","%d/%m/%y","%d/%b/%Y","%d/%b/%y","%d/%B/%Y","%d/%B/%y"):
+        try:return datetime.strptime(value.upper(),fmt.upper()).date()
+        except ValueError:pass
+    return None
+
+def date_preferences(c):
+    values={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('date_year_format','date_month_format','time_format')").fetchall()}
+    return {"year":values.get("date_year_format","YYYY"),"month":values.get("date_month_format","NUMERIC"),"time":values.get("time_format","24H")}
+
+def format_date_value(c,raw):
+    parsed=parse_flexible_date(raw)
+    if parsed is None:return str(raw or "")
+    p=date_preferences(c)
+    return parsed.strftime("%d-"+("%b" if p["month"]=="LETTERS" else "%m")+"-"+("%y" if p["year"]=="YY" else "%Y")).upper()
+
+def parse_time_value(raw):
+    value=str(raw or "").strip().upper()
+    if not value:return ""
+    for fmt in ("%H:%M","%H.%M","%I:%M %p","%I:%M%p","%I %p"):
+        try:return datetime.strptime(value,fmt).strftime("%H:%M")
+        except ValueError:pass
+    return None
+
+def format_time_value(c,raw):
+    parsed=parse_time_value(raw)
+    if parsed is None:return str(raw or "")
+    if not parsed:return ""
+    return datetime.strptime(parsed,"%H:%M").strftime("%I:%M %p" if date_preferences(c)["time"]=="12H" else "%H:%M")
+
 def counters(join):
     try:
-        raw = str(join or "").strip()
-        try:
-            d = date.fromisoformat(raw)
-        except ValueError:
-            d = datetime.strptime(raw, "%d-%m-%Y").date()
-        target = plus_months(d)
-        today = date.today()
-        return target.isoformat(), str(max(0, (target-today).days)), str(max(0, (today-d).days))
-    except Exception:
-        return "", "", ""
+        d=parse_flexible_date(join)
+        if d is None:return "","",""
+        target=plus_months(d);today=date.today()
+        return target.isoformat(),str(max(0,(target-today).days)),str(max(0,(today-d).days))
+    except Exception:return "","",""
 def password_hash(pw,salt=None):
     salt=salt or secrets.token_bytes(16)
     return salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",pw.encode(),salt,310000).hex()
@@ -2602,14 +2631,8 @@ class App(tk.Tk):
         arrived=value_for("ARRIVED DATE")
         joining=value_for("JOINING DATE")
         def display_worker_date(raw):
-            if raw == "—":
-                return raw
-            for fmt in ("%Y-%m-%d", "%d-%m-%Y"):
-                try:
-                    return datetime.strptime(raw, fmt).strftime("%d-%m-%Y")
-                except (TypeError, ValueError):
-                    pass
-            return raw
+            if raw=="—":return raw
+            return format_date_value(self.c,raw) or raw
         joining_display=display_worker_date(joining)
         arrived_display=display_worker_date(arrived)
         milestone="—"
@@ -2621,11 +2644,7 @@ class App(tk.Tk):
                 except (TypeError,ValueError):
                     pass
         ticket_date=value_for("TICKET DATE")
-        if ticket_date!="—":
-            try:
-                ticket_date=datetime.strptime(ticket_date,"%Y-%m-%d").strftime("%d-%m-%Y")
-            except (TypeError,ValueError):
-                pass
+        if ticket_date!="—":ticket_date=format_date_value(self.c,ticket_date) or ticket_date
         ticket_details="\n".join((
             (ticket_date if ticket_date != "—" else "") + (", " if ticket_date != "—" and value_for("TICKET TIME") != "—" else "") + (value_for("TICKET TIME") if value_for("TICKET TIME") != "—" else ""),
             (value_for("AIRPORT") if value_for("AIRPORT") != "—" else "") + (", " if value_for("AIRPORT") != "—" and value_for("TERMINAL") != "—" else "") + (value_for("TERMINAL") if value_for("TERMINAL") != "—" else ""),
@@ -2749,13 +2768,11 @@ class App(tk.Tk):
         ).fetchone()
 
         date_value=values["TICKET DATE"] or "—"
-        try:
-            date_value=datetime.strptime(date_value,"%Y-%m-%d").strftime("%d-%m-%Y")
-        except (TypeError,ValueError):
-            pass
+        if date_value!="—":date_value=format_date_value(self.c,date_value) or date_value
+        time_value=format_time_value(self.c,values["TICKET TIME"]) or (values["TICKET TIME"] or "—")
         message="\\n".join([
             "DATE: "+date_value,
-            "TIME: "+(values["TICKET TIME"] or "—"),
+            "TIME: "+time_value,
             "AIRPORT: "+(values["AIRPORT"] or "—"),
             "TERMINAL NO.: "+(values["TERMINAL"] or "—"),
             "ATTACHED FILE: "+(ticket["filename"] if ticket else "No ticket uploaded")
@@ -3175,16 +3192,10 @@ class App(tk.Tk):
         line_color = "#555555"
         header_bg = "#202020"
 
-        def saved_display_value(label, field):
-            value = getv(self.c, wid, field["id"]) if wid else ""
-            if label in ("PASSPORT EXPIRY DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE") and value:
-                try:
-                    value = datetime.strptime(value, "%Y-%m-%d").strftime("%d-%m-%Y")
-                except ValueError:
-                    try:
-                        value = datetime.strptime(value, "%d-%m-%Y").strftime("%d-%m-%Y")
-                    except ValueError:
-                        pass
+        def saved_display_value(label,field):
+            value=getv(self.c,wid,field["id"]) if wid else ""
+            if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and value:value=format_date_value(self.c,value) or value
+            elif label=="TICKET TIME" and value:value=format_time_value(self.c,value) or value
             return value
 
         def add_horizontal_field(parent, label, field, row, column=0, columns=1):
@@ -3520,23 +3531,21 @@ class App(tk.Tk):
                 worker = cur.lastrowid
             else:
                 worker = wid
-            # Dates are entered/displayed as DD-MM-YYYY but stored as ISO
-            # YYYY-MM-DD so existing sorting and milestone calculations remain valid.
-            for label, field in fields:
-                if label in ("PASSPORT EXPIRY DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE"):
-                    raw_date = vals[field["id"]].strip()
-                    if not raw_date:
-                        vals[field["id"]] = ""
-                        continue
-                    try:
-                        vals[field["id"]] = datetime.strptime(raw_date, "%d-%m-%Y").date().isoformat()
-                    except ValueError:
-                        messagebox.showerror(
-                            "Invalid date",
-                            label + " must use DD-MM-YYYY format (example: 25-12-2026).",
-                            parent=win
-                        )
-                        return
+            # Accept either year length and numeric or alphabetic month names.
+            # Store normalized ISO dates so sorting and milestone calculations remain reliable.
+            for label,field in fields:
+                if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
+                    raw_date=vals[field["id"]].strip()
+                    if not raw_date:vals[field["id"]]="";continue
+                    parsed=parse_flexible_date(raw_date)
+                    if parsed is None:
+                        messagebox.showerror("Invalid date",label+" accepts DD-MM-YYYY, DD-MM-YY, DD-MMM-YYYY or DD-MMM-YY (example: 25-DEC-2026).",parent=win);return
+                    vals[field["id"]]=parsed.isoformat()
+                elif label=="TICKET TIME":
+                    parsed=parse_time_value(vals[field["id"]])
+                    if parsed is None:
+                        messagebox.showerror("Invalid time","Enter 24-hour time (14:30) or 12-hour time with AM/PM (02:30 PM).",parent=win);return
+                    vals[field["id"]]=parsed
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
             # Keep resume-library search metadata synchronized with the worker record.
@@ -4049,11 +4058,39 @@ class App(tk.Tk):
         ttk.Button(top,text="MOVE DOWN",command=lambda:self.move_field(1)).pack(side="left",padx=3)
         ttk.Button(top,text="ARCHIVE FIELD",command=self.archive_field).pack(side="left",padx=3)
         ttk.Button(top,text="CHANGE ADMIN PASSWORD",command=self.change_password).pack(side="left",padx=3)
+        ttk.Button(top,text="DATE & TIME OPTIONS",command=self.open_date_time_preferences).pack(side="left",padx=3)
         ttk.Button(top,text="OPEN PAYMENT DETAILS",command=self.open_payment_details).pack(side="left",padx=3)
         self.field_tree=ttk.Treeview(self.admin_controls,columns=("id","name","kind","visible","standard","choices"),show="headings")
         for k,v in [("id","ID"),("name","FIELD NAME"),("kind","TYPE"),("visible","VISIBLE"),("standard","STANDARD"),("choices","DROPDOWN CHOICES (| separated)")]:
             self.field_tree.heading(k,text=v); self.field_tree.column(k,width=170)
         self.field_tree.pack(fill="both",expand=True,pady=8); self.refresh_field_tree()
+    def open_date_time_preferences(self):
+        win=tk.Toplevel(self);win.title("DATE & TIME OPTIONS");win.configure(bg="#000000")
+        win.transient(self);win.grab_set();win.resizable(False,False)
+        body=tk.Frame(win,bg="#000000",padx=24,pady=22);body.pack(fill="both",expand=True)
+        tk.Label(body,text="DATE & TIME OPTIONS",bg="#000000",fg="#FFFFFF",font=(APP_FONT,16,"bold")).pack(anchor="w",pady=(0,8))
+        tk.Label(body,text="Global preferences. Date entry accepts numeric or alphabetic month names.",bg="#000000",fg="#BDBDBD",font=(APP_FONT,9)).pack(anchor="w",pady=(0,12))
+        prefs=date_preferences(self.c);vars_={}
+        options=(("YEAR FORMAT","year",(("DD-MM-YYYY","YYYY"),("DD-MM-YY","YY"))),("MONTH FORMAT","month",(("Numbers (01–12)","NUMERIC"),("Letters (JAN–DEC)","LETTERS"))),("TIME FORMAT","time",(("12-hour (AM / PM)","12H"),("24-hour","24H")))
+        for label,key,choices in options:
+            tk.Label(body,text=label,bg="#000000",fg="#FFFFFF",font=(APP_FONT,10,"bold")).pack(anchor="w",pady=(10,4))
+            var=tk.StringVar(value=prefs[key]);vars_[key]=var;line=tk.Frame(body,bg="#000000");line.pack(anchor="w")
+            for caption,code in choices:
+                tk.Radiobutton(line,text=caption,variable=var,value=code,bg="#000000",fg="#FFFFFF",selectcolor="#303030",activebackground="#000000",activeforeground="#FFFFFF",font=(APP_FONT,9)).pack(side="left",padx=(0,14))
+        tk.Label(body,text="Examples: 25-12-2026, 25-12-26, 25-DEC-2026, 25-DEC-26.\nTime accepts 14:30 or 02:30 PM.",bg="#000000",fg="#BDBDBD",font=(APP_FONT,9),justify="left").pack(anchor="w",pady=(14,12))
+        def save_preferences():
+            try:
+                for key,val in (("date_year_format",vars_["year"].get()),("date_month_format",vars_["month"].get()),("time_format",vars_["time"].get())):
+                    self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,val))
+                add_audit(self.c,"UPDATE DATE/TIME PREFERENCES","Year="+vars_["year"].get()+"; Month="+vars_["month"].get()+"; Time="+vars_["time"].get())
+                self.c.commit();win.destroy();self.refresh_all()
+                messagebox.showinfo("Saved","Date and time preferences have been applied throughout V-CORE.",parent=self)
+            except Exception as exc:self.c.rollback();messagebox.showerror("Save failed",str(exc),parent=win)
+        tk.Button(body,text="SAVE OPTIONS",command=save_preferences,bg="#303030",fg="#FFFFFF",activebackground="#484848",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,10,"bold"),padx=18,pady=9).pack(anchor="e",pady=(4,0))
+        win.update_idletasks();width=max(540,win.winfo_reqwidth());height=win.winfo_reqheight()
+        x=max(0,(win.winfo_screenwidth()-width)//2);y=max(0,(win.winfo_screenheight()-height)//2)
+        win.geometry(f"{width}x{height}+{x}+{y}");win.lift();win.focus_force()
+
     def refresh_field_tree(self):
         if not hasattr(self,"field_tree"):return
         self.field_tree.delete(*self.field_tree.get_children())
