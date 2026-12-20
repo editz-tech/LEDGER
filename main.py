@@ -2646,7 +2646,7 @@ class App(tk.Tk):
         ticket_date=value_for("TICKET DATE")
         if ticket_date!="—":ticket_date=format_date_value(self.c,ticket_date) or ticket_date
         ticket_details="\n".join((
-            (ticket_date if ticket_date != "—" else "") + (", " if ticket_date != "—" and value_for("TICKET TIME") != "—" else "") + (value_for("TICKET TIME") if value_for("TICKET TIME") != "—" else ""),
+            (ticket_date if ticket_date != "—" else "") + (", " if ticket_date != "—" and value_for("TICKET TIME") != "—" else "") + (format_time_value(self.c, value_for("TICKET TIME")) if value_for("TICKET TIME") != "—" else ""),
             (value_for("AIRPORT") if value_for("AIRPORT") != "—" else "") + (", " if value_for("AIRPORT") != "—" and value_for("TERMINAL") != "—" else "") + (value_for("TERMINAL") if value_for("TERMINAL") != "—" else ""),
         )).strip("\n")
         passport_expiry_display=display_worker_date(
