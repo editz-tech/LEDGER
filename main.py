@@ -3126,11 +3126,6 @@ class App(tk.Tk):
 
         outer = tk.Frame(win, bg="#000000", padx=8, pady=8)
         outer.pack(fill="both", expand=True)
-        tk.Label(
-            outer, text="WORKER DETAILS", bg="#000000", fg="#FFFFFF",
-            font=(APP_FONT, 17, "bold")
-        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 14))
-
         vars = {}
         ticket_fields = {field["name"]: field for _label, field in fields
                          if field["name"] in ("TICKET DATE","TICKET TIME","AIRPORT","TERMINAL")}
@@ -3138,7 +3133,7 @@ class App(tk.Tk):
         for index, (label, field) in enumerate(form_fields):
             row, col = divmod(index, 2)
             cell = tk.Frame(outer, bg="#101010", highlightbackground="#777777", highlightthickness=1, bd=0, padx=10, pady=9)
-            cell.grid(row=row + 1, column=col, sticky="nsew", padx=4, pady=4)
+            cell.grid(row=row, column=col, sticky="nsew", padx=4, pady=4)
             tk.Label(
                 cell, text=label, bg="#000000", fg="#FFFFFF",
                 font=(APP_FONT, 11, "bold")
@@ -3164,7 +3159,7 @@ class App(tk.Tk):
 
         outer.grid_columnconfigure(0, weight=1, uniform="worker_fields", minsize=360)
         outer.grid_columnconfigure(1, weight=1, uniform="worker_fields", minsize=360)
-        ticket_heading_row = 1 + (len(form_fields) + 1) // 2
+        ticket_heading_row = (len(form_fields) + 1) // 2
         ticket_upload_row = ticket_heading_row + 1
         tk.Label(outer, text="TICKET DETAILS", bg="#000000", fg="#FFFFFF",
                  font=(APP_FONT, 13, "bold")).grid(
@@ -3375,10 +3370,10 @@ class App(tk.Tk):
             outer, text="SAVE WORKER", command=save,
             bg="#222222", fg="#FFFFFF", activebackground="#444444",
             activeforeground="#FFFFFF", relief="flat",
-            font=(APP_FONT, 10), padx=22, pady=10,
+            font=(APP_FONT, 10), width=22, padx=8, pady=6,
             cursor="hand2"
         ).grid(row=resume_row + 1, column=0,
-               columnspan=2, pady=(18, 2))
+               columnspan=2, pady=(12, 2))
 
         win.update_idletasks()
         width, height = win.winfo_reqwidth(), win.winfo_reqheight()
