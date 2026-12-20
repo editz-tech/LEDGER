@@ -2580,7 +2580,8 @@ class App(tk.Tk):
         if not cards:return
         for widget in cards.winfo_children():
             widget.destroy()
-        cards.configure(bg="#000000",height=210)
+        # Expanded selected-worker details panel uses more of the available vertical space.
+        cards.configure(bg="#000000",height=300)
         cards.pack_propagate(False)
         worker_id=getattr(self,"selected_id",None)
         if worker_id not in self.ledger_row_ids.get(name,[]):
@@ -2637,7 +2638,7 @@ class App(tk.Tk):
         ]
         for column in range(7):
             cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
-        for row in range(3):
+        for row in range(2):
             cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
         for index,(label,value) in enumerate(details):
             row,column=divmod(index,7)
