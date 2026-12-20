@@ -3122,7 +3122,8 @@ class App(tk.Tk):
                                 highlightthickness=1, bd=0, padx=12, pady=10)
         ticket_panel.grid(row=ticket_upload_row, column=0, columnspan=2,
                           sticky="ew", padx=4, pady=4)
-        ticket_panel.grid_columnconfigure((0,1,2,3), weight=1, uniform="ticket_fields")
+        for ticket_col in range(4):
+            ticket_panel.grid_columnconfigure(ticket_col, weight=1, uniform="ticket_fields")
         for col, (field_name, label) in enumerate((
             ("TICKET DATE","DATE"),("TICKET TIME","TIME"),
             ("AIRPORT","AIRPORT"),("TERMINAL","TERMINAL NO.")
@@ -3183,7 +3184,7 @@ class App(tk.Tk):
             ticket_path.set(selected)
             ticket_name.configure(text=Path(selected).name, fg="#FFFFFF")
 
-        tk.Button(ticket_box, text="UPLOAD TICKET", command=choose_worker_ticket,
+        tk.Button(ticket_glass, text="UPLOAD TICKET", command=choose_worker_ticket,
                   bg="#303030", fg="#FFFFFF", activebackground="#505050",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   highlightthickness=1, highlightbackground="#626262",
