@@ -3304,6 +3304,27 @@ class App(tk.Tk):
         ticket_record = self.c.execute(
             "SELECT filename,stored_path FROM worker_tickets WHERE worker_id=?", (wid,)
         ).fetchone() if wid is not None else None
+        resume_record = self.c.execute(
+            "SELECT id,filename,stored_path FROM resumes WHERE worker_id=? AND archived=0 "
+            "ORDER BY uploaded_at DESC,id DESC LIMIT 1", (wid,)
+        ).fetchone() if wid is not None else None
+        ticket_record_state = [ticket_record]
+        resume_record_state = [resume_record]
+
+        def remove_managed_copy(stored_path, managed_dir):
+            if not stored_path:
+                return False
+            try:
+                candidate = Path(stored_path).resolve()
+                root = Path(managed_dir).resolve()
+                if candidate == root or root not in candidate.parents:
+                    return False
+                if candidate.is_file():
+                    candidate.unlink()
+                    return True
+            except (OSError, RuntimeError, ValueError):
+                return False
+            return False
 
         def choose_worker_ticket():
             selected = filedialog.askopenfilename(
@@ -3321,6 +3342,46 @@ class App(tk.Tk):
                 return
             ticket_path.set(selected)
             ticket_name.configure(text=Path(selected).name, fg="#FFFFFF")
+
+        def remove_worker_ticket():
+            pending = ticket_path.get().strip()
+            if pending:
+                if not messagebox.askyesno(
+                    "Remove ticket",
+                    "Clear this pending upload from the form? The original file on your computer will NOT be deleted.",
+                    parent=win
+                ):
+                    return
+                ticket_path.set("")
+                current = ticket_record_state[0]
+                ticket_name.configure(
+                    text=current["filename"] if current else "No ticket uploaded",
+                    fg="#B8B8B8"
+                )
+                return
+            current = ticket_record_state[0]
+            if not current:
+                messagebox.showinfo("Remove ticket", "No saved ticket is attached to this worker.", parent=win)
+                return
+            if not messagebox.askyesno(
+                "Permanently remove ticket from LEDGER?",
+                "This removes the saved ticket attachment from LEDGER and its managed storage. "
+                "The original file in its source folder on your computer will NOT be deleted. "
+                "This action cannot be undone.",
+                icon="warning", parent=win
+            ):
+                return
+            try:
+                self.c.execute("DELETE FROM worker_tickets WHERE worker_id=?", (wid,))
+                self.c.commit()
+            except Exception as exc:
+                self.c.rollback()
+                messagebox.showerror("Remove failed", str(exc), parent=win)
+                return
+            remove_managed_copy(current["stored_path"], TICKETS)
+            ticket_record_state[0] = None
+            ticket_name.configure(text="No ticket uploaded", fg="#B8B8B8")
+            ticket_path.set("")
 
         def choose_worker_resume():
             selected = filedialog.askopenfilename(
@@ -3342,6 +3403,48 @@ class App(tk.Tk):
             resume_path.set(selected)
             resume_name.configure(text=Path(selected).name, fg="#FFFFFF")
 
+        def remove_worker_resume():
+            pending = resume_path.get().strip()
+            if pending:
+                if not messagebox.askyesno(
+                    "Remove resume",
+                    "Clear this pending upload from the form? The original PDF on your computer will NOT be deleted.",
+                    parent=win
+                ):
+                    return
+                resume_path.set("")
+                current = resume_record_state[0]
+                resume_name.configure(
+                    text=current["filename"] if current else "No resume selected",
+                    fg="#B8B8B8"
+                )
+                return
+            current = resume_record_state[0]
+            if not current:
+                messagebox.showinfo("Remove resume", "No saved resume is attached to this worker.", parent=win)
+                return
+            if not messagebox.askyesno(
+                "Permanently remove resume from LEDGER?",
+                "This removes the latest saved resume attachment from LEDGER and its managed storage. "
+                "The original PDF in its source folder on your computer will NOT be deleted. "
+                "Older resume records, if any, are left unchanged. This action cannot be undone.",
+                icon="warning", parent=win
+            ):
+                return
+            try:
+                self.c.execute("DELETE FROM resumes WHERE id=?", (current["id"],))
+                self.c.commit()
+            except Exception as exc:
+                self.c.rollback()
+                messagebox.showerror("Remove failed", str(exc), parent=win)
+                return
+            remove_managed_copy(current["stored_path"], RESUMES)
+            resume_record_state[0] = None
+            resume_name.configure(text="No resume selected", fg="#B8B8B8")
+            resume_path.set("")
+            if hasattr(self, "resume_tree"):
+                self.search_resumes()
+
         add_section_header(outer, "FILES")
         files_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
                                highlightthickness=1, padx=5, pady=5)
@@ -3360,12 +3463,20 @@ class App(tk.Tk):
                                bg="#1B1B1B", fg="#B8B8B8", font=(APP_FONT, 9),
                                anchor="w")
         ticket_name.pack(fill="x", pady=(4,6))
-        tk.Button(ticket_box, text="BROWSE", command=choose_worker_ticket,
+        ticket_actions = tk.Frame(ticket_box, bg="#1B1B1B")
+        ticket_actions.pack(fill="x")
+        tk.Button(ticket_actions, text="REMOVE", command=remove_worker_ticket,
                   bg="#303030", fg="#FFFFFF", activebackground="#505050",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   highlightthickness=1, highlightbackground="#626262",
                   font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(anchor="e")
+                  cursor="hand2").pack(side="left")
+        tk.Button(ticket_actions, text="BROWSE", command=choose_worker_ticket,
+                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
+                  activeforeground="#FFFFFF", relief="flat", bd=0,
+                  highlightthickness=1, highlightbackground="#626262",
+                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
+                  cursor="hand2").pack(side="right")
 
         resume_box = tk.Frame(files_panel, bg="#1B1B1B",
                               highlightbackground="#626262", highlightthickness=1,
@@ -3373,16 +3484,26 @@ class App(tk.Tk):
         resume_box.grid(row=0, column=1, sticky="nsew", padx=4, pady=3)
         tk.Label(resume_box, text="UPLOAD RESUME (PDF)", bg="#1B1B1B", fg="#FFFFFF",
                  font=(APP_FONT, 10, "bold")).pack(anchor="w")
-        resume_name = tk.Label(resume_box, text="No resume selected",
-                               bg="#1B1B1B", fg="#B8B8B8",
-                               font=(APP_FONT, 9), anchor="w")
+        resume_name = tk.Label(
+            resume_box,
+            text=resume_record["filename"] if resume_record else "No resume selected",
+            bg="#1B1B1B", fg="#B8B8B8", font=(APP_FONT, 9), anchor="w"
+        )
         resume_name.pack(fill="x", pady=(4,6))
-        tk.Button(resume_box, text="BROWSE", command=choose_worker_resume,
+        resume_actions = tk.Frame(resume_box, bg="#1B1B1B")
+        resume_actions.pack(fill="x")
+        tk.Button(resume_actions, text="REMOVE", command=remove_worker_resume,
                   bg="#303030", fg="#FFFFFF", activebackground="#505050",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   highlightthickness=1, highlightbackground="#626262",
                   font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(anchor="e")
+                  cursor="hand2").pack(side="left")
+        tk.Button(resume_actions, text="BROWSE", command=choose_worker_resume,
+                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
+                  activeforeground="#FFFFFF", relief="flat", bd=0,
+                  highlightthickness=1, highlightbackground="#626262",
+                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
+                  cursor="hand2").pack(side="right")
 
         def save():
 
