@@ -191,25 +191,23 @@ def counters(join):
         return target.isoformat(),str(max(0,(target-today).days)),str(max(0,(today-d).days))
     except Exception:return "","",""
 def worker_status_display(status, joining, worker_id, connection):
-    """Show elapsed work days in the existing status value, without a new heading."""
+    """Show inclusive elapsed calendar days inside the existing worker status value."""
     status_text = str(status or "").strip()
     if not status_text or status_text == "—":
         return status_text or "—"
     normalized = status_text.upper()
+    start = parse_flexible_date(joining)
     if normalized == "RUNAWAY":
         stopped = connection.execute(
             "SELECT runaway_since FROM worker_status_tracking WHERE worker_id=?",
             (worker_id,)
         ).fetchone() if worker_id is not None else None
-        start = parse_flexible_date(joining)
         end = parse_flexible_date(stopped["runaway_since"]) if stopped else None
         if start and end:
-            return f"{status_text}  |  {max(0, (end - start).days)} DAYS"
+            return f"{status_text}  |  {max(0, (end - start).days + 1)} DAYS"
         return status_text
-    if normalized == "ACTIVE":
-        start = parse_flexible_date(joining)
-        if start:
-            return f"{status_text}  |  {max(0, (date.today() - start).days)} DAYS"
+    if normalized == "ACTIVE" and start:
+        return f"{status_text}  |  {max(0, (date.today() - start).days + 1)} DAYS"
     return status_text
 
 
@@ -2676,11 +2674,14 @@ class App(tk.Tk):
         joining_display=display_worker_date(joining)
         arrived_display=display_worker_date(arrived)
         milestone="—"
+        milestone_reached=False
         if joining!="—":
             target,remaining,_elapsed=counters(joining)
             if target:
                 try:
-                    milestone=f"{date.fromisoformat(target).strftime('%d %b %Y')}  ({remaining}d left)"
+                    milestone_date=date.fromisoformat(target)
+                    milestone_reached=milestone_date<=date.today()
+                    milestone=f"{milestone_date.strftime('%d %b %Y')}  ({remaining}d left)"
                 except (TypeError,ValueError):
                     pass
         ticket_date=value_for("TICKET DATE")
@@ -2736,7 +2737,16 @@ class App(tk.Tk):
                      font=("Segoe UI",7,"bold"),anchor="w").pack(
                          fill="x",padx=7,pady=(5,1))
             shown=value if value else "—"
-            value_label=tk.Label(card,text=shown,bg="#080808",fg="#FFFFFF",
+            value_color="#FFFFFF"
+            if label=="WORKER STATUS":
+                status_for_color=value_for("WORKER STATUS","WORK STATUS","STATUS").strip().upper()
+                if status_for_color=="ACTIVE":
+                    value_color="#35C759"
+                elif status_for_color=="RUNAWAY":
+                    value_color="#FFD54A"
+            elif label=="6 MONTH MILE STONE" and milestone_reached:
+                value_color="#35C759"
+            value_label=tk.Label(card,text=shown,bg="#080808",fg=value_color,
                                  font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
                                  anchor="w",justify="left")
             value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
