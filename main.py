@@ -2732,10 +2732,33 @@ class App(tk.Tk):
                           highlightthickness=1,bd=0)
             card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
                       pady=(0 if row==0 else 3,0))
-            # Each date has its own dashboard card; never combine or repeat ARRIVED DATE.
-            tk.Label(card,text=label,bg="#080808",fg="#AFAFAF",
+            # Consistent monochrome symbols identify all 16 dashboard fields.
+            dashboard_icons = {
+                "BADGE": "▣",
+                "NAME": "♙",
+                "PASSPORT NUMBER": "▤",
+                "PASSPORT EXPIRY DATE": "◷",
+                "NATIONALITY": "⚑",
+                "CATEGORY": "▦",
+                "RESUME SUBMISSION DATE": "▧",
+                "COMPANY NAME": "▥",
+                "MOL SIGNED DATE": "✓",
+                "E-VISA STATUS": "✈",
+                "IMMIGRATION STATUS": "⇄",
+                "TICKET DETAILS": "▣",
+                "ARRIVED DATE": "⇩",
+                "JOINING DATE": "＋",
+                "WORKER STATUS": "●",
+                "6 MONTH MILE STONE": "★",
+            }
+            heading = tk.Frame(card,bg="#080808")
+            heading.pack(fill="x",padx=7,pady=(5,1))
+            tk.Label(heading,text=dashboard_icons.get(label,"•"),bg="#080808",
+                     fg="#D0D0D0",font=("Segoe UI Symbol",10,"bold"),
+                     anchor="w").pack(side="left",padx=(0,4))
+            tk.Label(heading,text=label,bg="#080808",fg="#AFAFAF",
                      font=("Segoe UI",7,"bold"),anchor="w").pack(
-                         fill="x",padx=7,pady=(5,1))
+                         side="left",fill="x",expand=True)
             shown=value if value else "—"
             value_color="#FFFFFF"
             if label=="WORKER STATUS":
