@@ -637,6 +637,21 @@ class App(tk.Tk):
         self.pages[name+"_format_toolbar"]=toolbar
         self._build_format_toolbar(name,toolbar)
         toolbar.pack(fill="x",padx=0,pady=(0,7))
+        if name=="CORE":
+            status_filter_frame=tk.Frame(f,bg="#080808",highlightbackground="#444444",highlightthickness=1)
+            status_filter_frame.pack(fill="x",padx=0,pady=(0,7))
+            tk.Label(status_filter_frame,text="STATUS FILTER",bg="#080808",fg="#D0D0D0",
+                     font=("Segoe UI",9,"bold")).pack(side="left",padx=(10,8),pady=6)
+            self.pages[name+"_status_filter"]=tk.StringVar(value="ALL")
+            status_filter=ttk.Combobox(status_filter_frame,
+                textvariable=self.pages[name+"_status_filter"],
+                values=("ALL","OUTSIDE","INSIDE","ACTIVE","RUNAWAY","CUSTOM"),
+                state="readonly",width=16,font=(APP_FONT,10))
+            status_filter.pack(side="left",padx=(0,8),pady=5)
+            status_filter.bind("<<ComboboxSelected>>",
+                lambda event,n=name:self._on_core_status_filter_changed(n))
+            self.pages[name+"_status_filter_widget"]=status_filter
+            self.pages[name+"_status_custom_filter"]=""
         tablewrap=tk.Frame(f,bg="#000000",highlightbackground="#666666",highlightthickness=1,bd=0)
         tablewrap.pack(fill="both",expand=True,padx=0,pady=0)
 
@@ -2904,6 +2919,61 @@ class App(tk.Tk):
         page=self.nb.nametowidget(self.nb.select())
         for n,p in self.pages.items():
             if p==page and isinstance(n,str) and not n.endswith(("_tree","_search")): self.current_view=n; break
+    def _on_core_status_filter_changed(self,name):
+        selected=self.pages.get(name+"_status_filter")
+        if selected is None:return
+        choice=selected.get().strip().upper()
+        if choice=="CUSTOM":
+            self._open_core_custom_status_popup(name)
+            return
+        self.pages[name+"_status_custom_filter"]=""
+        self.refresh_page(name)
+
+    def _open_core_custom_status_popup(self,name):
+        popup=tk.Toplevel(self)
+        popup.title("Custom Status Filter")
+        popup.configure(bg="#080808")
+        popup.transient(self)
+        popup.resizable(False,False)
+        popup.grab_set()
+        popup.update_idletasks()
+        width,height=380,165
+        x=self.winfo_rootx()+(self.winfo_width()-width)//2
+        y=self.winfo_rooty()+(self.winfo_height()-height)//2
+        popup.geometry(f"{width}x{height}+{max(0,x)}+{max(0,y)}")
+        tk.Label(popup,text="ENTER CUSTOM STATUS",bg="#080808",fg="#FFFFFF",
+                 font=("Segoe UI",10,"bold")).pack(anchor="w",padx=18,pady=(18,8))
+        entry=tk.Entry(popup,bg="#FFFFFF",fg="#000000",insertbackground="#000000",
+                       relief="solid",bd=1,font=(APP_FONT,11))
+        entry.pack(fill="x",padx=18,ipady=7)
+        entry.insert(0,self.pages.get(name+"_status_custom_filter",""))
+        buttons=tk.Frame(popup,bg="#080808")
+        buttons.pack(fill="x",padx=18,pady=14)
+        def apply_filter():
+            value=entry.get().strip()
+            if not value:
+                messagebox.showwarning("Custom Status","Enter a status to filter.",parent=popup)
+                entry.focus_set()
+                return
+            self.pages[name+"_status_custom_filter"]=value
+            self.pages[name+"_status_filter"].set("CUSTOM")
+            popup.destroy()
+            self.refresh_page(name)
+        def cancel():
+            self.pages[name+"_status_filter"].set("ALL")
+            self.pages[name+"_status_custom_filter"]=""
+            popup.destroy()
+            self.refresh_page(name)
+        tk.Button(buttons,text="APPLY",command=apply_filter,bg="#292929",fg="#FFFFFF",
+                  activebackground="#444444",activeforeground="#FFFFFF",
+                  relief="flat",padx=18,pady=6).pack(side="right",padx=(6,0))
+        tk.Button(buttons,text="CANCEL",command=cancel,bg="#171717",fg="#D0D0D0",
+                  activebackground="#333333",activeforeground="#FFFFFF",
+                  relief="flat",padx=18,pady=6).pack(side="right")
+        entry.bind("<Return>",lambda event:apply_filter())
+        popup.bind("<Escape>",lambda event:cancel())
+        entry.focus_set()
+
     def refresh_page(self,name):
         sheet=self.pages[name+"_tree"]
         self._install_vertical_alignment_hook(sheet,name)
@@ -2936,6 +3006,15 @@ class App(tk.Tk):
             if not any(str(value or "").strip() for value in values_by_name.values()):
                 continue
             agent=values_by_name.get("AGENT","")
+            if name=="CORE":
+                selected_status=self.pages.get(name+"_status_filter")
+                status_choice=selected_status.get().strip().upper() if selected_status else "ALL"
+                status_value=str(values_by_name.get("STATUS","") or "").strip()
+                if status_choice in ("OUTSIDE","INSIDE","ACTIVE","RUNAWAY"):
+                    if status_value.casefold()!=status_choice.casefold():continue
+                elif status_choice=="CUSTOM":
+                    custom_value=str(self.pages.get(name+"_status_custom_filter","") or "").strip()
+                    if not custom_value or status_value.casefold()!=custom_value.casefold():continue
             if name not in ("ALL","CORE") and agent.casefold()!=name.casefold():continue
             if term and term not in " ".join(str(v or "") for v in values_by_name.values()).casefold():continue
             vals=[str(len(data)+1)]
