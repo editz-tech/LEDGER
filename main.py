@@ -3325,8 +3325,17 @@ class App(tk.Tk):
                          insertbackground="#000000", relief="solid", bd=1,
                          highlightthickness=1, highlightbackground="#BDBDBD",
                          font=(APP_FONT, 10)).pack(side="left", fill="x", expand=True, ipady=6)
+                time_style = ttk.Style(win)
+                time_style.configure("WorkerTime.TCombobox", foreground="#000000",
+                                      fieldbackground="#FFFFFF", background="#FFFFFF")
+                time_style.map("WorkerTime.TCombobox",
+                               foreground=[("readonly", "#000000")],
+                               fieldbackground=[("readonly", "#FFFFFF")],
+                               selectforeground=[("readonly", "#000000")],
+                               selectbackground=[("readonly", "#FFFFFF")])
                 mode = ttk.Combobox(time_line, textvariable=time_mode_var,
-                                    values=("24H", "12H AM", "12H PM"), state="readonly", width=5)
+                                    values=("24H", "12H AM", "12H PM"), state="readonly",
+                                    width=7, style="WorkerTime.TCombobox")
                 mode.pack(side="left", padx=(4,0), ipady=2)
                 mode.set("24H")
             else:
@@ -3393,7 +3402,7 @@ class App(tk.Tk):
                 current = ticket_record_state[0]
                 ticket_name.configure(
                     text=current["filename"] if current else "No ticket uploaded",
-                    fg="#B8B8B8"
+                    fg="#35C759" if current else "#B8B8B8"
                 )
                 return
             current = ticket_record_state[0]
@@ -3453,7 +3462,7 @@ class App(tk.Tk):
                 current = resume_record_state[0]
                 resume_name.configure(
                     text=current["filename"] if current else "No resume selected",
-                    fg="#B8B8B8"
+                    fg="#35C759" if current else "#B8B8B8"
                 )
                 return
             current = resume_record_state[0]
@@ -3497,7 +3506,7 @@ class App(tk.Tk):
                  font=(APP_FONT, 10, "bold")).pack(anchor="w")
         ticket_name = tk.Label(ticket_box,
                                text=ticket_record["filename"] if ticket_record else "No ticket uploaded",
-                               bg="#1B1B1B", fg="#B8B8B8", font=(APP_FONT, 9),
+                               bg="#1B1B1B", fg="#35C759" if ticket_record else "#B8B8B8", font=(APP_FONT, 9),
                                anchor="w")
         ticket_name.pack(fill="x", pady=(4,6))
         ticket_actions = tk.Frame(ticket_box, bg="#1B1B1B")
@@ -3524,7 +3533,7 @@ class App(tk.Tk):
         resume_name = tk.Label(
             resume_box,
             text=resume_record["filename"] if resume_record else "No resume selected",
-            bg="#1B1B1B", fg="#B8B8B8", font=(APP_FONT, 9), anchor="w"
+            bg="#1B1B1B", fg="#35C759" if resume_record else "#B8B8B8", font=(APP_FONT, 9), anchor="w"
         )
         resume_name.pack(fill="x", pady=(4,6))
         resume_actions = tk.Frame(resume_box, bg="#1B1B1B")
