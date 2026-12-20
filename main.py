@@ -3785,9 +3785,29 @@ class App(tk.Tk):
             worker_ids=[int(row["id"]) for row in worker_rows]
             if not worker_ids:
                 if messagebox.askyesno("Remove import record",f"No worker records remain for {batch['filename']}. Remove this import-history entry?",parent=win):
-                    self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
-                    self.c.commit()
-                    refresh_import_list()
+                    keep_agents = messagebox.askyesno(
+                        "Agent List",
+                        "Do you want to KEEP the Agent List?\n\nYes = Keep Agent List\nNo = Remove unused Agent List entries",
+                        parent=win
+                    )
+                    try:
+                        self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
+                        if not keep_agents:
+                            agent_field=self.c.execute(
+                                "SELECT id FROM fields WHERE name IN ('AGENT','AGENT NAME') ORDER BY CASE name WHEN 'AGENT' THEN 0 ELSE 1 END LIMIT 1"
+                            ).fetchone()
+                            if agent_field:
+                                self.c.execute(
+                                    "DELETE FROM agents WHERE NOT EXISTS ("
+                                    "SELECT 1 FROM workers w JOIN values_store v ON v.worker_id=w.id "
+                                    "WHERE w.archived=0 AND v.field_id=? AND UPPER(TRIM(v.value))=UPPER(TRIM(agents.name)))",
+                                    (agent_field["id"],)
+                                )
+                        self.c.commit()
+                        refresh_import_list()
+                    except Exception as exc:
+                        self.c.rollback()
+                        messagebox.showerror("Delete failed",str(exc),parent=win)
                 return
             preview=", ".join(str(wid) for wid in worker_ids[:8])
             if len(worker_ids)>8: preview+=", … (+"+str(len(worker_ids)-8)+" more)"
@@ -3799,6 +3819,11 @@ class App(tk.Tk):
                 icon="warning",parent=win
             )
             if not confirmed:return
+            keep_agents = messagebox.askyesno(
+                "Agent List",
+                "Do you want to KEEP the Agent List?\n\nYes = Keep Agent List\nNo = Remove unused Agent List entries",
+                parent=win
+            )
             resume_paths=[]
             photo_paths=[]
             placeholders=",".join("?" for _ in worker_ids)
@@ -3812,6 +3837,19 @@ class App(tk.Tk):
                 self.c.execute(f"DELETE FROM resumes WHERE worker_id IN ({placeholders})",worker_ids)
                 self.c.execute("DELETE FROM workers WHERE imported_batch_id=?",(batch_id,))
                 self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
+                if not keep_agents:
+                    agent_field=self.c.execute(
+                        "SELECT id FROM fields WHERE name IN ('AGENT','AGENT NAME') ORDER BY CASE name WHEN 'AGENT' THEN 0 ELSE 1 END LIMIT 1"
+                    ).fetchone()
+                    if agent_field:
+                        # Remove only agent directory entries no remaining active worker uses.
+                        # Agents still referenced by other workers are preserved.
+                        self.c.execute(
+                            "DELETE FROM agents WHERE NOT EXISTS ("
+                            "SELECT 1 FROM workers w JOIN values_store v ON v.worker_id=w.id "
+                            "WHERE w.archived=0 AND v.field_id=? AND UPPER(TRIM(v.value))=UPPER(TRIM(agents.name)))",
+                            (agent_field["id"],)
+                        )
                 self.c.commit()
             except Exception as exc:
                 self.c.rollback()
