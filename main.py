@@ -2734,6 +2734,7 @@ class App(tk.Tk):
         if worker_id is None:
             messagebox.showinfo("Ticket Details","Select a worker first.",parent=self)
             return
+
         values={}
         for field_name in ("TICKET DATE","TICKET TIME","AIRPORT","TERMINAL"):
             field=self.c.execute(
@@ -2741,21 +2742,54 @@ class App(tk.Tk):
                 (field_name,)
             ).fetchone()
             values[field_name]=getv(self.c,worker_id,field["id"]) if field else ""
+
         ticket=self.c.execute(
-            "SELECT filename FROM worker_tickets WHERE worker_id=?",(worker_id,)
+            "SELECT filename,stored_path FROM worker_tickets WHERE worker_id=?",
+            (worker_id,)
         ).fetchone()
-        date_value=values["TICKET DATE"]
+
+        date_value=values["TICKET DATE"] or "—"
         try:
             date_value=datetime.strptime(date_value,"%Y-%m-%d").strftime("%d-%m-%Y")
         except (TypeError,ValueError):
             pass
         message="\\n".join([
-            "DATE: "+(date_value or "—"),
+            "DATE: "+date_value,
             "TIME: "+(values["TICKET TIME"] or "—"),
             "AIRPORT: "+(values["AIRPORT"] or "—"),
             "TERMINAL NO.: "+(values["TERMINAL"] or "—"),
             "ATTACHED FILE: "+(ticket["filename"] if ticket else "No ticket uploaded")
         ])
+
+        if ticket is None:
+            messagebox.showinfo("TICKET DETAILS",message,parent=self)
+            return
+
+        ticket_file=Path(ticket["stored_path"])
+        if not ticket_file.is_file():
+            messagebox.showerror(
+                "Ticket unavailable",
+                "The ticket record exists, but its saved file cannot be found.\\n\\n"
+                "Please upload the ticket again in Worker Details.",
+                parent=self
+            )
+            return
+
+        try:
+            if sys.platform=="win32":
+                os.startfile(str(ticket_file))
+            elif sys.platform=="darwin":
+                subprocess.Popen(["open",str(ticket_file)])
+            else:
+                subprocess.Popen(["xdg-open",str(ticket_file)])
+        except Exception as exc:
+            messagebox.showerror(
+                "Cannot open ticket",
+                "The ticket is saved, but it could not be opened.\\n\\n"+str(exc),
+                parent=self
+            )
+            return
+
         messagebox.showinfo("TICKET DETAILS",message,parent=self)
 
     def download_selected_worker_resume(self):
