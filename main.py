@@ -2613,7 +2613,7 @@ class App(tk.Tk):
                 ticket_date=datetime.strptime(ticket_date,"%Y-%m-%d").strftime("%d-%m-%Y")
             except (TypeError,ValueError):
                 pass
-        ticket_details="\\n".join((
+        ticket_details="\n".join((
             "DATE: "+ticket_date,
             "TIME: "+value_for("TICKET TIME"),
             "AIRPORT: "+value_for("AIRPORT"),
