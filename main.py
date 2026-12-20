@@ -284,16 +284,6 @@ class App(tk.Tk):
                                     highlightbackground="#858585",highlightthickness=1,
                                     font=(APP_FONT,9,"bold"),cursor="hand2")
         self.admin_button.pack(fill="both",expand=True)
-        date_time_slot=tk.Frame(right,bg="#000000",width=112,height=42)
-        date_time_slot.pack(side="right",anchor="e",pady=(25,0),padx=(0,8))
-        date_time_slot.pack_propagate(False)
-        self.date_time_button=tk.Button(date_time_slot,text="DATE / TIME",
-                                        command=self.open_date_time_preferences,
-                                        bg="#292929",fg="#FFFFFF",activebackground="#505050",
-                                        activeforeground="#FFFFFF",relief="raised",bd=2,
-                                        highlightbackground="#858585",highlightthickness=1,
-                                        font=(APP_FONT,8,"bold"),cursor="hand2")
-        self.date_time_button.pack(fill="both",expand=True)
         self.nav=tk.Frame(self.header,bg="#000000")
         self.nav.pack(side="right",fill="y",padx=(0,12))
         self.nav_buttons={}
@@ -3302,6 +3292,7 @@ class App(tk.Tk):
         ticket_panel.pack(fill="x")
         for ticket_col in range(4):
             ticket_panel.grid_columnconfigure(ticket_col, weight=1, uniform="ticket_fields")
+        time_mode_var = tk.StringVar(value="24H")
         for col, (field_name, label) in enumerate((
             ("TICKET DATE","DATE"),("TICKET TIME","TIME"),
             ("AIRPORT","AIRPORT"),("TERMINAL","TERMINAL NO.")
@@ -3314,10 +3305,22 @@ class App(tk.Tk):
             tk.Label(cell, text=label, bg=panel_bg, fg="#FFFFFF",
                      font=(APP_FONT, 9, "bold"), anchor="w").pack(fill="x", pady=(0,4))
             value = tk.StringVar(value=saved_display_value(field_name, field))
-            tk.Entry(cell, textvariable=value, bg="#FFFFFF", fg="#000000",
-                     insertbackground="#000000", relief="solid", bd=1,
-                     highlightthickness=1, highlightbackground="#BDBDBD",
-                     font=(APP_FONT, 10)).pack(fill="x", ipady=6)
+            if field_name == "TICKET TIME":
+                time_line = tk.Frame(cell, bg=panel_bg)
+                time_line.pack(fill="x")
+                tk.Entry(time_line, textvariable=value, bg="#FFFFFF", fg="#000000",
+                         insertbackground="#000000", relief="solid", bd=1,
+                         highlightthickness=1, highlightbackground="#BDBDBD",
+                         font=(APP_FONT, 10)).pack(side="left", fill="x", expand=True, ipady=6)
+                mode = ttk.Combobox(time_line, textvariable=time_mode_var,
+                                    values=("24H", "AM", "PM"), state="readonly", width=5)
+                mode.pack(side="left", padx=(4,0), ipady=2)
+                mode.set("24H")
+            else:
+                tk.Entry(cell, textvariable=value, bg="#FFFFFF", fg="#000000",
+                         insertbackground="#000000", relief="solid", bd=1,
+                         highlightthickness=1, highlightbackground="#BDBDBD",
+                         font=(APP_FONT, 10)).pack(fill="x", ipady=6)
             vars[field["id"]] = value
 
         ticket_path = tk.StringVar(value="")
@@ -3552,9 +3555,12 @@ class App(tk.Tk):
                         messagebox.showerror("Invalid date",label+" accepts DD-MM-YYYY, DD-MM-YY, DD-MMM-YYYY or DD-MMM-YY (example: 25-DEC-2026).",parent=win);return
                     vals[field["id"]]=parsed.isoformat()
                 elif label=="TICKET TIME":
-                    parsed=parse_time_value(vals[field["id"]])
+                    raw_time=vals[field["id"]].strip()
+                    if time_mode_var.get() in ("AM","PM") and raw_time and not any(mark in raw_time.upper() for mark in ("AM","PM")):
+                        raw_time=raw_time+" "+time_mode_var.get()
+                    parsed=parse_time_value(raw_time)
                     if parsed is None:
-                        messagebox.showerror("Invalid time","Enter 24-hour time (14:30) or 12-hour time with AM/PM (02:30 PM).",parent=win);return
+                        messagebox.showerror("Invalid time","Choose 24H and enter 14:30, or choose AM/PM and enter a 12-hour time such as 02:30.",parent=win);return
                     vals[field["id"]]=parsed
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
@@ -4068,43 +4074,11 @@ class App(tk.Tk):
         ttk.Button(top,text="MOVE DOWN",command=lambda:self.move_field(1)).pack(side="left",padx=3)
         ttk.Button(top,text="ARCHIVE FIELD",command=self.archive_field).pack(side="left",padx=3)
         ttk.Button(top,text="CHANGE ADMIN PASSWORD",command=self.change_password).pack(side="left",padx=3)
-        ttk.Button(top,text="DATE & TIME OPTIONS",command=self.open_date_time_preferences).pack(side="left",padx=3)
         ttk.Button(top,text="OPEN PAYMENT DETAILS",command=self.open_payment_details).pack(side="left",padx=3)
         self.field_tree=ttk.Treeview(self.admin_controls,columns=("id","name","kind","visible","standard","choices"),show="headings")
         for k,v in [("id","ID"),("name","FIELD NAME"),("kind","TYPE"),("visible","VISIBLE"),("standard","STANDARD"),("choices","DROPDOWN CHOICES (| separated)")]:
             self.field_tree.heading(k,text=v); self.field_tree.column(k,width=170)
         self.field_tree.pack(fill="both",expand=True,pady=8); self.refresh_field_tree()
-    def open_date_time_preferences(self):
-        win=tk.Toplevel(self);win.title("DATE & TIME OPTIONS");win.configure(bg="#000000")
-        win.transient(self);win.grab_set();win.resizable(False,False)
-        body=tk.Frame(win,bg="#000000",padx=24,pady=22);body.pack(fill="both",expand=True)
-        tk.Label(body,text="DATE & TIME OPTIONS",bg="#000000",fg="#FFFFFF",font=(APP_FONT,16,"bold")).pack(anchor="w",pady=(0,8))
-        tk.Label(body,text="Global preferences. Date entry accepts numeric or alphabetic month names.",bg="#000000",fg="#BDBDBD",font=(APP_FONT,9)).pack(anchor="w",pady=(0,12))
-        prefs=date_preferences(self.c);vars_={}
-        options = [
-            ("YEAR FORMAT", "year", (("DD-MM-YYYY", "YYYY"), ("DD-MM-YY", "YY"))),
-            ("MONTH FORMAT", "month", (("Numbers (01-12)", "NUMERIC"), ("Letters (JAN-DEC)", "LETTERS"))),
-            ("TIME FORMAT", "time", (("12-hour (AM / PM)", "12H"), ("24-hour", "24H"))),
-        ]
-        for label,key,choices in options:
-            tk.Label(body,text=label,bg="#000000",fg="#FFFFFF",font=(APP_FONT,10,"bold")).pack(anchor="w",pady=(10,4))
-            var=tk.StringVar(value=prefs[key]);vars_[key]=var;line=tk.Frame(body,bg="#000000");line.pack(anchor="w")
-            for caption,code in choices:
-                tk.Radiobutton(line,text=caption,variable=var,value=code,bg="#000000",fg="#FFFFFF",selectcolor="#303030",activebackground="#000000",activeforeground="#FFFFFF",font=(APP_FONT,9)).pack(side="left",padx=(0,14))
-        tk.Label(body,text="Examples: 25-12-2026, 25-12-26, 25-DEC-2026, 25-DEC-26.\nTime accepts 14:30 or 02:30 PM.",bg="#000000",fg="#BDBDBD",font=(APP_FONT,9),justify="left").pack(anchor="w",pady=(14,12))
-        def save_preferences():
-            try:
-                for key,val in (("date_year_format",vars_["year"].get()),("date_month_format",vars_["month"].get()),("time_format",vars_["time"].get())):
-                    self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,val))
-                add_audit(self.c,"UPDATE DATE/TIME PREFERENCES","Year="+vars_["year"].get()+"; Month="+vars_["month"].get()+"; Time="+vars_["time"].get())
-                self.c.commit();win.destroy();self.refresh_all()
-                messagebox.showinfo("Saved","Date and time preferences have been applied throughout V-CORE.",parent=self)
-            except Exception as exc:self.c.rollback();messagebox.showerror("Save failed",str(exc),parent=win)
-        tk.Button(body,text="SAVE OPTIONS",command=save_preferences,bg="#303030",fg="#FFFFFF",activebackground="#484848",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,10,"bold"),padx=18,pady=9).pack(anchor="e",pady=(4,0))
-        win.update_idletasks();width=max(540,win.winfo_reqwidth());height=win.winfo_reqheight()
-        x=max(0,(win.winfo_screenwidth()-width)//2);y=max(0,(win.winfo_screenheight()-height)//2)
-        win.geometry(f"{width}x{height}+{x}+{y}");win.lift();win.focus_force()
-
     def refresh_field_tree(self):
         if not hasattr(self,"field_tree"):return
         self.field_tree.delete(*self.field_tree.get_children())
