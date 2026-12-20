@@ -3405,14 +3405,15 @@ class App(tk.Tk):
             if selected_resume and hasattr(self, "resume_tree"):
                 self.search_resumes()
 
+        save_bar = tk.Frame(outer, bg="#000000")
+        save_bar.pack(fill="x", pady=(10, 2))
         tk.Button(
-            outer, text="SAVE WORKER", command=save,
+            save_bar, text="SAVE WORKER", command=save,
             bg="#222222", fg="#FFFFFF", activebackground="#444444",
             activeforeground="#FFFFFF", relief="flat",
-            font=(APP_FONT, 10), width=34, padx=8, pady=6,
+            font=(APP_FONT, 10), width=30, padx=8, pady=6,
             cursor="hand2"
-        ).grid(row=resume_row + 1, column=0,
-               columnspan=2, pady=(12, 2))
+        ).pack(anchor="center")
 
         win.update_idletasks()
         width, height = win.winfo_reqwidth(), win.winfo_reqheight()
