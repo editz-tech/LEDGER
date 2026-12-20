@@ -3271,7 +3271,7 @@ class App(tk.Tk):
             ("NATIONALITY", "NAT"),
             ("CATEGORY", "CATEGORY"),
             ("AGENT", "AGENT"),
-            ("MB NUMBER", "MB NUMBER"),
+            ("IMMIGRATION STATUS", "IMMIGRATION STATUS"),
             ("E-VISA STATUS", "E-VISA STATUS"),
             ("COMPANY", "COMPANY"),
             ("WORK STATUS", "WORK STATUS"),
@@ -3322,6 +3322,59 @@ class App(tk.Tk):
             elif label=="TICKET TIME" and value:value=format_time_value(self.c,value) or value
             return value
 
+        option_defaults = {
+            "NATIONALITY": [], "CATEGORY": ["HELPER","MASON","CARPENTER","STEEL FIXER"],
+            "AGENT": [], "COMPANY": ["RISE RECRUITMENT LLC.","PARAGON EMPLOYMENT SERVICES LLC.","POWER RECRUITMENT LLC."],
+            "WORK STATUS": ["OUTSIDE","INSIDE","ACTIVE","RUNAWAY","CANCELLED"],
+            "AIRPORT": ["DUBAI","ABU DHABI","SHARJAH","RAS AL KHAIMAH","FUJAIRAH"],
+            "TERMINAL": ["T1","T2","T3","TA"],
+            "IMMIGRATION STATUS": ["NO NEED IMMIGRATION CHECK","UNDER PROCESSING","PASSED","FAIL"],
+        }
+        def get_field_options(label):
+            values=list(option_defaults.get(label,[]))
+            row=self.c.execute("SELECT value FROM settings WHERE key=?",
+                               ("worker_form_options:"+label,)).fetchone()
+            if row:
+                try:
+                    saved=json.loads(row["value"])
+                    if isinstance(saved,list):values.extend(str(v) for v in saved if str(v).strip())
+                except (TypeError,ValueError,json.JSONDecodeError):pass
+            if label=="AGENT":
+                values.extend(r["name"] for r in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall())
+                agent_field=next((f for f in field_rows(self.c) if f["name"]=="AGENT"),None)
+                if agent_field:
+                    values.extend(getv(self.c,r["id"],agent_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
+            elif label=="NATIONALITY":
+                nat_field=next((f for f in field_rows(self.c) if f["name"] in ("NAT","NATIONALITY")),None)
+                if nat_field:
+                    values.extend(getv(self.c,r["id"],nat_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
+            result=[];seen=set()
+            for item in values:
+                value=str(item or "").strip();key=value.casefold()
+                if value and key not in seen:seen.add(key);result.append(value)
+            return result
+        def remember_field_option(label,raw_value):
+            value=str(raw_value or "").strip()
+            if not value:return
+            values=get_field_options(label)
+            if not any(item.casefold()==value.casefold() for item in values):values.append(value)
+            self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                           ("worker_form_options:"+label,json.dumps(values,ensure_ascii=False)))
+        def make_field_input(parent,label,value,**grid_options):
+            if label in option_defaults:
+                widget=ttk.Combobox(parent,textvariable=value,values=get_field_options(label),state="normal",font=(APP_FONT,10))
+                widget.grid(**grid_options)
+                def remember(_event=None,field_label=label,variable=value):
+                    remember_field_option(field_label,variable.get())
+                widget.bind("<FocusOut>",remember,add="+")
+                widget.bind("<Return>",remember,add="+")
+                return widget
+            widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg="#000000",insertbackground="#000000",
+                            relief="solid",bd=1,highlightthickness=1,highlightbackground="#BDBDBD",
+                            font=(APP_FONT,10))
+            widget.grid(**grid_options)
+            return widget
+
         def add_horizontal_field(parent, label, field, row, column=0, columns=1):
             cell = tk.Frame(parent, bg=panel_bg, highlightbackground=line_color,
                             highlightthickness=1, bd=0, padx=8, pady=5)
@@ -3332,18 +3385,14 @@ class App(tk.Tk):
                      font=(APP_FONT, 10, "bold"), anchor="w",
                      width=21).grid(row=0, column=0, sticky="w", padx=(2,10))
             value = tk.StringVar(value=saved_display_value(label, field))
-            entry = tk.Entry(cell, textvariable=value, bg="#FFFFFF", fg="#000000",
-                             insertbackground="#000000", relief="solid", bd=1,
-                             highlightthickness=1, highlightbackground="#BDBDBD",
-                             font=(APP_FONT, 10))
-            entry.grid(row=0, column=1, sticky="ew", ipady=5)
+            make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
             vars[field["id"]] = value
             return cell
 
         # Ten main fields are balanced into matching left and right columns.
         main_labels = [
             "BADGE", "NAME", "PASSPORT NUMBER", "PASSPORT EXPIRY DATE",
-            "NATIONALITY", "CATEGORY", "AGENT", "MB NUMBER",
+            "NATIONALITY", "CATEGORY", "AGENT", "IMMIGRATION STATUS",
             "E-VISA STATUS", "COMPANY"
         ]
         left_labels = main_labels[0::2]
@@ -3381,12 +3430,8 @@ class App(tk.Tk):
                 width=label_width
             ).grid(row=0, column=0, sticky="w", padx=(1, 7))
             value = tk.StringVar(value=saved_display_value(label, field))
-            tk.Entry(
-                cell, textvariable=value, bg="#FFFFFF", fg="#000000",
-                insertbackground="#000000", relief="solid", bd=1,
-                highlightthickness=1, highlightbackground="#BDBDBD",
-                font=(APP_FONT, 10)
-            ).grid(row=0, column=1, sticky="ew", ipady=5)
+            make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
+            vars[field["id"]] = value
             vars[field["id"]] = value
 
         add_compact_row_field(
@@ -3450,10 +3495,8 @@ class App(tk.Tk):
                 mode.pack(side="left", padx=(4,0), ipady=2)
                 mode.set("24H")
             else:
-                tk.Entry(cell, textvariable=value, bg="#FFFFFF", fg="#000000",
-                         insertbackground="#000000", relief="solid", bd=1,
-                         highlightthickness=1, highlightbackground="#BDBDBD",
-                         font=(APP_FONT, 10)).pack(fill="x", ipady=6)
+                make_field_input(cell,label if field_name=="AIRPORT" else "TERMINAL",
+                                 value,fill="x",ipady=6)
             vars[field["id"]] = value
 
         ticket_path = tk.StringVar(value="")
@@ -3669,6 +3712,10 @@ class App(tk.Tk):
             agent_field = next((field for label, field in fields if field["name"] == "AGENT"), None)
             if agent_field:
                 vals[agent_field["id"]] = self.ensure_agent_name(vals.get(agent_field["id"], ""))
+            for option_label in option_defaults:
+                option_field=field_by_label.get(option_label)
+                if option_field:
+                    remember_field_option(option_label,vals.get(option_field["id"],""))
             if wid is None:
                 cur = self.c.execute(
                     "INSERT INTO workers(created_at) VALUES(?)",
