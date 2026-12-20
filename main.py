@@ -2995,6 +2995,7 @@ class App(tk.Tk):
         requested = [
             ("NAME", "NAME"),
             ("PASSPORT NUMBER", "PASSPORT"),
+            ("PASSPORT EXPIRY DATE", "PASSPORT EXPIRY DATE"),
             ("NATIONALITY", "NAT"),
             ("CATEGORY", "CATEGORY"),
             ("STATUS", "STATUS"),
@@ -3043,7 +3044,16 @@ class App(tk.Tk):
                 cell, text=label, bg="#000000", fg="#FFFFFF",
                 font=(APP_FONT, 11, "bold")
             ).pack(anchor="w", pady=(0, 6))
-            value = tk.StringVar(value=getv(self.c, wid, field["id"]) if wid else "")
+            saved_value = getv(self.c, wid, field["id"]) if wid else ""
+            if label in ("PASSPORT EXPIRY DATE", "JOINING DATE") and saved_value:
+                try:
+                    saved_value = datetime.strptime(saved_value, "%Y-%m-%d").strftime("%d-%m-%Y")
+                except ValueError:
+                    try:
+                        saved_value = datetime.strptime(saved_value, "%d-%m-%Y").strftime("%d-%m-%Y")
+                    except ValueError:
+                        pass
+            value = tk.StringVar(value=saved_value)
             entry = tk.Entry(
                 cell, textvariable=value, bg="#FFFFFF", fg="#000000",
                 insertbackground="#000000", relief="solid", bd=1,
@@ -3062,15 +3072,21 @@ class App(tk.Tk):
         # worker RESUME / DOWNLOAD toolbar actions.
         resume_path = tk.StringVar(value="")
         resume_row = (len(fields) + 1) // 2 + 1
-        resume_box = tk.Frame(outer, bg="#101010",
-                              highlightbackground="#777777", highlightthickness=1,
-                              bd=0, padx=10, pady=9)
-        resume_box.grid(row=resume_row, column=0, columnspan=2,
-                        sticky="ew", padx=4, pady=(8, 4))
-        tk.Label(resume_box, text="UPLOAD RESUME (PDF)", bg="#101010",
+        # Layered charcoal surfaces create a soft frosted-glass appearance
+        # while remaining compatible with Tkinter's native Windows widgets.
+        resume_glass = tk.Frame(outer, bg="#343434",
+                                highlightbackground="#777777", highlightthickness=1,
+                                bd=0, padx=1, pady=1)
+        resume_glass.grid(row=resume_row, column=0, columnspan=2,
+                          sticky="ew", padx=4, pady=(8, 4))
+        resume_box = tk.Frame(resume_glass, bg="#1B1B1B",
+                              highlightbackground="#4A4A4A", highlightthickness=1,
+                              bd=0, padx=13, pady=11)
+        resume_box.pack(fill="both", expand=True)
+        tk.Label(resume_box, text="UPLOAD RESUME (PDF)", bg="#1B1B1B",
                  fg="#FFFFFF", font=(APP_FONT, 10, "bold")).pack(side="left", padx=(0, 12))
         resume_name = tk.Label(resume_box, text="No resume selected",
-                               bg="#101010", fg="#AFAFAF",
+                               bg="#1B1B1B", fg="#B8B8B8",
                                font=(APP_FONT, 9))
         resume_name.pack(side="left", fill="x", expand=True)
 
@@ -3096,9 +3112,10 @@ class App(tk.Tk):
 
         tk.Button(
             resume_box, text="BROWSE", command=choose_worker_resume,
-            bg="#292929", fg="#FFFFFF", activebackground="#444444",
-            activeforeground="#FFFFFF", relief="solid", bd=1,
-            font=(APP_FONT, 9, "bold"), padx=12, pady=5, cursor="hand2"
+            bg="#303030", fg="#FFFFFF", activebackground="#505050",
+            activeforeground="#FFFFFF", relief="flat", bd=0,
+            highlightthickness=1, highlightbackground="#626262",
+            font=(APP_FONT, 9, "bold"), padx=14, pady=6, cursor="hand2"
         ).pack(side="right")
 
         def save():
@@ -3115,12 +3132,21 @@ class App(tk.Tk):
                 worker = cur.lastrowid
             else:
                 worker = wid
+            # Dates are entered/displayed as DD-MM-YYYY but stored as ISO
+            # YYYY-MM-DD so existing sorting and milestone calculations remain valid.
             for label, field in fields:
-                if label == "JOINING DATE" and vals[field["id"]]:
+                if label in ("PASSPORT EXPIRY DATE", "JOINING DATE"):
+                    raw_date = vals[field["id"]].strip()
+                    if not raw_date:
+                        continue
                     try:
-                        date.fromisoformat(vals[field["id"]])
+                        vals[field["id"]] = datetime.strptime(raw_date, "%d-%m-%Y").date().isoformat()
                     except ValueError:
-                        messagebox.showerror("Invalid date", "JOINING DATE must use YYYY-MM-DD.", parent=win)
+                        messagebox.showerror(
+                            "Invalid date",
+                            label + " must use DD-MM-YYYY format (example: 25-12-2026).",
+                            parent=win
+                        )
                         return
             for fid, val in vals.items():
                 setv(self.c, worker, fid, val)
