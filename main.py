@@ -51,8 +51,9 @@ BASE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "HiringLedgerPro"
 FILES = BASE / "files"
 RESUMES = FILES / "resumes"
 PHOTOS = FILES / "photos"
+TICKETS = FILES / "tickets"
 DB = BASE / "hiring_ledger.db"
-BASE.mkdir(parents=True, exist_ok=True); RESUMES.mkdir(parents=True, exist_ok=True); PHOTOS.mkdir(parents=True, exist_ok=True)
+BASE.mkdir(parents=True, exist_ok=True); RESUMES.mkdir(parents=True, exist_ok=True); PHOTOS.mkdir(parents=True, exist_ok=True); TICKETS.mkdir(parents=True, exist_ok=True)
 
 STANDARD = [
  ("NO","number"),("BADGE","text"),("NAME","text"),("PASSPORT","text"),
@@ -77,6 +78,7 @@ def connect():
     CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1, nationality TEXT NOT NULL DEFAULT '', contact_numbers TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE IF NOT EXISTS deleted_agents(name TEXT PRIMARY KEY, deleted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS resumes(id INTEGER PRIMARY KEY, worker_id INTEGER REFERENCES workers(id), filename TEXT NOT NULL, stored_path TEXT NOT NULL, passport TEXT, name TEXT, badge TEXT, nationality TEXT, uploaded_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS worker_tickets(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, filename TEXT NOT NULL, stored_path TEXT NOT NULL, uploaded_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS photos(worker_id INTEGER PRIMARY KEY REFERENCES workers(id) ON DELETE CASCADE, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
@@ -132,9 +134,16 @@ def plus_months(d,months=6):
     return date(y,m,min(d.day,calendar.monthrange(y,m)[1]))
 def counters(join):
     try:
-        d=date.fromisoformat(join.strip()); target=plus_months(d); today=date.today()
-        return target.isoformat(),str(max(0,(target-today).days)),str((today-d).days)
-    except Exception: return "","",""
+        raw = str(join or "").strip()
+        try:
+            d = date.fromisoformat(raw)
+        except ValueError:
+            d = datetime.strptime(raw, "%d-%m-%Y").date()
+        target = plus_months(d)
+        today = date.today()
+        return target.isoformat(), str(max(0, (target-today).days)), str(max(0, (today-d).days))
+    except Exception:
+        return "", "", ""
 def password_hash(pw,salt=None):
     salt=salt or secrets.token_bytes(16)
     return salt.hex()+":"+hashlib.pbkdf2_hmac("sha256",pw.encode(),salt,310000).hex()
@@ -2566,7 +2575,7 @@ class App(tk.Tk):
         if not cards:return
         for widget in cards.winfo_children():
             widget.destroy()
-        cards.configure(bg="#000000",height=144)
+        cards.configure(bg="#000000",height=210)
         cards.pack_propagate(False)
         worker_id=getattr(self,"selected_id",None)
         if worker_id not in self.ledger_row_ids.get(name,[]):
@@ -2608,12 +2617,21 @@ class App(tk.Tk):
             ("COMPANY",value_for("COMPANY")),
             ("JOINING DATE",joining),
             ("WORK STATUS",value_for("WORK STATUS","STATUS")),
+            ("TICKET DATE",value_for("TICKET DATE")),
+            ("TICKET TIME",value_for("TICKET TIME")),
+            ("AIRPORT",value_for("AIRPORT")),
+            ("TERMINAL",value_for("TERMINAL")),
+            ("TICKET FILE",(
+                self.c.execute("SELECT filename FROM worker_tickets WHERE worker_id=?", (worker_id,)).fetchone()["filename"]
+                if worker_id is not None and self.c.execute("SELECT 1 FROM worker_tickets WHERE worker_id=?", (worker_id,)).fetchone()
+                else "—"
+            )),
             ("6-MONTH MILESTONE",milestone),
             ("ACTIVE DAYS",active_days),
         ]
         for column in range(7):
             cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
-        for row in range(2):
+        for row in range(3):
             cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
         for index,(label,value) in enumerate(details):
             row,column=divmod(index,7)
@@ -3005,6 +3023,10 @@ class App(tk.Tk):
             ("COMPANY", "COMPANY"),
             ("WORK STATUS", "WORK STATUS"),
             ("JOINING DATE", "JOINING DATE"),
+            ("TICKET DATE", "TICKET DATE"),
+            ("TICKET TIME", "TICKET TIME"),
+            ("AIRPORT", "AIRPORT"),
+            ("TERMINAL", "TERMINAL"),
         ]
         existing = {f["name"]: f for f in field_rows(self.c)}
         for label, db_name in requested:
@@ -3012,7 +3034,7 @@ class App(tk.Tk):
                 pos = len(field_rows(self.c))
                 cur = self.c.execute(
                     "INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,1)",
-                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "JOINING DATE") else "text", pos)
+                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "JOINING DATE", "TICKET DATE") else "text", pos)
                 )
                 existing[db_name] = self.c.execute(
                     "SELECT * FROM fields WHERE id=?", (cur.lastrowid,)
@@ -3035,8 +3057,17 @@ class App(tk.Tk):
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 14))
 
         vars = {}
+        ticket_start_index = 12
         for index, (label, field) in enumerate(fields):
-            row, col = divmod(index, 2)
+            if index == ticket_start_index:
+                tk.Label(outer, text="TICKET DETAILS", bg="#000000", fg="#FFFFFF",
+                         font=(APP_FONT, 13, "bold")).grid(
+                             row=7, column=0, columnspan=2, sticky="w", padx=4, pady=(12, 2))
+            if index < ticket_start_index:
+                row, col = divmod(index, 2)
+            else:
+                row, col = divmod(index - ticket_start_index, 2)
+                row += 7
             cell = tk.Frame(outer, bg="#101010", highlightbackground="#777777", highlightthickness=1, bd=0, padx=10, pady=9)
             cell.grid(row=row + 1, column=col, sticky="nsew", padx=4, pady=4)
             tk.Label(
@@ -3044,7 +3075,7 @@ class App(tk.Tk):
                 font=(APP_FONT, 11, "bold")
             ).pack(anchor="w", pady=(0, 6))
             saved_value = getv(self.c, wid, field["id"]) if wid else ""
-            if label in ("PASSPORT EXPIRY DATE", "JOINING DATE") and saved_value:
+            if label in ("PASSPORT EXPIRY DATE", "JOINING DATE", "TICKET DATE") and saved_value:
                 try:
                     saved_value = datetime.strptime(saved_value, "%Y-%m-%d").strftime("%d-%m-%Y")
                 except ValueError:
@@ -3064,13 +3095,57 @@ class App(tk.Tk):
 
         outer.grid_columnconfigure(0, weight=1, uniform="worker_fields", minsize=360)
         outer.grid_columnconfigure(1, weight=1, uniform="worker_fields", minsize=360)
-        for grid_row in range((len(fields) + 1) // 2): outer.grid_rowconfigure(grid_row + 1, weight=1)
+        ticket_upload_row = (len(fields) - 4) // 2 + 4
+        for grid_row in range(ticket_upload_row + 2): outer.grid_rowconfigure(grid_row + 1, weight=1)
 
         # Optional resume attachment is saved against the worker created/edited
         # by this form and is therefore available in Resume Library and the
         # worker RESUME / DOWNLOAD toolbar actions.
         resume_path = tk.StringVar(value="")
-        resume_row = (len(fields) + 1) // 2 + 1
+        ticket_path = tk.StringVar(value="")
+        ticket_record = self.c.execute(
+            "SELECT filename,stored_path FROM worker_tickets WHERE worker_id=?", (wid,)
+        ).fetchone() if wid is not None else None
+        ticket_row = ticket_upload_row
+        ticket_glass = tk.Frame(outer, bg="#343434", highlightbackground="#777777",
+                                highlightthickness=1, bd=0, padx=1, pady=1)
+        ticket_glass.grid(row=ticket_row, column=0, columnspan=2, sticky="ew",
+                          padx=4, pady=(8, 4))
+        ticket_box = tk.Frame(ticket_glass, bg="#1B1B1B", highlightbackground="#4A4A4A",
+                              highlightthickness=1, bd=0, padx=13, pady=11)
+        ticket_box.pack(fill="both", expand=True)
+        tk.Label(ticket_box, text="UPLOAD TICKET", bg="#1B1B1B", fg="#FFFFFF",
+                 font=(APP_FONT, 10, "bold")).pack(side="left", padx=(0, 12))
+        ticket_name = tk.Label(ticket_box,
+                               text=ticket_record["filename"] if ticket_record else "No ticket uploaded",
+                               bg="#1B1B1B", fg="#B8B8B8", font=(APP_FONT, 9))
+        ticket_name.pack(side="left", fill="x", expand=True)
+
+        def choose_worker_ticket():
+            selected = filedialog.askopenfilename(
+                parent=win, title="Select worker ticket",
+                filetypes=[("Ticket files", "*.pdf *.png *.jpg *.jpeg"),
+                           ("PDF documents", "*.pdf"), ("Images", "*.png *.jpg *.jpeg")]
+            )
+            if not selected:
+                return
+            if Path(selected).suffix.lower() not in (".pdf", ".png", ".jpg", ".jpeg"):
+                messagebox.showerror("Invalid file", "Upload a PDF, PNG or JPG ticket.", parent=win)
+                return
+            if Path(selected).stat().st_size > 20 * 1024 * 1024:
+                messagebox.showerror("File too large", "Ticket files must be 20 MB or smaller.", parent=win)
+                return
+            ticket_path.set(selected)
+            ticket_name.configure(text=Path(selected).name, fg="#FFFFFF")
+
+        tk.Button(ticket_box, text="BROWSE", command=choose_worker_ticket,
+                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
+                  activeforeground="#FFFFFF", relief="flat", bd=0,
+                  highlightthickness=1, highlightbackground="#626262",
+                  font=(APP_FONT, 9, "bold"), padx=14, pady=6,
+                  cursor="hand2").pack(side="right")
+
+        resume_row = ticket_upload_row + 1
         # Layered charcoal surfaces create a soft frosted-glass appearance
         # while remaining compatible with Tkinter's native Windows widgets.
         resume_glass = tk.Frame(outer, bg="#343434",
@@ -3134,9 +3209,10 @@ class App(tk.Tk):
             # Dates are entered/displayed as DD-MM-YYYY but stored as ISO
             # YYYY-MM-DD so existing sorting and milestone calculations remain valid.
             for label, field in fields:
-                if label in ("PASSPORT EXPIRY DATE", "JOINING DATE"):
+                if label in ("PASSPORT EXPIRY DATE", "JOINING DATE", "TICKET DATE"):
                     raw_date = vals[field["id"]].strip()
                     if not raw_date:
+                        vals[field["id"]] = ""
                         continue
                     try:
                         vals[field["id"]] = datetime.strptime(raw_date, "%d-%m-%Y").date().isoformat()
@@ -3161,6 +3237,18 @@ class App(tk.Tk):
                 "UPDATE resumes SET passport=?,name=?,badge=?,nationality=? WHERE worker_id=?",
                 (*resume_metadata, worker)
             )
+            selected_ticket = ticket_path.get().strip()
+            if selected_ticket:
+                ticket_source = Path(selected_ticket)
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                stored_ticket = TICKETS / f"worker_{worker}_{stamp}_{secrets.token_hex(3)}{ticket_source.suffix.lower()}"
+                shutil.copy2(ticket_source, stored_ticket)
+                self.c.execute(
+                    "INSERT INTO worker_tickets(worker_id,filename,stored_path,uploaded_at) VALUES(?,?,?,?) "
+                    "ON CONFLICT(worker_id) DO UPDATE SET filename=excluded.filename, "
+                    "stored_path=excluded.stored_path, uploaded_at=excluded.uploaded_at",
+                    (worker, ticket_source.name, str(stored_ticket), datetime.now().isoformat(timespec="seconds"))
+                )
             selected_resume = resume_path.get().strip()
             if selected_resume:
                 stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
