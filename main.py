@@ -2630,17 +2630,21 @@ class App(tk.Tk):
             (ticket_date if ticket_date != "—" else "") + (", " if ticket_date != "—" and value_for("TICKET TIME") != "—" else "") + (value_for("TICKET TIME") if value_for("TICKET TIME") != "—" else ""),
             (value_for("AIRPORT") if value_for("AIRPORT") != "—" else "") + (", " if value_for("AIRPORT") != "—" and value_for("TERMINAL") != "—" else "") + (value_for("TERMINAL") if value_for("TERMINAL") != "—" else ""),
         )).strip("\n")
+        passport_expiry_display=display_worker_date(
+            value_for("PASSPORT EXPIRY DATE","PPT EXP","PPT EXPIRY",
+                      "PASSPORT EXPIRY","PASSPORT EXP")
+        )
         details=[
             ("BADGE",value_for("BADGE")),
             ("NAME",value_for("NAME")),
-            ("PPT NO.",value_for("PASSPORT","PPT NO","PPT NO." ,"PASSPORT NUMBER")),
-            ("PPT EXP",value_for("PPT EXP","PPT EXPIRY","PASSPORT EXPIRY","PASSPORT EXP")),
-            ("NAT",value_for("NAT","NATIONALITY")),
+            ("PPT NO.",value_for("PASSPORT NUMBER","PASSPORT","PPT NO","PPT NO.")),
+            ("PPT EXP",passport_expiry_display),
+            ("NAT",value_for("NATIONALITY","NAT")),
             ("CAT",value_for("CATEGORY","CAT")),
             ("E-VISA STATUS",value_for("E-VISA STATUS","EVISA STATUS")),
-            ("AGENT",value_for("AGENT")),
+            ("AGENT",value_for("AGENT NAME","AGENT")),
             ("MB NUMBER",value_for("MB NUMBER","MOBILE NUMBER","CONTACT NUMBER")),
-            ("COMPANY",value_for("COMPANY")),
+            ("COMPANY",value_for("COMPANY NAME","COMPANY")),
             ("JOINING DATE",(arrived_display,joining_display)),
             ("WORK STATUS",value_for("WORK STATUS","STATUS")),
             ("6-MONTH MILESTONE",milestone),
