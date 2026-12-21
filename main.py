@@ -3501,74 +3501,69 @@ class App(tk.Tk):
                 head.pack(fill="x",pady=(0,7))
                 month_values=list(calendar.month_name)[1:]
                 month_button=tk.Button(head,text=calendar.month_name[shown["month"]].upper(),
-                    bg="#FFFFFF",fg="#000000",activebackground="#DCE8F5",
-                    activeforeground="#000000",relief="solid",bd=1,
+                    bg="#FFF2B2",fg="#222222",activebackground="#FFE58A",
+                    activeforeground="#000000",relief="flat",bd=0,
                     font=(APP_FONT,9,"bold"),width=12,cursor="hand2")
                 month_button.pack(side="left",expand=True)
                 month_list_frame=tk.Frame(outer,bg="#FFFFFF")
-                month_list=tk.Listbox(month_list_frame,bg="#FFFFFF",fg="#000000",
-                    selectbackground="#DCE8F5",selectforeground="#000000",
-                    activestyle="none",relief="solid",bd=1,height=6,width=16,
-                    font=(APP_FONT,9),exportselection=False)
-                month_scroll=tk.Scrollbar(month_list_frame,orient="vertical",
-                                          command=month_list.yview)
-                month_list.configure(yscrollcommand=month_scroll.set)
-                month_list.pack(side="left",fill="y")
-                month_scroll.pack(side="right",fill="y")
-                for month_name in month_values:month_list.insert("end",month_name.upper())
                 def toggle_months():
                     if month_list_frame.winfo_manager():month_list_frame.pack_forget()
                     else:
                         year_list_frame.pack_forget()
                         month_list_frame.pack(fill="x",pady=(0,5))
-                        month_list.selection_clear(0,"end")
-                        month_list.selection_set(shown["month"]-1)
-                        month_list.see(shown["month"]-1)
-                def select_month(_event=None):
-                    selected=month_list.curselection()
-                    if not selected:return
-                    shown["month"]=selected[0]+1
-                    month_button.configure(text=month_values[selected[0]].upper())
-                    month_list_frame.pack_forget()
-                    render_days()
+                        for child in month_list_frame.winfo_children():child.destroy()
+                        for idx,month_name in enumerate(month_values):
+                            def choose_month(m=idx+1):
+                                shown["month"]=m
+                                month_button.configure(text=calendar.month_name[m].upper())
+                                month_list_frame.pack_forget()
+                                render_days()
+                            tk.Button(month_list_frame,text=month_name[:3].upper(),
+                                command=choose_month,bg="#FFFFFF",fg="#222222",
+                                activebackground="#FFF2B2",activeforeground="#000000",
+                                relief="solid",bd=1,font=(APP_FONT,9,"bold"),
+                                width=5,padx=3,pady=3,cursor="hand2").grid(
+                                    row=idx//4,column=idx%4,padx=2,pady=2,sticky="nsew")
                 month_button.configure(command=toggle_months)
-                month_list.bind("<<ListboxSelect>>",select_month)
                 year_values=sorted(set(range(today.year-100,today.year+31))|{initial.year})
                 year_button=tk.Button(head,text=str(shown["year"]),bg="#FFFFFF",
-                    fg="#000000",activebackground="#DCE8F5",activeforeground="#000000",
-                    relief="solid",bd=1,font=(APP_FONT,9,"bold"),width=7,cursor="hand2")
+                    fg="#222222",activebackground="#FFF2B2",activeforeground="#000000",
+                    relief="flat",bd=0,font=(APP_FONT,9,"bold"),width=7,cursor="hand2")
                 year_button.pack(side="right",padx=(4,0))
                 year_list_frame=tk.Frame(outer,bg="#FFFFFF")
-                year_list=tk.Listbox(year_list_frame,bg="#FFFFFF",fg="#000000",
-                    selectbackground="#DCE8F5",selectforeground="#000000",
-                    activestyle="none",relief="solid",bd=1,height=7,width=9,
-                    font=(APP_FONT,9),exportselection=False)
+                year_canvas=tk.Canvas(year_list_frame,bg="#FFFFFF",highlightthickness=0,
+                                      width=250,height=150)
                 year_scroll=tk.Scrollbar(year_list_frame,orient="vertical",
-                                         command=year_list.yview)
-                year_list.configure(yscrollcommand=year_scroll.set)
-                year_list.pack(side="left",fill="y")
+                                         command=year_canvas.yview)
+                year_grid=tk.Frame(year_canvas,bg="#FFFFFF")
+                year_grid.bind("<Configure>",lambda _e:year_canvas.configure(
+                    scrollregion=year_canvas.bbox("all")))
+                year_canvas.create_window((0,0),window=year_grid,anchor="nw")
+                year_canvas.configure(yscrollcommand=year_scroll.set)
+                year_canvas.pack(side="left",fill="both",expand=True)
                 year_scroll.pack(side="right",fill="y")
-                for yr in reversed(year_values):year_list.insert("end",str(yr))
-                year_list.selection_set(len(year_values)-1-year_values.index(shown["year"]))
+                def populate_year_grid():
+                    for child in year_grid.winfo_children():child.destroy()
+                    for idx,yr in enumerate(reversed(year_values)):
+                        def choose_year(y=yr):
+                            shown["year"]=y
+                            year_button.configure(text=str(y))
+                            year_list_frame.pack_forget()
+                            render_days()
+                        tk.Button(year_grid,text=str(yr),command=choose_year,
+                            bg="#FFFFFF",fg="#222222",activebackground="#FFF2B2",
+                            activeforeground="#000000",relief="solid",bd=1,
+                            font=(APP_FONT,9),width=7,padx=2,pady=3,
+                            cursor="hand2").grid(row=idx//4,column=idx%4,
+                                                  padx=2,pady=2,sticky="nsew")
+                populate_year_grid()
                 def toggle_years():
-                    if year_list_frame.winfo_manager():
-                        year_list_frame.pack_forget()
+                    if year_list_frame.winfo_manager():year_list_frame.pack_forget()
                     else:
                         month_list_frame.pack_forget()
                         year_list_frame.pack(fill="x",pady=(0,5))
-                        year_list.selection_clear(0,"end")
-                        year_list.selection_set(len(year_values)-1-year_values.index(shown["year"]))
-                        year_list.see(len(year_values)-1-year_values.index(shown["year"]))
-                def select_year(_event=None):
-                    selected=year_list.curselection()
-                    if not selected:return
-                    shown["year"]=int(year_list.get(selected[0]))
-                    year_button.configure(text=str(shown["year"]))
-                    year_list_frame.pack_forget()
-                    render_days()
+                        year_canvas.yview_moveto(0.0)
                 year_button.configure(command=toggle_years)
-                year_list.bind("<<ListboxSelect>>",select_year)
-                year_list.bind("<Double-Button-1>",select_year)
                 def change_month(delta):
                     month=shown["month"]+delta
                     year=shown["year"]
