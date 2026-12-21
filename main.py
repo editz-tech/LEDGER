@@ -3333,7 +3333,7 @@ class App(tk.Tk):
             "WORKER STATUS": ["OUTSIDE","INSIDE","ACTIVE","RUNAWAY","CANCELLED"],
             "AIRPORT": ["DUBAI","ABU DHABI","SHARJAH","RAS AL KHAIMAH","FUJAIRAH"],
             "TERMINAL": ["T1","T2","T3","TA"],
-            "IMMIGRATION STATUS": ["NO NEED IMMIGRATION CHECK","UNDER PROCESSING","APPROVED","REJECTED"],
+            "IMMIGRATION STATUS": ["NOT REQUIRED","UNDER PROCESSING","APPROVED","REJECTED"],
         }
         def get_field_options(label):
             values=list(option_defaults.get(label,[]))
@@ -3358,7 +3358,7 @@ class App(tk.Tk):
             if label=="NATIONALITY":
                 values=[v for v in values if str(v or "").strip().casefold()!="india"]
             elif label=="IMMIGRATION STATUS":
-                values=[v for v in values if str(v or "").strip().casefold() not in ("passed","fail")]
+                values=[v for v in values if str(v or "").strip().casefold() not in ("passed","fail","no need immigration check")]
             elif label=="WORKER STATUS":
                 values=[v for v in values if str(v or "").strip().casefold()!="waiting for ticket"]
             result=[];seen=set()
