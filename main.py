@@ -3475,8 +3475,27 @@ class App(tk.Tk):
                 head=tk.Frame(outer,bg="#FFFFFF")
                 head.pack(fill="x",pady=(0,7))
                 title=tk.Label(head,bg="#FFFFFF",fg="#000000",
-                               font=(APP_FONT,10,"bold"),width=17)
+                               font=(APP_FONT,10,"bold"),width=12)
                 title.pack(side="left",expand=True)
+                year_style=ttk.Style(pop)
+                year_style.configure("CalendarYear.TCombobox",foreground="#000000",
+                    fieldbackground="#FFFFFF",background="#FFFFFF",arrowcolor="#000000")
+                year_style.map("CalendarYear.TCombobox",
+                    foreground=[("readonly","#000000")],
+                    fieldbackground=[("readonly","#FFFFFF")],
+                    selectforeground=[("readonly","#000000")],
+                    selectbackground=[("readonly","#FFFFFF")])
+                year_values=sorted(set(range(today.year-100,today.year+31))|{initial.year})
+                year_var=tk.StringVar(value=str(shown["year"]))
+                year_picker=ttk.Combobox(head,textvariable=year_var,
+                    values=tuple(str(y) for y in year_values),state="readonly",
+                    width=6,style="CalendarYear.TCombobox")
+                year_picker.pack(side="right",padx=(4,0))
+                def select_year(_event=None):
+                    try: shown["year"]=int(year_var.get())
+                    except ValueError:return
+                    render_days()
+                year_picker.bind("<<ComboboxSelected>>",select_year)
                 def change_month(delta):
                     month=shown["month"]+delta
                     year=shown["year"]
@@ -3506,7 +3525,8 @@ class App(tk.Tk):
                     popup_ref["window"]=None
                     entry.focus_set()
                 def render_days():
-                    title.configure(text=f'{calendar.month_name[shown["month"]].upper()} {shown["year"]}')
+                    title.configure(text=calendar.month_name[shown["month"]].upper())
+                    year_var.set(str(shown["year"]))
                     for child in days_frame.winfo_children():child.destroy()
                     weeks=calendar.monthcalendar(shown["year"],shown["month"])
                     for row_idx,week in enumerate(weeks):
