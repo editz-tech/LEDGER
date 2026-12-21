@@ -3443,13 +3443,115 @@ class App(tk.Tk):
             shell.entry_widget=entry
             shell.bind("<Destroy>",lambda _e:close_popup(),add="+")
             return shell
+        def make_date_input(parent,label,value,**layout_options):
+            """LEDGER-styled day-first calendar picker; text remains editable."""
+            use_pack=layout_options.pop("pack",False)
+            shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#BDBDBD",
+                           highlightthickness=1,bd=0)
+            entry=tk.Entry(shell,textvariable=value,bg="#FFFFFF",fg="#000000",
+                           insertbackground="#000000",selectforeground="#000000",
+                           selectbackground="#DCE8F5",relief="flat",bd=0,
+                           font=(APP_FONT,10))
+            entry.pack(side="left",fill="x",expand=True,ipady=6,padx=(5,2))
+            popup_ref={"window":None}
+            def open_calendar():
+                existing=popup_ref["window"]
+                if existing is not None and existing.winfo_exists():
+                    existing.destroy()
+                today=date.today()
+                parsed=parse_day_first_date(value.get())
+                initial=parsed or today
+                shown={"year":initial.year,"month":initial.month}
+                pop=tk.Toplevel(win)
+                popup_ref["window"]=pop
+                pop.title("SELECT DATE")
+                pop.configure(bg="#FFFFFF")
+                pop.transient(win)
+                pop.resizable(False,False)
+                pop.attributes("-topmost",True)
+                outer=tk.Frame(pop,bg="#FFFFFF",highlightbackground="#BDBDBD",
+                               highlightthickness=1,bd=0,padx=9,pady=8)
+                outer.pack(fill="both",expand=True)
+                head=tk.Frame(outer,bg="#FFFFFF")
+                head.pack(fill="x",pady=(0,7))
+                title=tk.Label(head,bg="#FFFFFF",fg="#000000",
+                               font=(APP_FONT,10,"bold"),width=17)
+                title.pack(side="left",expand=True)
+                def change_month(delta):
+                    month=shown["month"]+delta
+                    year=shown["year"]
+                    if month<1:month=12;year-=1
+                    elif month>12:month=1;year+=1
+                    shown.update(year=year,month=month)
+                    render_days()
+                def nav_button(text,delta):
+                    b=tk.Button(head,text=text,command=lambda:change_month(delta),
+                        bg="#FFFFFF",fg="#000000",activebackground="#DCE8F5",
+                        activeforeground="#000000",relief="flat",bd=0,
+                        font=(APP_FONT,10,"bold"),width=3,cursor="hand2")
+                    b.pack(side="left")
+                nav_button("<", -1)
+                nav_button(">", 1)
+                weekdays=tk.Frame(outer,bg="#FFFFFF")
+                weekdays.pack(fill="x")
+                for name in ("MO","TU","WE","TH","FR","SA","SU"):
+                    tk.Label(weekdays,text=name,bg="#FFFFFF",fg="#666666",
+                             font=(APP_FONT,8,"bold"),width=4).pack(side="left",padx=1)
+                days_frame=tk.Frame(outer,bg="#FFFFFF")
+                days_frame.pack(fill="x",pady=(3,0))
+                def choose_day(day_num):
+                    chosen=date(shown["year"],shown["month"],day_num)
+                    value.set(chosen.strftime("%d-%m-%Y"))
+                    pop.destroy()
+                    popup_ref["window"]=None
+                    entry.focus_set()
+                def render_days():
+                    title.configure(text=f'{calendar.month_name[shown["month"]].upper()} {shown["year"]}')
+                    for child in days_frame.winfo_children():child.destroy()
+                    weeks=calendar.monthcalendar(shown["year"],shown["month"])
+                    for row_idx,week in enumerate(weeks):
+                        row=tk.Frame(days_frame,bg="#FFFFFF")
+                        row.pack(fill="x")
+                        for col_idx,day_num in enumerate(week):
+                            if day_num:
+                                current=(shown["year"],shown["month"],day_num)==(
+                                    today.year,today.month,today.day)
+                                selected=parsed is not None and (shown["year"],shown["month"],day_num)==(
+                                    parsed.year,parsed.month,parsed.day)
+                                bg="#DCE8F5" if selected else ("#EEEEEE" if current else "#FFFFFF")
+                                b=tk.Button(row,text=str(day_num),width=4,
+                                    command=lambda d=day_num:choose_day(d),
+                                    bg=bg,fg="#000000",activebackground="#DCE8F5",
+                                    activeforeground="#000000",relief="flat",bd=0,
+                                    font=(APP_FONT,9),cursor="hand2")
+                            else:
+                                b=tk.Label(row,text="",width=4,bg="#FFFFFF")
+                            b.pack(side="left",padx=1,pady=1)
+                render_days()
+                pop.bind("<Escape>",lambda _e:pop.destroy())
+                pop.update_idletasks()
+                x=entry.winfo_rootx()
+                y=entry.winfo_rooty()+entry.winfo_height()+3
+                screen_w=pop.winfo_screenwidth()
+                if x+pop.winfo_reqwidth()>screen_w:x=max(0,screen_w-pop.winfo_reqwidth()-8)
+                pop.geometry(f"+{x}+{y}")
+                pop.focus_force()
+            arrow=tk.Button(shell,text="▾",command=open_calendar,bg="#FFFFFF",
+                            fg="#000000",activebackground="#DCE8F5",
+                            activeforeground="#000000",relief="flat",bd=0,
+                            font=(APP_FONT,10,"bold"),width=3,cursor="hand2")
+            arrow.pack(side="right",fill="y")
+            (shell.pack if use_pack else shell.grid)(**layout_options)
+            return shell
+
         def make_field_input(parent,label,value,**layout_options):
             use_pack=layout_options.pop("pack",False)
             if label in option_defaults:
                 widget=make_custom_dropdown(parent,label,value,
                                             lambda:get_field_options(label),readonly=False)
+            elif label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
+                widget=make_date_input(parent,label,value)
             else:
-                # Date fields intentionally remain plain text entries: no calendar popup.
                 widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg="#000000",
                                 insertbackground="#000000",selectforeground="#000000",
                                 selectbackground="#DCE8F5",relief="solid",bd=1,
@@ -3583,17 +3685,7 @@ class App(tk.Tk):
                 mode.pack(side="left", padx=(4,0), ipady=2)
                 mode.set("24H")
             elif field_name=="TICKET DATE":
-                # The ticket date can also be explicitly marked as waiting for a ticket.
-                ticket_date_style=ttk.Style(win)
-                ticket_date_style.configure("TicketDate.TCombobox",foreground="#000000",
-                    fieldbackground="#FFFFFF",background="#FFFFFF",arrowcolor="#000000")
-                ticket_date_style.map("TicketDate.TCombobox",
-                    foreground=[("readonly","#000000"),("!disabled","#000000")],
-                    fieldbackground=[("readonly","#FFFFFF"),("!disabled","#FFFFFF")],
-                    selectforeground=[("readonly","#000000")],selectbackground=[("readonly","#FFFFFF")])
-                date_choice=ttk.Combobox(cell,textvariable=value,values=("WAITING FOR TICKET",),
-                    state="normal",font=(APP_FONT,10),style="TicketDate.TCombobox")
-                date_choice.pack(fill="x",ipady=4)
+                make_date_input(cell,"TICKET DATE",value,pack=True,fill="x")
             elif field_name=="AIRPORT":
                 make_field_input(cell,"AIRPORT",value,pack=True,fill="x",ipady=6)
             else:
