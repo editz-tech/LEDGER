@@ -3501,9 +3501,10 @@ class App(tk.Tk):
                 head.pack(fill="x",pady=(0,7))
                 month_values=list(calendar.month_name)[1:]
                 month_button=tk.Button(head,text=calendar.month_name[shown["month"]].upper(),
-                    bg="#FFF2B2",fg="#222222",activebackground="#FFE58A",
+                    bg="#FFFFFF",fg="#222222",activebackground="#FFFFFF",
                     activeforeground="#000000",relief="flat",bd=0,
-                    font=(APP_FONT,9,"bold"),width=12,cursor="hand2")
+                    highlightthickness=0,font=(APP_FONT,9,"bold"),
+                    width=12,cursor="hand2")
                 month_button.pack(side="left",expand=True)
                 month_list_frame=tk.Frame(outer,bg="#FFFFFF")
                 def toggle_months():
@@ -3520,15 +3521,16 @@ class App(tk.Tk):
                                 render_days()
                             tk.Button(month_list_frame,text=month_name[:3].upper(),
                                 command=choose_month,bg="#FFFFFF",fg="#222222",
-                                activebackground="#FFF2B2",activeforeground="#000000",
+                                activebackground="#EAEAEA",activeforeground="#000000",
                                 relief="solid",bd=1,font=(APP_FONT,9,"bold"),
                                 width=5,padx=3,pady=3,cursor="hand2").grid(
                                     row=idx//4,column=idx%4,padx=2,pady=2,sticky="nsew")
                 month_button.configure(command=toggle_months)
                 year_values=sorted(set(range(today.year-100,today.year+31))|{initial.year})
                 year_button=tk.Button(head,text=str(shown["year"]),bg="#FFFFFF",
-                    fg="#222222",activebackground="#FFF2B2",activeforeground="#000000",
-                    relief="flat",bd=0,font=(APP_FONT,9,"bold"),width=7,cursor="hand2")
+                    fg="#222222",activebackground="#FFFFFF",activeforeground="#000000",
+                    relief="flat",bd=0,highlightthickness=0,
+                    font=(APP_FONT,9,"bold"),width=7,cursor="hand2")
                 year_button.pack(side="right",padx=(4,0))
                 year_list_frame=tk.Frame(outer,bg="#FFFFFF")
                 year_canvas=tk.Canvas(year_list_frame,bg="#FFFFFF",highlightthickness=0,
@@ -3551,7 +3553,7 @@ class App(tk.Tk):
                             year_list_frame.pack_forget()
                             render_days()
                         tk.Button(year_grid,text=str(yr),command=choose_year,
-                            bg="#FFFFFF",fg="#222222",activebackground="#FFF2B2",
+                            bg="#FFFFFF",fg="#222222",activebackground="#EAEAEA",
                             activeforeground="#000000",relief="solid",bd=1,
                             font=(APP_FONT,9),width=7,padx=2,pady=3,
                             cursor="hand2").grid(row=idx//4,column=idx%4,
