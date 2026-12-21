@@ -3306,6 +3306,15 @@ class App(tk.Tk):
         outer = tk.Frame(win, bg="#000000", padx=8, pady=8)
         outer.pack(fill="both", expand=True)
         vars = {}
+        # All Worker Details popups share one owner so only one can be open.
+        active_form_popup={"window":None}
+        def close_active_form_popup():
+            popup=active_form_popup.get("window")
+            active_form_popup["window"]=None
+            if popup is not None:
+                try:
+                    if popup.winfo_exists():popup.destroy()
+                except tk.TclError:pass
         field_by_label = {label: field for label, field in fields}
         ticket_fields = {field["name"]: field for _label, field in fields
                          if field["name"] in ("TICKET DATE","TICKET TIME","AIRPORT","TERMINAL")}
@@ -3391,24 +3400,40 @@ class App(tk.Tk):
             popup={"window":None}
             def close_popup():
                 win_popup=popup.get("window")
-                if win_popup is not None:
-                    try: win_popup.destroy()
-                    except tk.TclError: pass
                 popup["window"]=None
+                if active_form_popup.get("window") is win_popup:
+                    active_form_popup["window"]=None
+                if win_popup is not None:
+                    try:
+                        if win_popup.winfo_exists():win_popup.destroy()
+                    except tk.TclError:pass
             def show_popup(_event=None):
-                close_popup()
+                close_active_form_popup()
                 choices=list(values() if callable(values) else values)
                 if not choices:return
                 win.update_idletasks()
                 top=tk.Toplevel(win)
                 popup["window"]=top
+                active_form_popup["window"]=top
                 top.overrideredirect(True)
                 top.configure(bg="#FFFFFF")
                 x=shell.winfo_rootx()
                 y=shell.winfo_rooty()+shell.winfo_height()
                 width=max(shell.winfo_width(),190)
                 height=min(max(len(choices),1)*31+4,240)
+                owner_left=win.winfo_rootx()
+                owner_top=win.winfo_rooty()
+                owner_right=owner_left+win.winfo_width()
+                owner_bottom=owner_top+win.winfo_height()
+                width=min(width,max(150,owner_right-owner_left-12))
+                if x+width>owner_right-6:x=owner_right-width-6
+                x=max(owner_left+6,x)
+                if y+height>owner_bottom-6:y=shell.winfo_rooty()-height
+                y=max(owner_top+6,y)
                 top.geometry(f"{width}x{height}+{x}+{y}")
+                top.bind("<Destroy>",lambda _e: (
+                    active_form_popup.update(window=None) if active_form_popup["window"] is top else None,
+                    popup.update(window=None) if popup["window"] is top else None))
                 frame=tk.Frame(top,bg="#FFFFFF",highlightbackground="#AFAFAF",
                                highlightthickness=1,bd=0)
                 frame.pack(fill="both",expand=True)
@@ -3443,8 +3468,6 @@ class App(tk.Tk):
             shell.entry_widget=entry
             shell.bind("<Destroy>",lambda _e:close_popup(),add="+")
             return shell
-        active_calendar={"window":None}
-
         def make_date_input(parent,label,value,**layout_options):
             """LEDGER-styled day-first calendar picker; text remains editable."""
             use_pack=layout_options.pop("pack",False)
@@ -3457,12 +3480,7 @@ class App(tk.Tk):
             entry.pack(side="left",fill="x",expand=True,ipady=6,padx=(5,2))
             popup_ref={"window":None}
             def open_calendar():
-                existing=active_calendar["window"]
-                if existing is not None:
-                    try:
-                        if existing.winfo_exists(): existing.destroy()
-                    except tk.TclError: pass
-                active_calendar["window"]=None
+                close_active_form_popup()
                 popup_ref["window"]=None
                 today=date.today()
                 parsed=parse_day_first_date(value.get())
@@ -3470,7 +3488,7 @@ class App(tk.Tk):
                 shown={"year":initial.year,"month":initial.month}
                 pop=tk.Toplevel(win)
                 popup_ref["window"]=pop
-                active_calendar["window"]=pop
+                active_form_popup["window"]=pop
                 pop.title("SELECT DATE")
                 pop.configure(bg="#FFFFFF")
                 pop.transient(win)
@@ -3481,9 +3499,40 @@ class App(tk.Tk):
                 outer.pack(fill="both",expand=True)
                 head=tk.Frame(outer,bg="#FFFFFF")
                 head.pack(fill="x",pady=(0,7))
-                title=tk.Label(head,bg="#FFFFFF",fg="#000000",
-                               font=(APP_FONT,10,"bold"),width=12)
-                title.pack(side="left",expand=True)
+                month_values=list(calendar.month_name)[1:]
+                month_button=tk.Button(head,text=calendar.month_name[shown["month"]].upper(),
+                    bg="#FFFFFF",fg="#000000",activebackground="#DCE8F5",
+                    activeforeground="#000000",relief="solid",bd=1,
+                    font=(APP_FONT,9,"bold"),width=12,cursor="hand2")
+                month_button.pack(side="left",expand=True)
+                month_list_frame=tk.Frame(outer,bg="#FFFFFF")
+                month_list=tk.Listbox(month_list_frame,bg="#FFFFFF",fg="#000000",
+                    selectbackground="#DCE8F5",selectforeground="#000000",
+                    activestyle="none",relief="solid",bd=1,height=6,width=16,
+                    font=(APP_FONT,9),exportselection=False)
+                month_scroll=tk.Scrollbar(month_list_frame,orient="vertical",
+                                          command=month_list.yview)
+                month_list.configure(yscrollcommand=month_scroll.set)
+                month_list.pack(side="left",fill="y")
+                month_scroll.pack(side="right",fill="y")
+                for month_name in month_values:month_list.insert("end",month_name.upper())
+                def toggle_months():
+                    if month_list_frame.winfo_manager():month_list_frame.pack_forget()
+                    else:
+                        year_list_frame.pack_forget()
+                        month_list_frame.pack(fill="x",pady=(0,5))
+                        month_list.selection_clear(0,"end")
+                        month_list.selection_set(shown["month"]-1)
+                        month_list.see(shown["month"]-1)
+                def select_month(_event=None):
+                    selected=month_list.curselection()
+                    if not selected:return
+                    shown["month"]=selected[0]+1
+                    month_button.configure(text=month_values[selected[0]].upper())
+                    month_list_frame.pack_forget()
+                    render_days()
+                month_button.configure(command=toggle_months)
+                month_list.bind("<<ListboxSelect>>",select_month)
                 year_values=sorted(set(range(today.year-100,today.year+31))|{initial.year})
                 year_button=tk.Button(head,text=str(shown["year"]),bg="#FFFFFF",
                     fg="#000000",activebackground="#DCE8F5",activeforeground="#000000",
@@ -3505,7 +3554,10 @@ class App(tk.Tk):
                     if year_list_frame.winfo_manager():
                         year_list_frame.pack_forget()
                     else:
+                        month_list_frame.pack_forget()
                         year_list_frame.pack(fill="x",pady=(0,5))
+                        year_list.selection_clear(0,"end")
+                        year_list.selection_set(len(year_values)-1-year_values.index(shown["year"]))
                         year_list.see(len(year_values)-1-year_values.index(shown["year"]))
                 def select_year(_event=None):
                     selected=year_list.curselection()
@@ -3544,8 +3596,12 @@ class App(tk.Tk):
                     value.set(chosen.strftime("%d-%m-%Y"))
                     close_calendar()
                     entry.focus_set()
+                def choose_waiting_for_ticket():
+                    value.set("WAITING FOR TICKET")
+                    close_calendar()
+                    entry.focus_set()
                 def render_days():
-                    title.configure(text=calendar.month_name[shown["month"]].upper())
+                    month_button.configure(text=calendar.month_name[shown["month"]].upper())
                     year_button.configure(text=str(shown["year"]))
                     for child in days_frame.winfo_children():child.destroy()
                     weeks=calendar.monthcalendar(shown["year"],shown["month"])
@@ -3568,23 +3624,35 @@ class App(tk.Tk):
                                 b=tk.Label(row,text="",width=4,bg="#FFFFFF")
                             b.pack(side="left",padx=1,pady=1)
                 render_days()
+                waiting_button=tk.Button(outer,text="WAITING FOR TICKET",
+                    command=choose_waiting_for_ticket,bg="#FFFFFF",fg="#000000",
+                    activebackground="#DCE8F5",activeforeground="#000000",
+                    relief="solid",bd=1,font=(APP_FONT,9,"bold"),cursor="hand2")
+                if label=="TICKET DATE":waiting_button.pack(fill="x",pady=(7,0))
                 def close_calendar():
                     try:
-                        if pop.winfo_exists(): pop.destroy()
-                    except tk.TclError: pass
-                    if active_calendar["window"] is pop:active_calendar["window"]=None
+                        if pop.winfo_exists():pop.destroy()
+                    except tk.TclError:pass
+                    if active_form_popup["window"] is pop:active_form_popup["window"]=None
                     if popup_ref["window"] is pop:popup_ref["window"]=None
                 pop.protocol("WM_DELETE_WINDOW",close_calendar)
                 pop.bind("<Escape>",lambda _e:close_calendar())
                 pop.bind("<Destroy>",lambda _e: (
-                    active_calendar.update(window=None) if active_calendar["window"] is pop else None,
+                    active_form_popup.update(window=None) if active_form_popup["window"] is pop else None,
                     popup_ref.update(window=None) if popup_ref["window"] is pop else None))
                 pop.update_idletasks()
+                pop_w=pop.winfo_reqwidth()
+                pop_h=pop.winfo_reqheight()
+                owner_left=win.winfo_rootx()
+                owner_top=win.winfo_rooty()
+                owner_right=owner_left+win.winfo_width()
+                owner_bottom=owner_top+win.winfo_height()
                 x=entry.winfo_rootx()
                 y=entry.winfo_rooty()+entry.winfo_height()+3
-                screen_w=pop.winfo_screenwidth()
-                if x+pop.winfo_reqwidth()>screen_w:x=max(0,screen_w-pop.winfo_reqwidth()-8)
-                pop.geometry(f"+{x}+{y}")
+                x=max(owner_left+6,min(x,owner_right-pop_w-6))
+                if y+pop_h>owner_bottom-6:y=entry.winfo_rooty()-pop_h-3
+                y=max(owner_top+6,min(y,owner_bottom-pop_h-6))
+                pop.geometry(f"{pop_w}x{pop_h}+{x}+{y}")
                 pop.focus_force()
             arrow=tk.Button(shell,text="▾",command=open_calendar,bg="#FFFFFF",
                             fg="#000000",activebackground="#DCE8F5",
