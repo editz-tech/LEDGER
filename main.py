@@ -3353,6 +3353,14 @@ class App(tk.Tk):
                 nat_field=next((f for f in field_rows(self.c) if f["name"] in ("NAT","NATIONALITY")),None)
                 if nat_field:
                     values.extend(getv(self.c,r["id"],nat_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
+            # Hide obsolete or misplaced choices from dropdown menus while
+            # preserving any historical values already stored on worker records.
+            if label=="NATIONALITY":
+                values=[v for v in values if str(v or "").strip().casefold()!="india"]
+            elif label=="IMMIGRATION STATUS":
+                values=[v for v in values if str(v or "").strip().casefold() not in ("passed","fail")]
+            elif label=="WORKER STATUS":
+                values=[v for v in values if str(v or "").strip().casefold()!="waiting for ticket"]
             result=[];seen=set()
             for item in values:
                 value=str(item or "").strip();key=value.casefold()
@@ -3442,26 +3450,26 @@ class App(tk.Tk):
             highlightthickness=1, padx=3, pady=3
         )
         status_date_panel.pack(fill="x", pady=(5, 0))
-        status_date_panel.grid_columnconfigure(0, weight=4, uniform="status_date")
+        status_date_panel.grid_columnconfigure(0, weight=5, uniform="status_date")
         status_date_panel.grid_columnconfigure(1, weight=3, uniform="status_date")
         status_date_panel.grid_columnconfigure(2, weight=3, uniform="status_date")
 
         def add_compact_row_field(parent, label, field, column, label_width):
-            cell = tk.Frame(parent, bg=panel_bg, padx=5, pady=5)
+            cell = tk.Frame(parent, bg=panel_bg, padx=3 if label=="WORKER STATUS" else 5, pady=5)
             cell.grid(row=0, column=column, sticky="nsew")
-            cell.grid_columnconfigure(1, weight=1, minsize=65)
+            cell.grid_columnconfigure(1, weight=1, minsize=50 if label=="WORKER STATUS" else 65)
             tk.Label(
                 cell, text=label, bg=panel_bg, fg="#FFFFFF",
-                font=(APP_FONT, 10, "bold"), anchor="w",
+                font=(APP_FONT, 9 if label=="WORKER STATUS" else 10, "bold"), anchor="w",
                 width=label_width
-            ).grid(row=0, column=0, sticky="w", padx=(1, 7))
+            ).grid(row=0, column=0, sticky="w", padx=(1, 4 if label=="WORKER STATUS" else 7))
             value = tk.StringVar(value=saved_display_value(label, field))
             make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
             vars[field["id"]] = value
 
         add_compact_row_field(
             status_date_panel, "WORKER STATUS",
-            field_by_label["WORKER STATUS"], 0, 12
+            field_by_label["WORKER STATUS"], 0, 13
         )
         add_compact_row_field(
             status_date_panel, "ARRIVED DATE",
