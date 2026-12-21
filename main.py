@@ -3803,6 +3803,7 @@ class App(tk.Tk):
                                     width=7, style="WorkerTime.TCombobox")
                 mode.pack(side="left", padx=(4,0), ipady=2)
                 mode.set("24H")
+                mode.bind("<Button-1>",lambda _e:close_active_form_popup(),add="+")
             elif field_name=="TICKET DATE":
                 make_date_input(cell,"TICKET DATE",value,pack=True,fill="x")
             elif field_name=="AIRPORT":
