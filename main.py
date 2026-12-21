@@ -3541,7 +3541,8 @@ class App(tk.Tk):
                             activeforeground="#000000",relief="flat",bd=0,
                             font=(APP_FONT,10,"bold"),width=3,cursor="hand2")
             arrow.pack(side="right",fill="y")
-            (shell.pack if use_pack else shell.grid)(**layout_options)
+            if use_pack: shell.pack(**layout_options)
+            elif layout_options: shell.grid(**layout_options)
             return shell
 
         def make_field_input(parent,label,value,**layout_options):
