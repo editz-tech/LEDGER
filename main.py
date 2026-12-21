@@ -3373,27 +3373,81 @@ class App(tk.Tk):
             if not any(item.casefold()==value.casefold() for item in values):values.append(value)
             self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                            ("worker_form_options:"+label,json.dumps(values,ensure_ascii=False)))
-        worker_dropdown_style=ttk.Style(win)
-        worker_dropdown_style.configure(
-            "WorkerField.TCombobox",foreground="#000000",
-            fieldbackground="#FFFFFF",background="#FFFFFF",
-            arrowcolor="#000000",selectforeground="#000000",
-            selectbackground="#FFFFFF",font=(APP_FONT,10)
-        )
-        worker_dropdown_style.map(
-            "WorkerField.TCombobox",
-            foreground=[("readonly","#000000"),("!disabled","#000000")],
-            fieldbackground=[("readonly","#FFFFFF"),("!disabled","#FFFFFF")],
-            selectforeground=[("readonly","#000000")],
-            selectbackground=[("readonly","#FFFFFF")]
-        )
+        # LEDGER custom dropdown: white list, black JetBrains Mono text,
+        # thin grey border and compact arrow control (not the Windows dark menu).
+        def make_custom_dropdown(parent,label,variable,values,readonly=False):
+            shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#AFAFAF",
+                           highlightthickness=1,bd=0)
+            entry=tk.Entry(shell,textvariable=variable,bg="#FFFFFF",fg="#000000",
+                           insertbackground="#000000",selectforeground="#000000",
+                           selectbackground="#DCE8F5",relief="flat",bd=0,
+                           font=(APP_FONT,10),state=("readonly" if readonly else "normal"))
+            entry.pack(side="left",fill="both",expand=True,ipady=5,padx=(5,0))
+            arrow=tk.Button(shell,text="▾",bg="#FFFFFF",fg="#000000",
+                            activebackground="#E8E8E8",activeforeground="#000000",
+                            relief="flat",bd=0,highlightthickness=0,
+                            font=(APP_FONT,10),width=2,cursor="hand2")
+            arrow.pack(side="right",fill="y")
+            popup={"window":None}
+            def close_popup():
+                win_popup=popup.get("window")
+                if win_popup is not None:
+                    try: win_popup.destroy()
+                    except tk.TclError: pass
+                popup["window"]=None
+            def show_popup(_event=None):
+                close_popup()
+                choices=list(values() if callable(values) else values)
+                if not choices:return
+                win.update_idletasks()
+                top=tk.Toplevel(win)
+                popup["window"]=top
+                top.overrideredirect(True)
+                top.configure(bg="#FFFFFF")
+                x=shell.winfo_rootx()
+                y=shell.winfo_rooty()+shell.winfo_height()
+                width=max(shell.winfo_width(),190)
+                height=min(max(len(choices),1)*31+4,240)
+                top.geometry(f"{width}x{height}+{x}+{y}")
+                frame=tk.Frame(top,bg="#FFFFFF",highlightbackground="#AFAFAF",
+                               highlightthickness=1,bd=0)
+                frame.pack(fill="both",expand=True)
+                listing=tk.Listbox(frame,bg="#FFFFFF",fg="#000000",
+                                   selectbackground="#DCE8F5",selectforeground="#000000",
+                                   activestyle="none",relief="flat",bd=0,
+                                   font=(APP_FONT,10),highlightthickness=0,
+                                   exportselection=False)
+                listing.pack(fill="both",expand=True,padx=2,pady=2)
+                for choice in choices: listing.insert("end",choice)
+                current=str(variable.get()).casefold()
+                for idx,choice in enumerate(choices):
+                    if str(choice).casefold()==current:
+                        listing.selection_set(idx);listing.see(idx);break
+                def choose(_event=None):
+                    selection=listing.curselection()
+                    if selection:
+                        variable.set(choices[selection[0]])
+                        if label in option_defaults:
+                            remember_field_option(label,variable.get())
+                    close_popup()
+                    if not readonly:
+                        entry.focus_set()
+                listing.bind("<ButtonRelease-1>",choose)
+                listing.bind("<Return>",choose)
+                listing.bind("<Escape>",lambda _e:close_popup())
+                top.bind("<FocusOut>",lambda _e:top.after(120,close_popup))
+                top.focus_set()
+            arrow.configure(command=show_popup)
+            entry.bind("<Button-1>",lambda _e: show_popup() if readonly else None,add="+")
+            entry.bind("<Down>",show_popup,add="+")
+            shell.entry_widget=entry
+            shell.bind("<Destroy>",lambda _e:close_popup(),add="+")
+            return shell
         def make_field_input(parent,label,value,**layout_options):
             use_pack=layout_options.pop("pack",False)
             if label in option_defaults:
-                widget=ttk.Combobox(
-                    parent,textvariable=value,values=get_field_options(label),
-                    state="normal",font=(APP_FONT,10),style="WorkerField.TCombobox"
-                )
+                widget=make_custom_dropdown(parent,label,value,
+                                            lambda:get_field_options(label),readonly=False)
             else:
                 # Date fields intentionally remain plain text entries: no calendar popup.
                 widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg="#000000",
