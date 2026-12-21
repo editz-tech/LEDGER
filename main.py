@@ -3443,6 +3443,8 @@ class App(tk.Tk):
             shell.entry_widget=entry
             shell.bind("<Destroy>",lambda _e:close_popup(),add="+")
             return shell
+        active_calendar={"window":None}
+
         def make_date_input(parent,label,value,**layout_options):
             """LEDGER-styled day-first calendar picker; text remains editable."""
             use_pack=layout_options.pop("pack",False)
@@ -3455,15 +3457,20 @@ class App(tk.Tk):
             entry.pack(side="left",fill="x",expand=True,ipady=6,padx=(5,2))
             popup_ref={"window":None}
             def open_calendar():
-                existing=popup_ref["window"]
-                if existing is not None and existing.winfo_exists():
-                    existing.destroy()
+                existing=active_calendar["window"]
+                if existing is not None:
+                    try:
+                        if existing.winfo_exists(): existing.destroy()
+                    except tk.TclError: pass
+                active_calendar["window"]=None
+                popup_ref["window"]=None
                 today=date.today()
                 parsed=parse_day_first_date(value.get())
                 initial=parsed or today
                 shown={"year":initial.year,"month":initial.month}
                 pop=tk.Toplevel(win)
                 popup_ref["window"]=pop
+                active_calendar["window"]=pop
                 pop.title("SELECT DATE")
                 pop.configure(bg="#FFFFFF")
                 pop.transient(win)
@@ -3477,25 +3484,39 @@ class App(tk.Tk):
                 title=tk.Label(head,bg="#FFFFFF",fg="#000000",
                                font=(APP_FONT,10,"bold"),width=12)
                 title.pack(side="left",expand=True)
-                year_style=ttk.Style(pop)
-                year_style.configure("CalendarYear.TCombobox",foreground="#000000",
-                    fieldbackground="#FFFFFF",background="#FFFFFF",arrowcolor="#000000")
-                year_style.map("CalendarYear.TCombobox",
-                    foreground=[("readonly","#000000")],
-                    fieldbackground=[("readonly","#FFFFFF")],
-                    selectforeground=[("readonly","#000000")],
-                    selectbackground=[("readonly","#FFFFFF")])
                 year_values=sorted(set(range(today.year-100,today.year+31))|{initial.year})
-                year_var=tk.StringVar(value=str(shown["year"]))
-                year_picker=ttk.Combobox(head,textvariable=year_var,
-                    values=tuple(str(y) for y in year_values),state="readonly",
-                    width=6,style="CalendarYear.TCombobox")
-                year_picker.pack(side="right",padx=(4,0))
+                year_button=tk.Button(head,text=str(shown["year"]),bg="#FFFFFF",
+                    fg="#000000",activebackground="#DCE8F5",activeforeground="#000000",
+                    relief="solid",bd=1,font=(APP_FONT,9,"bold"),width=7,cursor="hand2")
+                year_button.pack(side="right",padx=(4,0))
+                year_list_frame=tk.Frame(outer,bg="#FFFFFF")
+                year_list=tk.Listbox(year_list_frame,bg="#FFFFFF",fg="#000000",
+                    selectbackground="#DCE8F5",selectforeground="#000000",
+                    activestyle="none",relief="solid",bd=1,height=7,width=9,
+                    font=(APP_FONT,9),exportselection=False)
+                year_scroll=tk.Scrollbar(year_list_frame,orient="vertical",
+                                         command=year_list.yview)
+                year_list.configure(yscrollcommand=year_scroll.set)
+                year_list.pack(side="left",fill="y")
+                year_scroll.pack(side="right",fill="y")
+                for yr in reversed(year_values):year_list.insert("end",str(yr))
+                year_list.selection_set(len(year_values)-1-year_values.index(shown["year"]))
+                def toggle_years():
+                    if year_list_frame.winfo_manager():
+                        year_list_frame.pack_forget()
+                    else:
+                        year_list_frame.pack(fill="x",pady=(0,5))
+                        year_list.see(len(year_values)-1-year_values.index(shown["year"]))
                 def select_year(_event=None):
-                    try: shown["year"]=int(year_var.get())
-                    except ValueError:return
+                    selected=year_list.curselection()
+                    if not selected:return
+                    shown["year"]=int(year_list.get(selected[0]))
+                    year_button.configure(text=str(shown["year"]))
+                    year_list_frame.pack_forget()
                     render_days()
-                year_picker.bind("<<ComboboxSelected>>",select_year)
+                year_button.configure(command=toggle_years)
+                year_list.bind("<<ListboxSelect>>",select_year)
+                year_list.bind("<Double-Button-1>",select_year)
                 def change_month(delta):
                     month=shown["month"]+delta
                     year=shown["year"]
@@ -3521,12 +3542,11 @@ class App(tk.Tk):
                 def choose_day(day_num):
                     chosen=date(shown["year"],shown["month"],day_num)
                     value.set(chosen.strftime("%d-%m-%Y"))
-                    pop.destroy()
-                    popup_ref["window"]=None
+                    close_calendar()
                     entry.focus_set()
                 def render_days():
                     title.configure(text=calendar.month_name[shown["month"]].upper())
-                    year_var.set(str(shown["year"]))
+                    year_button.configure(text=str(shown["year"]))
                     for child in days_frame.winfo_children():child.destroy()
                     weeks=calendar.monthcalendar(shown["year"],shown["month"])
                     for row_idx,week in enumerate(weeks):
@@ -3548,7 +3568,17 @@ class App(tk.Tk):
                                 b=tk.Label(row,text="",width=4,bg="#FFFFFF")
                             b.pack(side="left",padx=1,pady=1)
                 render_days()
-                pop.bind("<Escape>",lambda _e:pop.destroy())
+                def close_calendar():
+                    try:
+                        if pop.winfo_exists(): pop.destroy()
+                    except tk.TclError: pass
+                    if active_calendar["window"] is pop:active_calendar["window"]=None
+                    if popup_ref["window"] is pop:popup_ref["window"]=None
+                pop.protocol("WM_DELETE_WINDOW",close_calendar)
+                pop.bind("<Escape>",lambda _e:close_calendar())
+                pop.bind("<Destroy>",lambda _e: (
+                    active_calendar.update(window=None) if active_calendar["window"] is pop else None,
+                    popup_ref.update(window=None) if popup_ref["window"] is pop else None))
                 pop.update_idletasks()
                 x=entry.winfo_rootx()
                 y=entry.winfo_rooty()+entry.winfo_height()+3
