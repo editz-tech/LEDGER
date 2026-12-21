@@ -70,9 +70,38 @@ jobs:
               $relative = $_.FullName.Substring($root.Length + 1)
               "$($hash.Hash.ToLower())  $relative"
             } | Set-Content -LiteralPath $manifest -Encoding ascii
-      - name: Upload portable application files
+      - name: Create portable ZIP package
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING LEDGER PRO"
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip"
+          if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
+          Compress-Archive -Path (Join-Path $root "*") -DestinationPath $zip -CompressionLevel Optimal
+          if (-not (Test-Path $zip) -or (Get-Item $zip).Length -lt 1000000) { throw "Portable ZIP package is missing or unexpectedly small." }
+      - name: Scan portable ZIP with Microsoft Defender
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip"
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (-not (Test-Path $mp)) { $mp = "$env:ProgramData\Microsoft\Windows Defender\Platform" }
+          if (Test-Path $mp -PathType Container) {
+            $mp = Get-ChildItem $mp -Filter MpCmdRun.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not (Test-Path $mp)) { throw "Microsoft Defender command-line scanner was not found." }
+          & $mp -Scan -ScanType 3 -File $zip
+          if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender reported a detection or scan error for the ZIP." }
+      - name: Create ZIP SHA256 checksum
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip"
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip" |
+            Set-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "dist/SHA256SUMS.txt") -Encoding ascii
+      - name: Upload portable ZIP and checksum
         uses: actions/upload-artifact@v4
         with:
           name: HIRING_LEDGER_PRO_PORTABLE_UNSIGNED
-          path: dist/HIRING LEDGER PRO/
+          path: |
+            dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error
