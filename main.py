@@ -3494,12 +3494,27 @@ class App(tk.Tk):
                             if not readonly:entry.focus_set()
                         pick.bind("<ButtonRelease-1>",choose)
                         if has_delete:
-                            delete_btn=tk.Button(row,text="🗑",bg=row["bg"],fg="#F05A28",
-                                activebackground=row["bg"],activeforeground="#D94318",
-                                relief="flat",bd=0,highlightthickness=0,
-                                font=("Segoe UI Symbol",9),width=3,cursor="hand2",
-                                command=lambda item=choice:remove_choice(item))
+                            # Draw a true monochrome black trash-bin icon;
+                            # avoid emoji fonts that render as coloured symbols.
+                            delete_btn=tk.Canvas(row,width=28,height=28,
+                                bg=row["bg"],highlightthickness=0,bd=0,
+                                cursor="hand2")
                             delete_btn.pack(side="right",fill="y",padx=(0,3))
+                            bin_color="#000000"
+                            delete_btn.create_rectangle(9,9,19,23,
+                                outline=bin_color,fill="",width=1.8)
+                            delete_btn.create_line(7,7,21,7,
+                                fill=bin_color,width=1.8)
+                            delete_btn.create_line(11,5,17,5,
+                                fill=bin_color,width=1.8)
+                            delete_btn.create_line(11,12,11,20,
+                                fill=bin_color,width=1.2)
+                            delete_btn.create_line(14,12,14,20,
+                                fill=bin_color,width=1.2)
+                            delete_btn.create_line(17,12,17,20,
+                                fill=bin_color,width=1.2)
+                            delete_btn.bind("<ButtonRelease-1>",
+                                lambda _event,item=choice:remove_choice(item))
                 def remove_choice(item):
                     delete_field_option(label,item)
                     if str(variable.get()).casefold()==str(item).casefold():
