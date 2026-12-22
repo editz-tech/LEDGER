@@ -3345,15 +3345,25 @@ class App(tk.Tk):
             "TERMINAL": ["T1","T2","T3","TA"],
             "IMMIGRATION STATUS": ["NOT REQUIRED","UNDER PROCESSING","APPROVED","REJECTED"],
         }
+        deletable_option_labels={"NATIONALITY","CATEGORY","IMMIGRATION STATUS",
+                                 "COMPANY NAME","WORKER STATUS","AIRPORT","TERMINAL"}
+        def _option_setting_list(key):
+            row=self.c.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
+            if not row:return []
+            try:
+                data=json.loads(row["value"])
+                return [str(v).strip() for v in data if str(v).strip()] if isinstance(data,list) else []
+            except (TypeError,ValueError,json.JSONDecodeError):return []
+        def _save_option_setting_list(key,values):
+            clean=[];seen=set()
+            for item in values:
+                value=str(item or "").strip();folded=value.casefold()
+                if value and folded not in seen:seen.add(folded);clean.append(value)
+            self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                           (key,json.dumps(clean,ensure_ascii=False)))
         def get_field_options(label):
             values=list(option_defaults.get(label,[]))
-            row=self.c.execute("SELECT value FROM settings WHERE key=?",
-                               ("worker_form_options:"+label,)).fetchone()
-            if row:
-                try:
-                    saved=json.loads(row["value"])
-                    if isinstance(saved,list):values.extend(str(v) for v in saved if str(v).strip())
-                except (TypeError,ValueError,json.JSONDecodeError):pass
+            values.extend(_option_setting_list("worker_form_options:"+label))
             if label=="AGENT":
                 values.extend(r["name"] for r in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall())
                 agent_field=next((f for f in field_rows(self.c) if f["name"]=="AGENT"),None)
@@ -3363,26 +3373,42 @@ class App(tk.Tk):
                 nat_field=next((f for f in field_rows(self.c) if f["name"] in ("NAT","NATIONALITY")),None)
                 if nat_field:
                     values.extend(getv(self.c,r["id"],nat_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
-            # Hide obsolete or misplaced choices from dropdown menus while
-            # preserving any historical values already stored on worker records.
+            # Preserve historical values on worker records, but hide deprecated
+            # choices and any option explicitly removed from this popup.
             if label=="NATIONALITY":
                 values=[v for v in values if str(v or "").strip().casefold()!="india"]
             elif label=="IMMIGRATION STATUS":
                 values=[v for v in values if str(v or "").strip().casefold() not in ("passed","fail","no need immigration check")]
             elif label=="WORKER STATUS":
                 values=[v for v in values if str(v or "").strip().casefold()!="waiting for ticket"]
+            excluded={v.casefold() for v in _option_setting_list("worker_form_options_deleted:"+label)}
             result=[];seen=set()
             for item in values:
                 value=str(item or "").strip();key=value.casefold()
-                if value and key not in seen:seen.add(key);result.append(value)
+                if value and key not in seen and key not in excluded:
+                    seen.add(key);result.append(value)
             return result
         def remember_field_option(label,raw_value):
             value=str(raw_value or "").strip()
             if not value:return
-            values=get_field_options(label)
+            excluded=_option_setting_list("worker_form_options_deleted:"+label)
+            excluded=[v for v in excluded if v.casefold()!=value.casefold()]
+            _save_option_setting_list("worker_form_options_deleted:"+label,excluded)
+            values=_option_setting_list("worker_form_options:"+label)
             if not any(item.casefold()==value.casefold() for item in values):values.append(value)
-            self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                           ("worker_form_options:"+label,json.dumps(values,ensure_ascii=False)))
+            _save_option_setting_list("worker_form_options:"+label,values)
+        def delete_field_option(label,raw_value):
+            value=str(raw_value or "").strip()
+            if not value or label not in deletable_option_labels:return
+            # Remove it from user-added choices and add an exclusion so built-in
+            # defaults or values sourced from existing records do not reappear.
+            saved=_option_setting_list("worker_form_options:"+label)
+            saved=[v for v in saved if v.casefold()!=value.casefold()]
+            _save_option_setting_list("worker_form_options:"+label,saved)
+            excluded=_option_setting_list("worker_form_options_deleted:"+label)
+            if not any(v.casefold()==value.casefold() for v in excluded):excluded.append(value)
+            _save_option_setting_list("worker_form_options_deleted:"+label,excluded)
+            self.c.commit()
         # LEDGER custom dropdown: white list, black JetBrains Mono text,
         # thin grey border and compact arrow control (not the Windows dark menu).
         def make_custom_dropdown(parent,label,variable,values,readonly=False):
@@ -3421,7 +3447,9 @@ class App(tk.Tk):
                 x=shell.winfo_rootx()
                 y=shell.winfo_rooty()+shell.winfo_height()
                 width=max(shell.winfo_width(),190)
-                height=min(max(len(choices),1)*31+4,240)
+                has_delete=label in deletable_option_labels
+                row_height=30
+                height=min(max(len(choices),1)*row_height+4,260)
                 owner_left=win.winfo_rootx()
                 owner_top=win.winfo_rooty()
                 owner_right=owner_left+win.winfo_width()
@@ -3438,29 +3466,47 @@ class App(tk.Tk):
                 frame=tk.Frame(top,bg="#FFFFFF",highlightbackground="#AFAFAF",
                                highlightthickness=1,bd=0)
                 frame.pack(fill="both",expand=True)
-                listing=tk.Listbox(frame,bg="#FFFFFF",fg="#000000",
-                                   selectbackground="#DCE8F5",selectforeground="#000000",
-                                   activestyle="none",relief="flat",bd=0,
-                                   font=(APP_FONT,10),highlightthickness=0,
-                                   exportselection=False)
-                listing.pack(fill="both",expand=True,padx=2,pady=2)
-                for choice in choices: listing.insert("end",choice)
-                current=str(variable.get()).casefold()
-                for idx,choice in enumerate(choices):
-                    if str(choice).casefold()==current:
-                        listing.selection_set(idx);listing.see(idx);break
-                def choose(_event=None):
-                    selection=listing.curselection()
-                    if selection:
-                        variable.set(choices[selection[0]])
-                        if label in option_defaults:
-                            remember_field_option(label,variable.get())
-                    close_popup()
-                    if not readonly:
-                        entry.focus_set()
-                listing.bind("<ButtonRelease-1>",choose)
-                listing.bind("<Return>",choose)
-                listing.bind("<Escape>",lambda _e:close_popup())
+                canvas=tk.Canvas(frame,bg="#FFFFFF",highlightthickness=0,bd=0)
+                scrollbar=tk.Scrollbar(frame,orient="vertical",command=canvas.yview)
+                rows=tk.Frame(canvas,bg="#FFFFFF")
+                rows.bind("<Configure>",lambda _e:canvas.configure(
+                    scrollregion=canvas.bbox("all")))
+                canvas.create_window((0,0),window=rows,anchor="nw")
+                canvas.configure(yscrollcommand=scrollbar.set)
+                canvas.pack(side="left",fill="both",expand=True)
+                if len(choices)*row_height+4>260:
+                    scrollbar.pack(side="right",fill="y")
+                def refresh_rows():
+                    for child in rows.winfo_children():child.destroy()
+                    current=str(variable.get()).casefold()
+                    for choice in list(values() if callable(values) else values):
+                        row=tk.Frame(rows,bg="#DCE8F5" if str(choice).casefold()==current else "#FFFFFF")
+                        row.pack(fill="x")
+                        pick=tk.Label(row,text=str(choice),bg=row["bg"],fg="#000000",
+                                      anchor="w",font=(APP_FONT,10),padx=5,pady=5,
+                                      cursor="hand2")
+                        pick.pack(side="left",fill="x",expand=True)
+                        def choose(_event=None,item=choice):
+                            variable.set(item)
+                            if label in option_defaults:
+                                remember_field_option(label,variable.get())
+                            close_popup()
+                            if not readonly:entry.focus_set()
+                        pick.bind("<ButtonRelease-1>",choose)
+                        if has_delete:
+                            delete_btn=tk.Button(row,text="●",bg=row["bg"],fg="#F05A28",
+                                activebackground=row["bg"],activeforeground="#D94318",
+                                relief="flat",bd=0,highlightthickness=0,
+                                font=(APP_FONT,10,"bold"),width=3,cursor="hand2",
+                                command=lambda item=choice:remove_choice(item))
+                            delete_btn.pack(side="right",fill="y",padx=(0,3))
+                def remove_choice(item):
+                    delete_field_option(label,item)
+                    if str(variable.get()).casefold()==str(item).casefold():
+                        variable.set("")
+                    refresh_rows()
+                refresh_rows()
+                top.bind("<Escape>",lambda _e:close_popup())
                 top.bind("<FocusOut>",lambda _e:top.after(120,close_popup))
                 top.focus_set()
             arrow.configure(command=show_popup)
