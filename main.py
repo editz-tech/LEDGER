@@ -3457,7 +3457,8 @@ class App(tk.Tk):
                             remember_field_option(label,variable.get())
                     close_popup()
                     if not readonly:
-                    listing.bind("<ButtonRelease-1>",choose)
+                        entry.focus_set()
+                listing.bind("<ButtonRelease-1>",choose)
                 listing.bind("<Return>",choose)
                 listing.bind("<Escape>",lambda _e:close_popup())
                 top.bind("<FocusOut>",lambda _e:top.after(120,close_popup))
