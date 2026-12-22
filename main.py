@@ -3575,7 +3575,14 @@ class App(tk.Tk):
                     tooltipforeground="#000000",tooltipbackground="#FFFFFF")
                 cal.pack(fill="both",expand=True)
 
+                outside_click_binding={"id":None}
+
                 def close_calendar():
+                    binding_id=outside_click_binding.get("id")
+                    if binding_id:
+                        try:win.unbind("<Button-1>",binding_id)
+                        except tk.TclError:pass
+                        outside_click_binding["id"]=None
                     try:
                         if pop.winfo_exists():pop.destroy()
                     except tk.TclError:pass
@@ -3583,6 +3590,23 @@ class App(tk.Tk):
                         active_form_popup["window"]=None
                     if popup_ref.get("window") is pop:
                         popup_ref["window"]=None
+
+                def close_when_clicked_outside(event):
+                    # Let every click inside the calendar (including its
+                    # month/year controls) work normally. Any other click
+                    # anywhere in Worker Details dismisses this calendar.
+                    widget=event.widget
+                    inside=False
+                    while widget is not None:
+                        if widget is pop:
+                            inside=True
+                            break
+                        widget=getattr(widget,"master",None)
+                    if not inside:
+                        close_calendar()
+
+                outside_click_binding["id"]=win.bind(
+                    "<Button-1>",close_when_clicked_outside,add="+")
 
                 def choose_date(_event=None):
                     selected=cal.selection_get()
