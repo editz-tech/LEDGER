@@ -3470,7 +3470,7 @@ class App(tk.Tk):
             shell.bind("<Destroy>",lambda _e:close_popup(),add="+")
             return shell
         def make_date_input(parent,label,value,**layout_options):
-            """Windows-style calendar popup shared by every date field."""
+            """Windows-style calendar displayed inside Worker Details (no native child window)."""
             use_pack=layout_options.pop("pack",False)
             shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#BDBDBD",
                            highlightthickness=1,bd=0)
@@ -3487,18 +3487,15 @@ class App(tk.Tk):
                 today=date.today()
                 parsed=parse_day_first_date(value.get())
                 initial=parsed or today
-                pop=tk.Toplevel(win)
+
+                # A Frame placed on the Worker Details Toplevel avoids creating
+                # another native Windows window (and its taskbar/titlebar flash).
+                pop=tk.Frame(win,bg="#FFFFFF",highlightbackground="#888888",
+                             highlightthickness=1,bd=0,padx=8,pady=8)
                 popup_ref["window"]=pop
                 active_form_popup["window"]=pop
-                pop.title("SELECT DATE")
-                pop.configure(bg="#FFFFFF")
-                pop.transient(win)
-                pop.resizable(False,False)
-                outer=tk.Frame(pop,bg="#FFFFFF",highlightbackground="#BDBDBD",
-                               highlightthickness=1,bd=0,padx=8,pady=8)
-                outer.pack(fill="both",expand=True)
 
-                cal=TkCalendar(outer,selectmode="day",year=initial.year,
+                cal=TkCalendar(pop,selectmode="day",year=initial.year,
                     month=initial.month,day=initial.day,
                     date_pattern="dd-mm-yyyy",locale="en_US",
                     showweeknumbers=False,showothermonthdays=True,
@@ -3513,51 +3510,51 @@ class App(tk.Tk):
                     tooltipforeground="#000000",tooltipbackground="#FFFFFF")
                 cal.pack(fill="both",expand=True)
 
+                def close_calendar():
+                    try:
+                        if pop.winfo_exists():pop.destroy()
+                    except tk.TclError:pass
+                    if active_form_popup.get("window") is pop:
+                        active_form_popup["window"]=None
+                    if popup_ref.get("window") is pop:
+                        popup_ref["window"]=None
+
                 def choose_date(_event=None):
                     selected=cal.selection_get()
                     if selected is None:return
                     value.set(selected.strftime("%d-%m-%Y"))
                     close_calendar()
-                cal.bind("<<CalendarSelected>>",choose_date)
 
+                def choose_waiting():
+                    value.set("WAITING FOR TICKET")
+                    close_calendar()
+
+                cal.bind("<<CalendarSelected>>",choose_date)
+                cal.bind("<Escape>",lambda _e:close_calendar(),add="+")
                 if label=="TICKET DATE":
-                    waiting=tk.Button(outer,text="WAITING FOR TICKET",
-                        command=lambda:choose_waiting(),bg="#FFFFFF",fg="#000000",
+                    waiting=tk.Button(pop,text="WAITING FOR TICKET",
+                        command=choose_waiting,bg="#FFFFFF",fg="#000000",
                         activebackground="#EAEAEA",activeforeground="#000000",
                         relief="solid",bd=1,font=(APP_FONT,9,"bold"),
                         cursor="hand2")
                     waiting.pack(fill="x",pady=(7,0))
 
-                def choose_waiting():
-                    value.set("WAITING FOR TICKET")
-                    close_calendar()
-                    entry.focus_set()
-
-                def close_calendar():
-                    try:
-                        if pop.winfo_exists():pop.destroy()
-                    except tk.TclError:pass
-                    if active_form_popup["window"] is pop:active_form_popup["window"]=None
-                    if popup_ref["window"] is pop:popup_ref["window"]=None
-
-                pop.protocol("WM_DELETE_WINDOW",close_calendar)
-                pop.bind("<Escape>",lambda _e:close_calendar())
-                pop.bind("<Destroy>",lambda _e: (
-                    active_form_popup.update(window=None) if active_form_popup["window"] is pop else None,
-                    popup_ref.update(window=None) if popup_ref["window"] is pop else None))
                 pop.update_idletasks()
                 pop_w=pop.winfo_reqwidth()
                 pop_h=pop.winfo_reqheight()
-                owner_left=win.winfo_rootx()
-                owner_top=win.winfo_rooty()
-                owner_right=owner_left+win.winfo_width()
-                owner_bottom=owner_top+win.winfo_height()
-                x=entry.winfo_rootx()
-                y=entry.winfo_rooty()+entry.winfo_height()+3
-                x=max(owner_left+6,min(x,owner_right-pop_w-6))
-                if y+pop_h>owner_bottom-6:y=entry.winfo_rooty()-pop_h-3
-                y=max(owner_top+6,min(y,owner_bottom-pop_h-6))
-                pop.geometry(f"{pop_w}x{pop_h}+{x}+{y}")
+                # Position relative to Worker Details and clamp to its client area.
+                win.update_idletasks()
+                owner_w=max(1,win.winfo_width())
+                owner_h=max(1,win.winfo_height())
+                x=entry.winfo_rootx()-win.winfo_rootx()
+                y=entry.winfo_rooty()-win.winfo_rooty()+entry.winfo_height()+3
+                x=max(4,min(x,owner_w-pop_w-4))
+                if y+pop_h>owner_h-4:
+                    y=entry.winfo_rooty()-win.winfo_rooty()-pop_h-3
+                y=max(4,min(y,owner_h-pop_h-4))
+                pop.place(x=x,y=y,width=pop_w,height=pop_h)
+                pop.lift()
+                cal.focus_set()
 
             arrow=tk.Button(shell,text="▾",command=open_calendar,bg="#FFFFFF",
                             fg="#000000",activebackground="#DCE8F5",
