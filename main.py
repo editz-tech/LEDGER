@@ -3457,8 +3457,7 @@ class App(tk.Tk):
                             remember_field_option(label,variable.get())
                     close_popup()
                     if not readonly:
-                        entry.focus_set()
-                listing.bind("<ButtonRelease-1>",choose)
+                    listing.bind("<ButtonRelease-1>",choose)
                 listing.bind("<Return>",choose)
                 listing.bind("<Escape>",lambda _e:close_popup())
                 top.bind("<FocusOut>",lambda _e:top.after(120,close_popup))
@@ -3494,7 +3493,6 @@ class App(tk.Tk):
                 pop.configure(bg="#FFFFFF")
                 pop.transient(win)
                 pop.resizable(False,False)
-                pop.attributes("-topmost",True)
                 outer=tk.Frame(pop,bg="#FFFFFF",highlightbackground="#BDBDBD",
                                highlightthickness=1,bd=0,padx=8,pady=8)
                 outer.pack(fill="both",expand=True)
@@ -3519,7 +3517,6 @@ class App(tk.Tk):
                     if selected is None:return
                     value.set(selected.strftime("%d-%m-%Y"))
                     close_calendar()
-                    entry.focus_set()
                 cal.bind("<<CalendarSelected>>",choose_date)
 
                 if label=="TICKET DATE":
@@ -3560,7 +3557,6 @@ class App(tk.Tk):
                 if y+pop_h>owner_bottom-6:y=entry.winfo_rooty()-pop_h-3
                 y=max(owner_top+6,min(y,owner_bottom-pop_h-6))
                 pop.geometry(f"{pop_w}x{pop_h}+{x}+{y}")
-                pop.focus_force()
 
             arrow=tk.Button(shell,text="▾",command=open_calendar,bg="#FFFFFF",
                             fg="#000000",activebackground="#DCE8F5",
