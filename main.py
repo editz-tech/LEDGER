@@ -7,6 +7,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 import ctypes
 from tkinter import ttk, filedialog, messagebox, simpledialog
+from tkcalendar import Calendar as TkCalendar
 
 APP_NAME = "V-CORE"
 APP_FONT = "JetBrains Mono"
@@ -3469,7 +3470,7 @@ class App(tk.Tk):
             shell.bind("<Destroy>",lambda _e:close_popup(),add="+")
             return shell
         def make_date_input(parent,label,value,**layout_options):
-            """LEDGER-styled day-first calendar picker; text remains editable."""
+            """Windows-style calendar popup shared by every date field."""
             use_pack=layout_options.pop("pack",False)
             shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#BDBDBD",
                            highlightthickness=1,bd=0)
@@ -3479,13 +3480,13 @@ class App(tk.Tk):
                            font=(APP_FONT,10))
             entry.pack(side="left",fill="x",expand=True,ipady=6,padx=(5,2))
             popup_ref={"window":None}
+
             def open_calendar():
                 close_active_form_popup()
                 popup_ref["window"]=None
                 today=date.today()
                 parsed=parse_day_first_date(value.get())
                 initial=parsed or today
-                shown={"year":initial.year,"month":initial.month}
                 pop=tk.Toplevel(win)
                 popup_ref["window"]=pop
                 active_form_popup["window"]=pop
@@ -3495,143 +3496,52 @@ class App(tk.Tk):
                 pop.resizable(False,False)
                 pop.attributes("-topmost",True)
                 outer=tk.Frame(pop,bg="#FFFFFF",highlightbackground="#BDBDBD",
-                               highlightthickness=1,bd=0,padx=9,pady=8)
+                               highlightthickness=1,bd=0,padx=8,pady=8)
                 outer.pack(fill="both",expand=True)
-                head=tk.Frame(outer,bg="#FFFFFF")
-                head.pack(fill="x",pady=(0,7))
-                month_values=list(calendar.month_name)[1:]
-                month_button=tk.Button(head,text=calendar.month_name[shown["month"]].upper(),
-                    bg="#FFFFFF",fg="#222222",activebackground="#FFFFFF",
-                    activeforeground="#000000",relief="flat",bd=0,
-                    highlightthickness=0,font=(APP_FONT,9,"bold"),
-                    width=12,cursor="hand2")
-                month_button.pack(side="left",expand=True)
-                month_list_frame=tk.Frame(outer,bg="#FFFFFF")
-                def toggle_months():
-                    if month_list_frame.winfo_manager():month_list_frame.pack_forget()
-                    else:
-                        year_list_frame.pack_forget()
-                        month_list_frame.pack(fill="x",pady=(0,5))
-                        for child in month_list_frame.winfo_children():child.destroy()
-                        for idx,month_name in enumerate(month_values):
-                            def choose_month(m=idx+1):
-                                shown["month"]=m
-                                month_button.configure(text=calendar.month_name[m].upper())
-                                month_list_frame.pack_forget()
-                                render_days()
-                            tk.Button(month_list_frame,text=month_name[:3].upper(),
-                                command=choose_month,bg="#FFFFFF",fg="#222222",
-                                activebackground="#EAEAEA",activeforeground="#000000",
-                                relief="solid",bd=1,font=(APP_FONT,9,"bold"),
-                                width=5,padx=3,pady=3,cursor="hand2").grid(
-                                    row=idx//4,column=idx%4,padx=2,pady=2,sticky="nsew")
-                month_button.configure(command=toggle_months)
-                year_values=sorted(set(range(today.year-100,today.year+31))|{initial.year})
-                year_button=tk.Button(head,text=str(shown["year"]),bg="#FFFFFF",
-                    fg="#222222",activebackground="#FFFFFF",activeforeground="#000000",
-                    relief="flat",bd=0,highlightthickness=0,
-                    font=(APP_FONT,9,"bold"),width=7,cursor="hand2")
-                year_button.pack(side="right",padx=(4,0))
-                year_list_frame=tk.Frame(outer,bg="#FFFFFF")
-                year_canvas=tk.Canvas(year_list_frame,bg="#FFFFFF",highlightthickness=0,
-                                      width=250,height=150)
-                year_scroll=tk.Scrollbar(year_list_frame,orient="vertical",
-                                         command=year_canvas.yview)
-                year_grid=tk.Frame(year_canvas,bg="#FFFFFF")
-                year_grid.bind("<Configure>",lambda _e:year_canvas.configure(
-                    scrollregion=year_canvas.bbox("all")))
-                year_canvas.create_window((0,0),window=year_grid,anchor="nw")
-                year_canvas.configure(yscrollcommand=year_scroll.set)
-                year_canvas.pack(side="left",fill="both",expand=True)
-                year_scroll.pack(side="right",fill="y")
-                def populate_year_grid():
-                    for child in year_grid.winfo_children():child.destroy()
-                    for idx,yr in enumerate(reversed(year_values)):
-                        def choose_year(y=yr):
-                            shown["year"]=y
-                            year_button.configure(text=str(y))
-                            year_list_frame.pack_forget()
-                            render_days()
-                        tk.Button(year_grid,text=str(yr),command=choose_year,
-                            bg="#FFFFFF",fg="#222222",activebackground="#EAEAEA",
-                            activeforeground="#000000",relief="solid",bd=1,
-                            font=(APP_FONT,9),width=7,padx=2,pady=3,
-                            cursor="hand2").grid(row=idx//4,column=idx%4,
-                                                  padx=2,pady=2,sticky="nsew")
-                populate_year_grid()
-                def toggle_years():
-                    if year_list_frame.winfo_manager():year_list_frame.pack_forget()
-                    else:
-                        month_list_frame.pack_forget()
-                        year_list_frame.pack(fill="x",pady=(0,5))
-                        year_canvas.yview_moveto(0.0)
-                year_button.configure(command=toggle_years)
-                def change_month(delta):
-                    month=shown["month"]+delta
-                    year=shown["year"]
-                    if month<1:month=12;year-=1
-                    elif month>12:month=1;year+=1
-                    shown.update(year=year,month=month)
-                    render_days()
-                def nav_button(text,delta):
-                    b=tk.Button(head,text=text,command=lambda:change_month(delta),
-                        bg="#FFFFFF",fg="#000000",activebackground="#DCE8F5",
-                        activeforeground="#000000",relief="flat",bd=0,
-                        font=(APP_FONT,10,"bold"),width=3,cursor="hand2")
-                    b.pack(side="left")
-                nav_button("<", -1)
-                nav_button(">", 1)
-                weekdays=tk.Frame(outer,bg="#FFFFFF")
-                weekdays.pack(fill="x")
-                for name in ("MO","TU","WE","TH","FR","SA","SU"):
-                    tk.Label(weekdays,text=name,bg="#FFFFFF",fg="#666666",
-                             font=(APP_FONT,8,"bold"),width=4).pack(side="left",padx=1)
-                days_frame=tk.Frame(outer,bg="#FFFFFF")
-                days_frame.pack(fill="x",pady=(3,0))
-                def choose_day(day_num):
-                    chosen=date(shown["year"],shown["month"],day_num)
-                    value.set(chosen.strftime("%d-%m-%Y"))
+
+                cal=TkCalendar(outer,selectmode="day",year=initial.year,
+                    month=initial.month,day=initial.day,
+                    date_pattern="dd-mm-yyyy",locale="en_US",
+                    showweeknumbers=False,showothermonthdays=True,
+                    showothermonthdaysinweeks=True,firstweekday="monday",
+                    background="#FFFFFF",foreground="#000000",
+                    bordercolor="#D0D0D0",headersbackground="#F0F0F0",
+                    headersforeground="#222222",normalbackground="#FFFFFF",
+                    normalforeground="#000000",weekendbackground="#FFFFFF",
+                    weekendforeground="#000000",othermonthbackground="#FFFFFF",
+                    othermonthforeground="#999999",selectbackground="#DCE8F5",
+                    selectforeground="#000000",font=(APP_FONT,9),
+                    tooltipforeground="#000000",tooltipbackground="#FFFFFF")
+                cal.pack(fill="both",expand=True)
+
+                def choose_date(_event=None):
+                    selected=cal.selection_get()
+                    if selected is None:return
+                    value.set(selected.strftime("%d-%m-%Y"))
                     close_calendar()
                     entry.focus_set()
-                def choose_waiting_for_ticket():
+                cal.bind("<<CalendarSelected>>",choose_date)
+
+                if label=="TICKET DATE":
+                    waiting=tk.Button(outer,text="WAITING FOR TICKET",
+                        command=lambda:choose_waiting(),bg="#FFFFFF",fg="#000000",
+                        activebackground="#EAEAEA",activeforeground="#000000",
+                        relief="solid",bd=1,font=(APP_FONT,9,"bold"),
+                        cursor="hand2")
+                    waiting.pack(fill="x",pady=(7,0))
+
+                def choose_waiting():
                     value.set("WAITING FOR TICKET")
                     close_calendar()
                     entry.focus_set()
-                def render_days():
-                    month_button.configure(text=calendar.month_name[shown["month"]].upper())
-                    year_button.configure(text=str(shown["year"]))
-                    for child in days_frame.winfo_children():child.destroy()
-                    weeks=calendar.monthcalendar(shown["year"],shown["month"])
-                    for row_idx,week in enumerate(weeks):
-                        row=tk.Frame(days_frame,bg="#FFFFFF")
-                        row.pack(fill="x")
-                        for col_idx,day_num in enumerate(week):
-                            if day_num:
-                                current=(shown["year"],shown["month"],day_num)==(
-                                    today.year,today.month,today.day)
-                                selected=parsed is not None and (shown["year"],shown["month"],day_num)==(
-                                    parsed.year,parsed.month,parsed.day)
-                                bg="#DCE8F5" if selected else ("#EEEEEE" if current else "#FFFFFF")
-                                b=tk.Button(row,text=str(day_num),width=4,
-                                    command=lambda d=day_num:choose_day(d),
-                                    bg=bg,fg="#000000",activebackground="#DCE8F5",
-                                    activeforeground="#000000",relief="flat",bd=0,
-                                    font=(APP_FONT,9),cursor="hand2")
-                            else:
-                                b=tk.Label(row,text="",width=4,bg="#FFFFFF")
-                            b.pack(side="left",padx=1,pady=1)
-                render_days()
-                waiting_button=tk.Button(outer,text="WAITING FOR TICKET",
-                    command=choose_waiting_for_ticket,bg="#FFFFFF",fg="#000000",
-                    activebackground="#DCE8F5",activeforeground="#000000",
-                    relief="solid",bd=1,font=(APP_FONT,9,"bold"),cursor="hand2")
-                if label=="TICKET DATE":waiting_button.pack(fill="x",pady=(7,0))
+
                 def close_calendar():
                     try:
                         if pop.winfo_exists():pop.destroy()
                     except tk.TclError:pass
                     if active_form_popup["window"] is pop:active_form_popup["window"]=None
                     if popup_ref["window"] is pop:popup_ref["window"]=None
+
                 pop.protocol("WM_DELETE_WINDOW",close_calendar)
                 pop.bind("<Escape>",lambda _e:close_calendar())
                 pop.bind("<Destroy>",lambda _e: (
@@ -3651,13 +3561,14 @@ class App(tk.Tk):
                 y=max(owner_top+6,min(y,owner_bottom-pop_h-6))
                 pop.geometry(f"{pop_w}x{pop_h}+{x}+{y}")
                 pop.focus_force()
+
             arrow=tk.Button(shell,text="▾",command=open_calendar,bg="#FFFFFF",
                             fg="#000000",activebackground="#DCE8F5",
                             activeforeground="#000000",relief="flat",bd=0,
                             font=(APP_FONT,10,"bold"),width=3,cursor="hand2")
             arrow.pack(side="right",fill="y")
-            if use_pack: shell.pack(**layout_options)
-            elif layout_options: shell.grid(**layout_options)
+            if use_pack:shell.pack(**layout_options)
+            elif layout_options:shell.grid(**layout_options)
             return shell
 
         def make_field_input(parent,label,value,**layout_options):
