@@ -2762,12 +2762,20 @@ class App(tk.Tk):
                          side="left",fill="x",expand=True)
             shown=value if value else "—"
             value_color="#FFFFFF"
-            if label=="WORKER STATUS":
+            if label=="IMMIGRATION STATUS":
+                immigration_for_color=value_for("IMMIGRATION STATUS").strip().upper()
+                if immigration_for_color in ("NOT REQUIRED","APPROVED"):
+                    value_color="#35C759"
+                elif immigration_for_color=="REJECTED":
+                    value_color="#FF3B30"
+            elif label=="WORKER STATUS":
                 status_for_color=value_for("STATUS","WORKER STATUS","WORK STATUS").strip().upper()
                 if status_for_color=="ACTIVE":
                     value_color="#35C759"
                 elif status_for_color=="RUNAWAY":
                     value_color="#FFD54A"
+                elif status_for_color=="CANCELLED":
+                    value_color="#FF3B30"
             elif label=="6 MONTH MILE STONE" and milestone_reached:
                 value_color="#35C759"
             value_label=tk.Label(card,text=shown,bg="#080808",fg=value_color,
