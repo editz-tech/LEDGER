@@ -3471,8 +3471,12 @@ class App(tk.Tk):
                 rows=tk.Frame(canvas,bg="#FFFFFF")
                 rows.bind("<Configure>",lambda _e:canvas.configure(
                     scrollregion=canvas.bbox("all")))
-                canvas.create_window((0,0),window=rows,anchor="nw")
+                rows_window=canvas.create_window((0,0),window=rows,anchor="nw")
                 canvas.configure(yscrollcommand=scrollbar.set)
+                # Stretch the options area to the full popup width so the
+                # delete-bin controls form a neat column at the far right.
+                canvas.bind("<Configure>",lambda event:
+                    canvas.itemconfigure(rows_window,width=event.width))
                 canvas.pack(side="left",fill="both",expand=True)
                 if len(choices)*row_height+4>260:
                     scrollbar.pack(side="right",fill="y")
