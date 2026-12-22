@@ -3494,10 +3494,10 @@ class App(tk.Tk):
                             if not readonly:entry.focus_set()
                         pick.bind("<ButtonRelease-1>",choose)
                         if has_delete:
-                            delete_btn=tk.Button(row,text="●",bg=row["bg"],fg="#F05A28",
+                            delete_btn=tk.Button(row,text="🗑",bg=row["bg"],fg="#F05A28",
                                 activebackground=row["bg"],activeforeground="#D94318",
                                 relief="flat",bd=0,highlightthickness=0,
-                                font=(APP_FONT,10,"bold"),width=3,cursor="hand2",
+                                font=("Segoe UI Symbol",9),width=3,cursor="hand2",
                                 command=lambda item=choice:remove_choice(item))
                             delete_btn.pack(side="right",fill="y",padx=(0,3))
                 def remove_choice(item):
