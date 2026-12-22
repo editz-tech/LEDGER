@@ -3496,23 +3496,23 @@ class App(tk.Tk):
                         if has_delete:
                             # Draw a true monochrome black trash-bin icon;
                             # avoid emoji fonts that render as coloured symbols.
-                            delete_btn=tk.Canvas(row,width=28,height=28,
+                            delete_btn=tk.Canvas(row,width=20,height=22,
                                 bg=row["bg"],highlightthickness=0,bd=0,
                                 cursor="hand2")
-                            delete_btn.pack(side="right",fill="y",padx=(0,3))
+                            delete_btn.pack(side="right",fill="y",padx=(0,2))
                             bin_color="#000000"
-                            delete_btn.create_rectangle(9,9,19,23,
-                                outline=bin_color,fill="",width=1.8)
-                            delete_btn.create_line(7,7,21,7,
-                                fill=bin_color,width=1.8)
-                            delete_btn.create_line(11,5,17,5,
-                                fill=bin_color,width=1.8)
-                            delete_btn.create_line(11,12,11,20,
-                                fill=bin_color,width=1.2)
-                            delete_btn.create_line(14,12,14,20,
-                                fill=bin_color,width=1.2)
-                            delete_btn.create_line(17,12,17,20,
-                                fill=bin_color,width=1.2)
+                            delete_btn.create_rectangle(7,8,13,17,
+                                outline=bin_color,fill="",width=1.1)
+                            delete_btn.create_line(6,6,14,6,
+                                fill=bin_color,width=1.1)
+                            delete_btn.create_line(8,4,12,4,
+                                fill=bin_color,width=1.1)
+                            delete_btn.create_line(9,10,9,15,
+                                fill=bin_color,width=0.8)
+                            delete_btn.create_line(10,10,10,15,
+                                fill=bin_color,width=0.8)
+                            delete_btn.create_line(12,10,12,15,
+                                fill=bin_color,width=0.8)
                             delete_btn.bind("<ButtonRelease-1>",
                                 lambda _event,item=choice:remove_choice(item))
                 def remove_choice(item):
