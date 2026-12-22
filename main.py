@@ -3760,7 +3760,7 @@ class App(tk.Tk):
         ticket_panel.pack(fill="x")
         for ticket_col in range(4):
             ticket_panel.grid_columnconfigure(ticket_col, weight=1, uniform="ticket_fields")
-        time_mode_var = tk.StringVar(value="24H")
+        time_mode_var = tk.StringVar(value="12H")
         for col, (field_name, label) in enumerate((
             ("TICKET DATE","DATE"),("TICKET TIME","TIME"),
             ("AIRPORT","AIRPORT"),("TERMINAL","TERMINAL NO.")
@@ -3793,7 +3793,7 @@ class App(tk.Tk):
                                     values=("AM", "PM", "24H"), state="readonly",
                                     width=7, style="WorkerTime.TCombobox")
                 mode.pack(side="left", padx=(4,0), ipady=2)
-                mode.set("24H")
+                mode.set("12H")
                 mode.bind("<Button-1>",lambda _e:close_active_form_popup(),add="+")
             elif field_name=="TICKET DATE":
                 make_date_input(cell,"TICKET DATE",value,pack=True,fill="x")
