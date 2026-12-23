@@ -2770,11 +2770,25 @@ class App(tk.Tk):
                      font=("Segoe UI",7,"bold"),anchor="w").pack(
                          side="left",fill="x",expand=True)
             shown=value if value else "—"
-            option_value=str(value).split(" | ")[0]
-            value_color=dashboard_option_colors.get(label,{}).get(option_value,"#FFFFFF")
-            # White is deliberately black inside white Edit controls for
-            # readability; the dark CORE/Dashboard card retains true white.
-            has_custom_option_color=bool(dashboard_option_colors.get(label,{}).get(option_value))
+            option_value=str(value).split(" | ")[0].strip()
+            # Match saved popup labels/options without case or whitespace
+            # differences, so a custom colour cannot accidentally fall back.
+            option_map=next((v for k,v in dashboard_option_colors.items()
+                             if str(k).strip().casefold()==str(label).strip().casefold()),{})
+            custom_color=next((v for k,v in option_map.items()
+                               if str(k).strip().casefold()==option_value.casefold()),None) if isinstance(option_map,dict) else None
+            value_color=custom_color or "#FFFFFF"
+            has_custom_option_color=bool(custom_color)
+            # CORE cards use a near-black background. Never render a dark
+            # custom text colour there; keep the value readable instead.
+            try:
+                color_text=str(value_color).lstrip("#")
+                red,green,blue=(int(color_text[i:i+2],16) for i in (0,2,4))
+                luminance=(0.2126*red+0.7152*green+0.0722*blue)
+                if luminance < 90:
+                    value_color="#FFFFFF"
+            except (TypeError,ValueError):
+                value_color="#FFFFFF"
             if not has_custom_option_color and label=="IMMIGRATION STATUS":
                 immigration_for_color=value_for("IMMIGRATION STATUS").strip().upper()
                 if immigration_for_color in ("NOT REQUIRED","APPROVED"):
