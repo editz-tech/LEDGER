@@ -3315,6 +3315,40 @@ class App(tk.Tk):
         outer = tk.Frame(win, bg="#000000", padx=8, pady=8)
         outer.pack(fill="both", expand=True)
         vars = {}
+        # User-selectable foreground color for editable values and popup choices.
+        color_row=self.c.execute("SELECT value FROM settings WHERE key='worker_details_text_color'").fetchone()
+        initial_text_color=(color_row["value"] if color_row and color_row["value"] else "#000000")
+        form_text_color=tk.StringVar(value=initial_text_color)
+        form_text_colors=("#000000","#008000","#E00000","#C49A00",
+                          "#0066CC","#7A35A8","#E87500","#FFFFFF")
+        def apply_form_text_color(color):
+            form_text_color.set(color)
+            self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                           ("worker_details_text_color",color))
+            self.c.commit()
+            time_style=ttk.Style(win)
+            time_style.configure("WorkerTime.TCombobox",foreground=color,
+                                 fieldbackground="#FFFFFF",background="#FFFFFF",
+                                 arrowcolor="#000000")
+            time_style.map("WorkerTime.TCombobox",
+                           foreground=[("readonly",color)],
+                           fieldbackground=[("readonly","#FFFFFF")],
+                           selectforeground=[("readonly",color)],
+                           selectbackground=[("readonly","#FFFFFF")])
+            close_active_form_popup()
+            def recolor(widget):
+                cls=widget.winfo_class()
+                try:
+                    if cls in ("Entry","TEntry","Combobox"):
+                        widget.configure(fg=color)
+                    if cls in ("Entry","TEntry"):
+                        widget.configure(insertbackground=color)
+                    if cls=="Button" and widget.cget("text")=="WAITING FOR TICKET":
+                        widget.configure(fg=color,activeforeground=color)
+                except (tk.TclError,TypeError):pass
+                for child in widget.winfo_children():
+                    recolor(child)
+            recolor(win)
         # All Worker Details popups share one owner so only one can be open.
         active_form_popup={"window":None}
         def close_active_form_popup():
@@ -3422,8 +3456,8 @@ class App(tk.Tk):
         def make_custom_dropdown(parent,label,variable,values,readonly=False):
             shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#AFAFAF",
                            highlightthickness=1,bd=0)
-            entry=tk.Entry(shell,textvariable=variable,bg="#FFFFFF",fg="#000000",
-                           insertbackground="#000000",selectforeground="#000000",
+            entry=tk.Entry(shell,textvariable=variable,bg="#FFFFFF",fg=form_text_color.get(),
+                           insertbackground=form_text_color.get(),selectforeground=form_text_color.get(),
                            selectbackground="#DCE8F5",relief="flat",bd=0,
                            font=(APP_FONT,10),state=("readonly" if readonly else "normal"))
             entry.pack(side="left",fill="both",expand=True,ipady=5,padx=(5,0))
@@ -3494,7 +3528,7 @@ class App(tk.Tk):
                     for choice in list(values() if callable(values) else values):
                         row=tk.Frame(rows,bg="#DCE8F5" if str(choice).casefold()==current else "#FFFFFF")
                         row.pack(fill="x")
-                        pick=tk.Label(row,text=str(choice),bg=row["bg"],fg="#000000",
+                        pick=tk.Label(row,text=str(choice),bg=row["bg"],fg=form_text_color.get(),
                                       anchor="w",font=(APP_FONT,10),padx=5,pady=5,
                                       cursor="hand2")
                         pick.pack(side="left",fill="x",expand=True)
@@ -3547,8 +3581,8 @@ class App(tk.Tk):
             use_pack=layout_options.pop("pack",False)
             shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#BDBDBD",
                            highlightthickness=1,bd=0)
-            entry=tk.Entry(shell,textvariable=value,bg="#FFFFFF",fg="#000000",
-                           insertbackground="#000000",selectforeground="#000000",
+            entry=tk.Entry(shell,textvariable=value,bg="#FFFFFF",fg=form_text_color.get(),
+                           insertbackground=form_text_color.get(),selectforeground=form_text_color.get(),
                            selectbackground="#DCE8F5",relief="flat",bd=0,
                            font=(APP_FONT,10))
             entry.pack(side="left",fill="x",expand=True,ipady=6,padx=(5,2))
@@ -3573,14 +3607,14 @@ class App(tk.Tk):
                     date_pattern="dd-mm-yyyy",locale="en_US",
                     showweeknumbers=False,showothermonthdays=True,
                     showothermonthdaysinweeks=True,firstweekday="monday",
-                    background="#FFFFFF",foreground="#000000",
+                    background="#FFFFFF",foreground=form_text_color.get(),
                     bordercolor="#D0D0D0",headersbackground="#F0F0F0",
-                    headersforeground="#222222",normalbackground="#FFFFFF",
-                    normalforeground="#000000",weekendbackground="#FFFFFF",
-                    weekendforeground="#000000",othermonthbackground="#FFFFFF",
-                    othermonthforeground="#999999",selectbackground="#DCE8F5",
-                    selectforeground="#000000",font=(APP_FONT,9),
-                    tooltipforeground="#000000",tooltipbackground="#FFFFFF")
+                    headersforeground=form_text_color.get(),normalbackground="#FFFFFF",
+                    normalforeground=form_text_color.get(),weekendbackground="#FFFFFF",
+                    weekendforeground=form_text_color.get(),othermonthbackground="#FFFFFF",
+                    othermonthforeground=form_text_color.get(),selectbackground="#DCE8F5",
+                    selectforeground=form_text_color.get(),font=(APP_FONT,9),
+                    tooltipforeground=form_text_color.get(),tooltipbackground="#FFFFFF")
                 cal.pack(fill="both",expand=True)
 
                 outside_click_binding={"id":None}
@@ -3630,8 +3664,8 @@ class App(tk.Tk):
                 cal.bind("<Escape>",lambda _e:close_calendar(),add="+")
                 if label=="TICKET DATE":
                     waiting=tk.Button(pop,text="WAITING FOR TICKET",
-                        command=choose_waiting,bg="#FFFFFF",fg="#000000",
-                        activebackground="#EAEAEA",activeforeground="#000000",
+                        command=choose_waiting,bg="#FFFFFF",fg=form_text_color.get(),
+                        activebackground="#EAEAEA",activeforeground=form_text_color.get(),
                         relief="solid",bd=1,font=(APP_FONT,9,"bold"),
                         cursor="hand2")
                     waiting.pack(fill="x",pady=(7,0))
@@ -3670,8 +3704,8 @@ class App(tk.Tk):
             elif label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
                 widget=make_date_input(parent,label,value)
             else:
-                widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg="#000000",
-                                insertbackground="#000000",selectforeground="#000000",
+                widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg=form_text_color.get(),
+                                insertbackground=form_text_color.get(),selectforeground=form_text_color.get(),
                                 selectbackground="#DCE8F5",relief="solid",bd=1,
                                 highlightthickness=1,highlightbackground="#BDBDBD",
                                 font=(APP_FONT,10))
@@ -3759,10 +3793,19 @@ class App(tk.Tk):
                            highlightthickness=1, padx=10, pady=7)
             bar.pack(fill="x", pady=(8,0))
             tk.Label(bar, text=title, bg=header_bg, fg="#FFFFFF",
-                     font=(APP_FONT, 12, "bold"), anchor="w").pack(fill="x")
+                     font=(APP_FONT, 12, "bold"), anchor="w").pack(side="left")
             return bar
 
-        add_section_header(outer, "TICKET DETAILS")
+        ticket_header=add_section_header(outer, "TICKET DETAILS")
+        palette=tk.Frame(ticket_header,bg=header_bg)
+        palette.pack(side="right",anchor="e")
+        for swatch in form_text_colors:
+            tk.Button(palette,text="",bg=swatch,activebackground=swatch,
+                      relief="solid",bd=1,highlightthickness=1,
+                      highlightbackground="#777777",width=2,height=1,
+                      cursor="hand2",
+                      command=lambda color=swatch:apply_form_text_color(color)
+                      ).pack(side="left",padx=3)
         ticket_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
                                 highlightthickness=1, padx=5, pady=5)
         ticket_panel.pack(fill="x")
@@ -3789,13 +3832,13 @@ class App(tk.Tk):
                          highlightthickness=1, highlightbackground="#BDBDBD",
                          font=(APP_FONT, 10)).pack(side="left", fill="x", expand=True, ipady=6)
                 time_style = ttk.Style(win)
-                time_style.configure("WorkerTime.TCombobox", foreground="#000000",
+                time_style.configure("WorkerTime.TCombobox", foreground=form_text_color.get(),
                                       fieldbackground="#FFFFFF", background="#FFFFFF",
                                       arrowcolor="#000000")
                 time_style.map("WorkerTime.TCombobox",
-                               foreground=[("readonly", "#000000")],
+                               foreground=[("readonly", form_text_color.get())],
                                fieldbackground=[("readonly", "#FFFFFF")],
-                               selectforeground=[("readonly", "#000000")],
+                               selectforeground=[("readonly", form_text_color.get())],
                                selectbackground=[("readonly", "#FFFFFF")])
                 mode = ttk.Combobox(time_line, textvariable=time_mode_var,
                                     values=("AM", "PM", "24H"), state="readonly",
