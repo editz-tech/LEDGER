@@ -2657,6 +2657,8 @@ class App(tk.Tk):
         if worker_id is not None:
             exists=self.c.execute("SELECT 1 FROM workers WHERE id=? AND archived=0",(worker_id,)).fetchone()
             if not exists:worker_id=None
+        color_row=self.c.execute("SELECT value FROM settings WHERE key=?",("worker_details_text_color",)).fetchone()
+        selected_value_color=(color_row["value"] if color_row and color_row["value"] else "#FFFFFF")
         field_rows_all=field_rows(self.c)
         fields_by_name={str(field["name"]).strip().upper():field["id"] for field in field_rows_all}
         def value_for(*names):
@@ -2761,7 +2763,7 @@ class App(tk.Tk):
                      font=("Segoe UI",7,"bold"),anchor="w").pack(
                          side="left",fill="x",expand=True)
             shown=value if value else "—"
-            value_color="#FFFFFF"
+            value_color=selected_value_color
             if label=="IMMIGRATION STATUS":
                 immigration_for_color=value_for("IMMIGRATION STATUS").strip().upper()
                 if immigration_for_color in ("NOT REQUIRED","APPROVED"):
@@ -3319,6 +3321,10 @@ class App(tk.Tk):
         color_row=self.c.execute("SELECT value FROM settings WHERE key='worker_details_text_color'").fetchone()
         initial_text_color=(color_row["value"] if color_row and color_row["value"] else "#000000")
         form_text_color=tk.StringVar(value=initial_text_color)
+        form_value_widgets=[]
+        def register_form_value_widget(widget):
+            form_value_widgets.append(widget)
+            return widget
         form_text_colors=("#000000","#008000","#E00000","#C49A00",
                           "#0066CC","#7A35A8","#E87500","#FFFFFF")
         def apply_form_text_color(color):
@@ -3326,6 +3332,16 @@ class App(tk.Tk):
             self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                            ("worker_details_text_color",color))
             self.c.commit()
+            # Recolor only editable value controls. Labels, headings, buttons,
+            # icons and the rest of the LEDGER interface retain their defaults.
+            for widget in list(form_value_widgets):
+                try:
+                    cls=widget.winfo_class()
+                    if cls in ("Entry","TEntry","Combobox"):
+                        widget.configure(fg=color) if cls in ("Entry","TEntry") else None
+                        if cls in ("Entry","TEntry"):
+                            widget.configure(insertbackground=color,selectforeground=color)
+                except (tk.TclError,TypeError):pass
             time_style=ttk.Style(win)
             time_style.configure("WorkerTime.TCombobox",foreground=color,
                                  fieldbackground="#FFFFFF",background="#FFFFFF",
@@ -3336,19 +3352,6 @@ class App(tk.Tk):
                            selectforeground=[("readonly",color)],
                            selectbackground=[("readonly","#FFFFFF")])
             close_active_form_popup()
-            def recolor(widget):
-                cls=widget.winfo_class()
-                try:
-                    if cls in ("Entry","TEntry","Combobox"):
-                        widget.configure(fg=color)
-                    if cls in ("Entry","TEntry"):
-                        widget.configure(insertbackground=color)
-                    if cls=="Button" and widget.cget("text")=="WAITING FOR TICKET":
-                        widget.configure(fg=color,activeforeground=color)
-                except (tk.TclError,TypeError):pass
-                for child in widget.winfo_children():
-                    recolor(child)
-            recolor(win)
         # All Worker Details popups share one owner so only one can be open.
         active_form_popup={"window":None}
         def close_active_form_popup():
@@ -3461,6 +3464,7 @@ class App(tk.Tk):
                            selectbackground="#DCE8F5",relief="flat",bd=0,
                            font=(APP_FONT,10),state=("readonly" if readonly else "normal"))
             entry.pack(side="left",fill="both",expand=True,ipady=5,padx=(5,0))
+            register_form_value_widget(entry)
             arrow=tk.Button(shell,text="▾",bg="#FFFFFF",fg="#000000",
                             activebackground="#E8E8E8",activeforeground="#000000",
                             relief="flat",bd=0,highlightthickness=0,
@@ -3586,6 +3590,7 @@ class App(tk.Tk):
                            selectbackground="#DCE8F5",relief="flat",bd=0,
                            font=(APP_FONT,10))
             entry.pack(side="left",fill="x",expand=True,ipady=6,padx=(5,2))
+            register_form_value_widget(entry)
             popup_ref={"window":None}
 
             def open_calendar():
@@ -3704,11 +3709,11 @@ class App(tk.Tk):
             elif label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
                 widget=make_date_input(parent,label,value)
             else:
-                widget=tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg=form_text_color.get(),
+                widget=register_form_value_widget(tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg=form_text_color.get(),
                                 insertbackground=form_text_color.get(),selectforeground=form_text_color.get(),
                                 selectbackground="#DCE8F5",relief="solid",bd=1,
                                 highlightthickness=1,highlightbackground="#BDBDBD",
-                                font=(APP_FONT,10))
+                                font=(APP_FONT,10)))
             (widget.pack if use_pack else widget.grid)(**layout_options)
             if label in option_defaults:
                 def remember(_event=None,field_label=label,variable=value):
@@ -3827,10 +3832,11 @@ class App(tk.Tk):
             if field_name == "TICKET TIME":
                 time_line = tk.Frame(cell, bg=panel_bg)
                 time_line.pack(fill="x")
-                tk.Entry(time_line, textvariable=value, bg="#FFFFFF", fg="#000000",
-                         insertbackground="#000000", relief="solid", bd=1,
+                time_entry=register_form_value_widget(tk.Entry(time_line, textvariable=value, bg="#FFFFFF", fg=form_text_color.get(),
+                         insertbackground=form_text_color.get(), selectforeground=form_text_color.get(), relief="solid", bd=1,
                          highlightthickness=1, highlightbackground="#BDBDBD",
-                         font=(APP_FONT, 10)).pack(side="left", fill="x", expand=True, ipady=6)
+                         font=(APP_FONT, 10)))
+                time_entry.pack(side="left", fill="x", expand=True, ipady=6)
                 time_style = ttk.Style(win)
                 time_style.configure("WorkerTime.TCombobox", foreground=form_text_color.get(),
                                       fieldbackground="#FFFFFF", background="#FFFFFF",
@@ -3840,9 +3846,9 @@ class App(tk.Tk):
                                fieldbackground=[("readonly", "#FFFFFF")],
                                selectforeground=[("readonly", form_text_color.get())],
                                selectbackground=[("readonly", "#FFFFFF")])
-                mode = ttk.Combobox(time_line, textvariable=time_mode_var,
+                mode = register_form_value_widget(ttk.Combobox(time_line, textvariable=time_mode_var,
                                     values=("AM", "PM", "24H"), state="readonly",
-                                    width=7, style="WorkerTime.TCombobox")
+                                    width=7, style="WorkerTime.TCombobox"))
                 mode.pack(side="left", padx=(4,0), ipady=2)
                 mode.set("12H")
                 mode.bind("<Button-1>",lambda _e:close_active_form_popup(),add="+")
