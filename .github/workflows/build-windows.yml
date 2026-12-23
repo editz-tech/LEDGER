@@ -111,7 +111,7 @@ jobs:
       # The binary remains unsigned; Chrome/Safe Browsing still makes its own
       # decision about the file.
       - name: Publish direct unsigned portable download
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-portable]'))
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
