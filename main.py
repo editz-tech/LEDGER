@@ -3336,8 +3336,11 @@ class App(tk.Tk):
         except (TypeError,ValueError,json.JSONDecodeError):
             option_text_colors={}
         active_option_color=tk.StringVar(value="#000000")
+        form_text_color=tk.StringVar(value="#000000")
+        def register_form_value_widget(widget):return widget
         def option_color(label,item):
-            return option_text_colors.get(str(label),{}).get(str(item),"#000000")
+            color=option_text_colors.get(str(label),{}).get(str(item),"#000000")
+            return "#000000" if str(color).upper()=="#FFFFFF" else color
         def save_option_color(label,item,color):
             option_text_colors.setdefault(str(label),{})[str(item)]=color
             self.c.execute(
@@ -3455,7 +3458,7 @@ class App(tk.Tk):
         def make_custom_dropdown(parent,label,variable,values,readonly=False):
             shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#AFAFAF",
                            highlightthickness=1,bd=0)
-            entry=tk.Entry(shell,textvariable=variable,bg="#FFFFFF",fg=form_text_color.get(),
+            entry=tk.Entry(shell,textvariable=variable,bg="#FFFFFF",fg="#000000",
                            insertbackground=form_text_color.get(),selectforeground=form_text_color.get(),
                            selectbackground="#DCE8F5",relief="flat",bd=0,
                            font=(APP_FONT,10),state=("readonly" if readonly else "normal"))
