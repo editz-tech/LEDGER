@@ -2718,6 +2718,7 @@ class App(tk.Tk):
             ("PASSPORT EXPIRY DATE",passport_expiry_display),
             ("NATIONALITY",value_for("NATIONALITY","NAT")),
             ("CATEGORY",value_for("CATEGORY","CAT")),
+            ("AGENT",value_for("AGENT")),
             ("RESUME SUBMISSION DATE",resume_submission),
             ("COMPANY NAME",value_for("COMPANY NAME","COMPANY")),
             ("MOL SIGNED DATE",mol_signed),
@@ -2729,12 +2730,13 @@ class App(tk.Tk):
             ("WORKER STATUS",worker_status_display(value_for("STATUS","WORKER STATUS","WORK STATUS"), joining, worker_id, self.c)),
             ("6 MONTH MILE STONE",milestone),
         ]
-        for column in range(8):
+        # Nine columns keep all 17 dashboard cards visible in two compact rows.
+        for column in range(9):
             cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
         for row in range(2):
             cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
         for index,(label,value) in enumerate(details):
-            row,column=divmod(index,8)
+            row,column=divmod(index,9)
             card=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",
                           highlightthickness=1,bd=0)
             card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
@@ -2747,6 +2749,7 @@ class App(tk.Tk):
                 "PASSPORT EXPIRY DATE": "◷",
                 "NATIONALITY": "⚑",
                 "CATEGORY": "▦",
+                "AGENT": "♟",
                 "RESUME SUBMISSION DATE": "▧",
                 "COMPANY NAME": "▥",
                 "MOL SIGNED DATE": "✓",
@@ -3290,6 +3293,8 @@ class App(tk.Tk):
             ("NATIONALITY", "NAT"),
             ("CATEGORY", "CATEGORY"),
             ("AGENT", "AGENT"),
+            ("RESUME SUBMISSION DATE", "RESUME SUBMISSION DATE"),
+            ("MOL SIGNED DATE", "MOL SIGNED DATE"),
             ("IMMIGRATION STATUS", "IMMIGRATION STATUS"),
             ("E-VISA STATUS", "E-VISA STATUS"),
             ("COMPANY NAME", "COMPANY"),
@@ -3307,7 +3312,7 @@ class App(tk.Tk):
                 pos = len(field_rows(self.c))
                 cur = self.c.execute(
                     "INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,1)",
-                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE") else "text", pos)
+                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "RESUME SUBMISSION DATE", "MOL SIGNED DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE") else "text", pos)
                 )
                 existing[db_name] = self.c.execute(
                     "SELECT * FROM fields WHERE id=?", (cur.lastrowid,)
