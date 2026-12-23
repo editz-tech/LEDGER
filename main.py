@@ -2771,13 +2771,14 @@ class App(tk.Tk):
             value_color=dashboard_option_colors.get(label,{}).get(option_value,"#FFFFFF")
             # White is deliberately black inside white Edit controls for
             # readability; the dark CORE/Dashboard card retains true white.
-            if label=="IMMIGRATION STATUS":
+            has_custom_option_color=bool(dashboard_option_colors.get(label,{}).get(option_value))
+            if not has_custom_option_color and label=="IMMIGRATION STATUS":
                 immigration_for_color=value_for("IMMIGRATION STATUS").strip().upper()
                 if immigration_for_color in ("NOT REQUIRED","APPROVED"):
                     value_color="#35C759"
                 elif immigration_for_color=="REJECTED":
                     value_color="#FF3B30"
-            elif label=="WORKER STATUS":
+            elif not has_custom_option_color and label=="WORKER STATUS":
                 status_for_color=value_for("STATUS","WORKER STATUS","WORK STATUS").strip().upper()
                 if status_for_color=="ACTIVE":
                     value_color="#35C759"
