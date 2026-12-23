@@ -2657,8 +2657,12 @@ class App(tk.Tk):
         if worker_id is not None:
             exists=self.c.execute("SELECT 1 FROM workers WHERE id=? AND archived=0",(worker_id,)).fetchone()
             if not exists:worker_id=None
-        color_row=self.c.execute("SELECT value FROM settings WHERE key=?",("worker_details_text_color",)).fetchone()
-        selected_value_color=(color_row["value"] if color_row and color_row["value"] else "#FFFFFF")
+        option_color_row=self.c.execute("SELECT value FROM settings WHERE key='worker_details_option_text_colors'").fetchone()
+        try:
+            dashboard_option_colors=json.loads(option_color_row["value"]) if option_color_row else {}
+            if not isinstance(dashboard_option_colors,dict):dashboard_option_colors={}
+        except (TypeError,ValueError,json.JSONDecodeError):
+            dashboard_option_colors={}
         field_rows_all=field_rows(self.c)
         fields_by_name={str(field["name"]).strip().upper():field["id"] for field in field_rows_all}
         def value_for(*names):
@@ -2763,7 +2767,10 @@ class App(tk.Tk):
                      font=("Segoe UI",7,"bold"),anchor="w").pack(
                          side="left",fill="x",expand=True)
             shown=value if value else "—"
-            value_color=selected_value_color
+            option_value=str(value).split(" | ")[0]
+            value_color=dashboard_option_colors.get(label,{}).get(option_value,"#FFFFFF")
+            # White is deliberately black inside white Edit controls for
+            # readability; the dark CORE/Dashboard card retains true white.
             if label=="IMMIGRATION STATUS":
                 immigration_for_color=value_for("IMMIGRATION STATUS").strip().upper()
                 if immigration_for_color in ("NOT REQUIRED","APPROVED"):
@@ -3317,41 +3324,30 @@ class App(tk.Tk):
         outer = tk.Frame(win, bg="#000000", padx=8, pady=8)
         outer.pack(fill="both", expand=True)
         vars = {}
-        # User-selectable foreground color for editable values and popup choices.
-        color_row=self.c.execute("SELECT value FROM settings WHERE key='worker_details_text_color'").fetchone()
-        initial_text_color=(color_row["value"] if color_row and color_row["value"] else "#000000")
-        form_text_color=tk.StringVar(value=initial_text_color)
-        form_value_widgets=[]
-        def register_form_value_widget(widget):
-            form_value_widgets.append(widget)
-            return widget
+        # Per-option text colours. A swatch selects the colour brush;
+        # clicking a popup option applies it only to that option.
         form_text_colors=("#000000","#008000","#E00000","#C49A00",
                           "#0066CC","#7A35A8","#E87500","#FFFFFF")
-        def apply_form_text_color(color):
-            form_text_color.set(color)
-            self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                           ("worker_details_text_color",color))
+        option_color_row=self.c.execute(
+            "SELECT value FROM settings WHERE key='worker_details_option_text_colors'").fetchone()
+        try:
+            option_text_colors=json.loads(option_color_row["value"]) if option_color_row else {}
+            if not isinstance(option_text_colors,dict):option_text_colors={}
+        except (TypeError,ValueError,json.JSONDecodeError):
+            option_text_colors={}
+        active_option_color=tk.StringVar(value="#000000")
+        def option_color(label,item):
+            return option_text_colors.get(str(label),{}).get(str(item),"#000000")
+        def save_option_color(label,item,color):
+            option_text_colors.setdefault(str(label),{})[str(item)]=color
+            self.c.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("worker_details_option_text_colors",json.dumps(option_text_colors,ensure_ascii=False)))
             self.c.commit()
-            # Recolor only editable value controls. Labels, headings, buttons,
-            # icons and the rest of the LEDGER interface retain their defaults.
-            for widget in list(form_value_widgets):
-                try:
-                    cls=widget.winfo_class()
-                    if cls in ("Entry","TEntry","Combobox"):
-                        widget.configure(fg=color) if cls in ("Entry","TEntry") else None
-                        if cls in ("Entry","TEntry"):
-                            widget.configure(insertbackground=color,selectforeground=color)
-                except (tk.TclError,TypeError):pass
-            time_style=ttk.Style(win)
-            time_style.configure("WorkerTime.TCombobox",foreground=color,
-                                 fieldbackground="#FFFFFF",background="#FFFFFF",
-                                 arrowcolor="#000000")
-            time_style.map("WorkerTime.TCombobox",
-                           foreground=[("readonly",color)],
-                           fieldbackground=[("readonly","#FFFFFF")],
-                           selectforeground=[("readonly",color)],
-                           selectbackground=[("readonly","#FFFFFF")])
-            close_active_form_popup()
+        def apply_form_text_color(color):
+            # Do not recolour the form globally. The chosen swatch is applied
+            # only when the user next clicks a particular popup option.
+            active_option_color.set(color)
         # All Worker Details popups share one owner so only one can be open.
         active_form_popup={"window":None}
         def close_active_form_popup():
@@ -3532,14 +3528,22 @@ class App(tk.Tk):
                     for choice in list(values() if callable(values) else values):
                         row=tk.Frame(rows,bg="#DCE8F5" if str(choice).casefold()==current else "#FFFFFF")
                         row.pack(fill="x")
-                        pick=tk.Label(row,text=str(choice),bg=row["bg"],fg=form_text_color.get(),
+                        pick=tk.Label(row,text=str(choice),bg=row["bg"],
+                                      fg=option_color(label,choice),
                                       anchor="w",font=(APP_FONT,10),padx=5,pady=5,
                                       cursor="hand2")
                         pick.pack(side="left",fill="x",expand=True)
                         def choose(_event=None,item=choice):
+                            # Apply the selected swatch only to this exact
+                            # option in this popup, preserving every other
+                            # option and every other field's colour.
+                            save_option_color(label,item,active_option_color.get())
                             variable.set(item)
                             if label in option_defaults:
                                 remember_field_option(label,variable.get())
+                            try:
+                                entry.configure(fg="#000000")
+                            except tk.TclError:pass
                             close_popup()
                             if not readonly:entry.focus_set()
                         pick.bind("<ButtonRelease-1>",choose)
