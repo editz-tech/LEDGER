@@ -10,7 +10,7 @@ on:
       - ".github/workflows/build-windows.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -105,3 +105,26 @@ jobs:
             dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
+
+      # Manual runs also publish the actual portable ZIP as a direct release
+      # asset, avoiding the extra ZIP wrapper created by Actions artifacts.
+      # The binary remains unsigned; Chrome/Safe Browsing still makes its own
+      # decision about the file.
+      - name: Publish direct unsigned portable download
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "portable-$env:GITHUB_RUN_NUMBER"
+          $zip = "dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip"
+          $checksums = "dist/SHA256SUMS.txt"
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          $notes = @"
+          Unsigned Windows portable build of HIRING LEDGER PRO.
+          No publisher or code-signing certificate is used.
+          Microsoft Defender scans completed in the build workflow.
+          SHA-256: $hash
+          "@
+          gh release create $tag $zip $checksums --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "HIRING LEDGER PRO Portable #$env:GITHUB_RUN_NUMBER" --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish the direct portable download release." }
