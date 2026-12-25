@@ -2742,6 +2742,7 @@ class App(tk.Tk):
             ("COMPANY NAME",value_for("COMPANY NAME","COMPANY")),
             ("MOL SIGNED DATE",mol_signed),
             ("E-VISA STATUS",value_for("E-VISA STATUS","EVISA STATUS")),
+            ("E-VISA EXPIRE DATE",display_worker_date(value_for("E-VISA EXPIRE DATE","EVISA EXPIRY DATE","E VISA EXPIRY DATE"))),
             ("IMMIGRATION STATUS",value_for("IMMIGRATION STATUS")),
             ("TICKET DETAILS",ticket_details),
             ("ARRIVED DATE",arrived_display),
@@ -2749,7 +2750,7 @@ class App(tk.Tk):
             ("WORKER STATUS",worker_status_display(value_for("STATUS","WORKER STATUS","WORK STATUS"), joining, worker_id, self.c)),
             ("6 MONTH MILE STONE",milestone),
         ]
-        # Nine columns keep all 17 dashboard cards visible in two compact rows.
+        # Nine columns keep all 18 dashboard cards visible in two compact rows.
         for column in range(9):
             cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
         for row in range(2):
@@ -2761,7 +2762,7 @@ class App(tk.Tk):
                 "BADGE":"▣","NAME":"♙","PASSPORT NUMBER":"▤",
                 "PASSPORT EXPIRY DATE":"◷","NATIONALITY":"⚑","CATEGORY":"▦",
                 "AGENT":"♟","RESUME SUBMISSION DATE":"▧","COMPANY NAME":"▥",
-                "MOL SIGNED DATE":"✓","E-VISA STATUS":"✈","IMMIGRATION STATUS":"⇄",
+                "MOL SIGNED DATE":"✓","E-VISA STATUS":"✈","E-VISA EXPIRE DATE":"◷","IMMIGRATION STATUS":"⇄",
                 "TICKET DETAILS":"▣","ARRIVED DATE":"⇩","JOINING DATE":"＋",
                 "WORKER STATUS":"●","6 MONTH MILE STONE":"★",
             }
@@ -2793,6 +2794,11 @@ class App(tk.Tk):
                 value_label.pack(side="left",fill="both",expand=True)
                 code_label=tk.Label(value_line,text="",bg="#080808",fg="#FFFFFF",
                                     font=("Segoe UI",9,"bold"),anchor="ne")
+                countdown_label=None
+                if label=="E-VISA EXPIRE DATE":
+                    countdown_label=tk.Label(value_line,text="",bg="#080808",fg="#35C759",
+                                             font=("Segoe UI",8,"bold"),anchor="e",justify="right")
+                    countdown_label.pack(side="right",padx=(5,0))
                 if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
                     copy_row=tk.Frame(value_area,bg="#080808")
                     copy_row.pack(fill="x",side="bottom",pady=(2,0))
@@ -2807,7 +2813,8 @@ class App(tk.Tk):
                     lambda event,widget=value_label,code=code_label:
                     widget.configure(wraplength=max(55,event.width-(42 if code.winfo_manager() else 4))))
                 card_widgets[name][label]={
-                    "value":value_label,"code":code_label,"copy":copy_button
+                    "value":value_label,"code":code_label,"copy":copy_button,
+                    "countdown":countdown_label
                 }
             self._summary_card_widgets=card_widgets
         label_aliases={
@@ -2845,6 +2852,16 @@ class App(tk.Tk):
                 value_color="#35C759"
             nationality_code=("205" if label=="NATIONALITY" and str(value or "").strip().upper() in ("INDIA","INDIAN") else "")
             widgets["value"].configure(text=shown,fg=value_color)
+            if label=="E-VISA EXPIRE DATE" and widgets.get("countdown") is not None:
+                expiry=parse_flexible_date(value) if value and value!="—" else None
+                if expiry:
+                    days_left=(expiry-date.today()).days
+                    countdown_text=(f"{days_left} DAYS LEFT" if days_left>=0 else f"EXPIRED {abs(days_left)} DAYS")
+                    countdown_color="#35C759" if days_left>=30 else ("#FFD54A" if days_left>=20 else "#FF3B30")
+                else:
+                    countdown_text=""
+                    countdown_color="#35C759"
+                widgets["countdown"].configure(text=countdown_text,fg=countdown_color)
             if nationality_code:
                 widgets["code"].configure(text=nationality_code)
                 if not widgets["code"].winfo_manager():
@@ -3358,6 +3375,7 @@ class App(tk.Tk):
             ("MOL SIGNED DATE", "MOL SIGNED DATE"),
             ("IMMIGRATION STATUS", "IMMIGRATION STATUS"),
             ("E-VISA STATUS", "E-VISA STATUS"),
+            ("E-VISA EXPIRE DATE", "E-VISA EXPIRE DATE"),
             ("COMPANY NAME", "COMPANY"),
             ("WORKER STATUS", "STATUS"),
             ("ARRIVED DATE", "ARRIVED DATE"),
@@ -3373,7 +3391,7 @@ class App(tk.Tk):
                 pos = len(field_rows(self.c))
                 cur = self.c.execute(
                     "INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,1)",
-                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "RESUME SUBMISSION DATE", "MOL SIGNED DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE") else "text", pos)
+                    (db_name, "date" if db_name in ("PASSPORT EXPIRY DATE", "E-VISA EXPIRE DATE", "RESUME SUBMISSION DATE", "MOL SIGNED DATE", "ARRIVED DATE", "JOINING DATE", "TICKET DATE") else "text", pos)
                 )
                 existing[db_name] = self.c.execute(
                     "SELECT * FROM fields WHERE id=?", (cur.lastrowid,)
@@ -3463,7 +3481,7 @@ class App(tk.Tk):
                 if legacy:value=getv(self.c,wid,legacy["id"])
             if label=="IMMIGRATION STATUS":
                 value={"PASSED":"APPROVED","FAIL":"REJECTED"}.get(str(value).strip().upper(),value)
-            if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and value and value.upper()!="WAITING FOR TICKET":value=format_date_value(self.c,value) or value
+            if label in ("PASSPORT EXPIRY DATE","E-VISA EXPIRE DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and value and value.upper()!="WAITING FOR TICKET":value=format_date_value(self.c,value) or value
             elif label=="TICKET TIME" and value:value=format_time_value(self.c,value) or value
             return value
 
@@ -3796,7 +3814,7 @@ class App(tk.Tk):
             if label in option_defaults:
                 widget=make_custom_dropdown(parent,label,value,
                                             lambda:get_field_options(label),readonly=False)
-            elif label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
+            elif label in ("PASSPORT EXPIRY DATE","E-VISA EXPIRE DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
                 widget=make_date_input(parent,label,value)
             else:
                 widget=register_form_value_widget(tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg=form_text_color.get(),
@@ -3841,7 +3859,7 @@ class App(tk.Tk):
         main_labels = [
             "BADGE", "NAME", "PASSPORT NUMBER", "PASSPORT EXPIRY DATE",
             "NATIONALITY", "CATEGORY", "AGENT", "IMMIGRATION STATUS",
-            "E-VISA STATUS", "COMPANY NAME"
+            "E-VISA STATUS", "E-VISA EXPIRE DATE", "COMPANY NAME"
         ]
         left_labels = main_labels[0::2]
         right_labels = main_labels[1::2]
@@ -4349,8 +4367,8 @@ class App(tk.Tk):
                 "PPT NO":"PASSPORT", "PASSPORT NUMBER":"PASSPORT",
                 "PPT EXP":"PASSPORT EXPIRY", "PPT EXPIRY":"PASSPORT EXPIRY",
                 "NATIONALITY":"NAT", "CAT":"CATEGORY",
-                "COMPANY NAME":"COMPANY", "E VISA STATUS":"E-VISA STATUS",
-                "E-VISA":"E-VISA STATUS", "JOINING":"JOINING DATE",
+                "COMPANY NAME":"COMPANY", "E VISA STATUS":"E-VISA STATUS", "E VISA EXPIRE DATE":"E-VISA EXPIRE DATE", "EVISA EXPIRE DATE":"E-VISA EXPIRE DATE",
+                "E-VISA":"E-VISA STATUS", "E-VISA EXPIRY DATE":"E-VISA EXPIRE DATE", "EVISA EXPIRY DATE":"E-VISA EXPIRE DATE", "JOINING":"JOINING DATE",
                 "ARRIVED":"ARRIVED DATE", "ARRIVAL DATE":"ARRIVED DATE"
             }
             headers=[]
