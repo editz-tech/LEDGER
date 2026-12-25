@@ -2770,18 +2770,8 @@ class App(tk.Tk):
                      font=("Segoe UI",7,"bold"),anchor="w").pack(
                          side="left",fill="x",expand=True)
             shown=value if value else "—"
-            # UAE immigration nationality code (not an international dialling code).
-            nationality_code_map={"INDIAN":"205","INDIA":"205"}
-            nationality_code=(nationality_code_map.get(str(value).strip().upper(),"")
-                              if label=="NATIONALITY" else "")
-            if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
-                copy_value=(nationality_code if label=="NATIONALITY" else str(value or "").strip())
-                copy_button=tk.Button(heading,text="COPY",command=lambda v=copy_value:
-                    (self.clipboard_clear(),self.clipboard_append(v)) if v and v!="—" else None,
-                    bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
-                    activeforeground="#FFFFFF",relief="flat",bd=0,
-                    font=("Segoe UI",6,"bold"),padx=5,pady=1,cursor="hand2")
-                copy_button.pack(side="right",padx=(4,0))
+            # UAE immigration nationality code (not a telephone code).
+            nationality_code=(uae_nationality_code(value) if label=="NATIONALITY" else "")
             option_value=str(value).split(" | ")[0].strip()
             # Use the exact saved colour for the selected popup option.
             # Do not replace dark blues/reds/purples with white: the user
@@ -2821,17 +2811,26 @@ class App(tk.Tk):
                 value_color="#35C759"
             value_area=tk.Frame(card,bg="#080808")
             value_area.pack(fill="both",expand=True,padx=7,pady=(0,5))
-            value_label=tk.Label(value_area,text=shown,bg="#080808",fg=value_color,
+            value_line=tk.Frame(value_area,bg="#080808")
+            value_line.pack(fill="both",expand=True)
+            value_label=tk.Label(value_line,text=shown,bg="#080808",fg=value_color,
                                  font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
                                  anchor="nw",justify="left")
             value_label.pack(side="left",fill="both",expand=True)
             if label=="NATIONALITY" and nationality_code:
-                tk.Label(value_area,text=nationality_code,bg="#080808",fg="#FFFFFF",
+                tk.Label(value_line,text=nationality_code,bg="#080808",fg="#FFFFFF",
                          font=("Segoe UI",9,"bold"),anchor="ne").pack(side="right",padx=(5,0))
-            # Wrap to the actual card width instead of a fixed width. This
-            # lets long values use 2-3 lines and keeps the complete text visible.
-            value_label.bind("<Configure>",lambda event,widget=value_label:
-                widget.configure(wraplength=max(70,event.width-4)))
+            if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
+                copy_value=(nationality_code if label=="NATIONALITY" else str(value or "").strip())
+                copy_row=tk.Frame(value_area,bg="#080808")
+                copy_row.pack(fill="x",side="bottom",pady=(2,0))
+                tk.Button(copy_row,text="COPY",command=lambda v=copy_value:
+                    (self.clipboard_clear(),self.clipboard_append(v)) if v and v!="—" else None,
+                    bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                    activeforeground="#FFFFFF",relief="flat",bd=0,
+                    font=("Segoe UI",6,"bold"),padx=5,pady=1,cursor="hand2").pack(side="right")
+            value_label.bind("<Configure>",lambda event,widget=value_label,has_code=(label=="NATIONALITY" and bool(nationality_code)):
+                widget.configure(wraplength=max(55,event.width-(42 if has_code else 4))))
         has_worker=worker_id is not None
         action_state="normal" if has_worker else "disabled"
         action_cursor="hand2" if has_worker else "arrow"
@@ -3442,6 +3441,261 @@ class App(tk.Tk):
             elif label=="TICKET TIME" and value:value=format_time_value(self.c,value) or value
             return value
 
+        # Local snapshot of nationality codes from the Dubai Police nationality lookup.
+        # Bundled locally so nationality selection also works offline.
+        UAE_NATIONALITY_DATA = """
+101|UNITED ARAB EMIRATES
+103|SAUDI ARABIA
+105|KUWAIT
+107|BAHRAIN
+109|QATAR
+111|OMAN
+113|IRAQ
+115|YEMEN
+117|LEBANON
+119|SYRIA
+121|JORDAN
+123|PALESTINE
+125|EGYPT
+127|LIBYA
+129|TUNISIA
+131|ALGERIA
+133|MOROCCO
+135|MAURITANIA
+137|SUDAN
+138|SOUTH SUDAN
+139|SOMALIA
+140|REPUBLIC OF SOMALIAN LAND
+141|DJIBOUTI
+201|IRAN
+202|SAMARKAND
+203|PAKISTAN
+205|INDIA
+207|BANGLADESH
+209|AFGHANISTAN
+211|BHUTAN
+213|BURMA UNION MYANMAR
+215|CAMBODIA
+217|SRI LANKA
+219|CHINA
+225|SINGAPORE
+227|SOUTH KOREA
+229|NORTH KOREA
+231|JAPAN
+233|VIETNAM
+235|NEPAL
+237|PHILIPPINES
+239|THAILAND
+241|MALAYSIA
+243|INDONESIA
+245|LAOS
+249|MONGOLIA
+253|BRUNEI
+255|TONGA
+257|MALDIVES
+261|KAZAKHSTAN
+263|ARMENIA
+264|DAGESTAN
+265|AZERBAIJAN
+267|TAJIKSTAN
+268|KYRGYZSTAN
+269|TURKMENISTAN
+271|UZBEKISTAN
+273|GEORGIA
+276|FAROE ISLANDS
+301|COMOROS
+303|ERITREA
+305|ANGOLA
+307|BURUNDI
+309|CAMEROON
+311|CHAD
+313|CONGO
+315|DAHOOMI
+317|ETHIOPIA
+319|GHANA
+321|REPUPLIC OF GUINEA
+323|IVORY COAST
+325|KENYA
+327|LIBERIA
+329|MADAGASCAR
+331|ZIMBABWE
+333|MALAWI
+335|MALI
+337|MOZAMBIQUE
+339|NIGER
+341|NIGERIA
+343|RWANDA
+345|SENEGAL
+347|SIERRA LEONE
+349|SOUTH AFRICA
+351|BURKINA FASO
+353|TANZANIA
+355|TOGO
+357|UGANDA
+359|ZAMBIA
+361|DEM REP OF CONGO
+363|CENTRAL AFRICA REP
+365|GREENLAND
+367|MAURITIUS
+369|BENIN
+371|GABON
+373|NAMIBIA
+375|BOTSWANA
+377|LESOTHO
+379|SWAZILAND
+383|SEYCHELLES
+385|GHINIA BISSAU
+389|ST CHRISTOPHER
+391|KIRIBATI
+393|CABO VERDE
+395|SAO TOME
+401|BRITAIN
+403|FRANCE
+405|ITALY
+407|GERMANY
+409|NETHERLANDS
+411|BELGIUM
+413|LUXEMBOURG
+415|SWITZERLAND
+417|AUSTRIA
+419|SWEDEN
+421|NORWAY
+423|DENMARK
+425|PORTUGAL
+427|IRELAND
+428|HELLENIC
+429|GREECE
+430|REPUBLIC OF MACEDONIA
+431|CYPRUS
+433|FINLAND
+435|MALTA
+437|SPAIN
+439|MONACO
+441|VATICAN
+443|ICELAND
+445|ANDORRA
+447|SAN MARINO
+449|LIECHTENSTEIN
+452|CZECH
+453|CROATIA
+455|SLOVENIA
+457|LITHUANIA
+459|ESTONIA
+461|LATVIA
+462|SLOVAKIA
+463|BOSNIA AND HERZEG
+464|YUGOSLAVIA
+465|BULGARIA
+466|SERBIA
+467|HUNGARY
+469|ROMANIA
+471|POLAND
+473|ALBANIA
+475|REPUBLIC OF TURKEY
+477|RUSSIA
+478|SOVIET UNION
+479|UKRAINE
+482|MOLDOVA
+483|BELARUS
+487|SAINT KITTS AND NEVIS
+488|MONTENEGRO
+490|ISRAEL
+501|CANADA
+502|UNITED STATES OF AMERICA
+503|KAIMAN ISLAN
+601|MEXICO
+603|BRAZIL
+605|ARGENTINA
+606|ST HELENA
+607|CHILE
+609|BOLIVIA
+611|COLOMBIA
+613|ECUADOR
+615|PERU
+617|VENEZUELA
+619|BAHAMAS
+621|CUBA
+623|COSTARICA
+625|DOMINICAN REPUBLIC
+627|GUATAMALA
+629|JAMAICA
+631|NICARAGUA
+633|PANAMA
+634|BERMUDA
+635|EL SALVADOR
+637|TRINIDAD
+639|HAITI
+641|PUERTO RICO
+642|COMMONWEALTH OF DOMINICA
+643|URUGUAY
+645|PARAGUAY
+647|HONDURAS
+649|GRENADA
+651|BELIZE
+653|GUYANA
+655|SURINAME
+657|BARBADOS
+659|FRENCH GUIANA
+661|MARTINIQUE
+663|SAINT LUCIAN
+665|SAINT VINSENT
+669|PALAU
+670|ST. CHRISTOPHER AND NEVIS
+701|AUSTRALIA
+703|NEW ZEALAND
+705|FIJI
+707|NEW GHINIA
+709|TIMOR LESTE
+711|TASMANIA
+713|TAHITI
+715|KALDUNIA NEW
+717|MARTINEZ ISLANDS
+719|TONGA ISLANDS
+721|MARYANA ISLAND
+723|OKINAWA
+725|SOLOMON ISLAND
+727|MARSHALL ISLAND
+729|W SAMOA
+731|PAPUA NEW GUINEA
+732|MICRONESIA
+733|VANUATU
+735|TUVALU
+737|NAURU
+750|EQUATORIAL GUINEA
+801|KURDISTAN
+802|SHISHAN
+803|GAMBIA
+804|KOSOVO
+805|ANTIGUA AND BARBUDA
+"""
+        UAE_NATIONALITY_CODE_BY_NAME = {}
+        UAE_NATIONALITY_NAMES = []
+        for _line in UAE_NATIONALITY_DATA.strip().splitlines():
+            try:
+                _code_text, _country_name = _line.split("|", 1)
+                _code, _country_name = _code_text.strip(), _country_name.strip()
+                UAE_NATIONALITY_CODE_BY_NAME[_country_name.casefold()] = _code
+                UAE_NATIONALITY_NAMES.append(_country_name)
+            except ValueError:
+                continue
+        UAE_NATIONALITY_ALIASES = {
+            "INDIAN":"INDIA", "PAKISTANI":"PAKISTAN", "BANGLADESHI":"BANGLADESH",
+            "NEPALESE":"NEPAL", "SRI LANKAN":"SRI LANKA", "FILIPINO":"PHILIPPINES",
+            "EGYPTIAN":"EGYPT", "EMIRATI":"UNITED ARAB EMIRATES", "BRITISH":"BRITAIN",
+            "AMERICAN":"UNITED STATES OF AMERICA", "CHINESE":"CHINA", "IRANIAN":"IRAN",
+            "IRAQI":"IRAQ", "JORDANIAN":"JORDAN", "LEBANESE":"LEBANON", "SYRIAN":"SYRIA",
+            "YEMENI":"YEMEN", "SUDANESE":"SUDAN", "ETHIOPIAN":"ETHIOPIA", "KENYAN":"KENYA",
+            "NIGERIAN":"NIGERIA", "GHANAIAN":"GHANA", "UGANDAN":"UGANDA", "SOMALI":"SOMALIA",
+            "INDONESIAN":"INDONESIA", "MALAYSIAN":"MALAYSIA", "THAI":"THAILAND",
+            "VIETNAMESE":"VIETNAM", "KOREAN":"SOUTH KOREA", "JAPANESE":"JAPAN",
+            "RUSSIAN":"RUSSIA", "UKRAINIAN":"UKRAINE", "FRENCH":"FRANCE",
+            "GERMAN":"GERMANY", "ITALIAN":"ITALY", "SPANISH":"SPAIN", "TURKISH":"REPUBLIC OF TURKEY",
+            "CANADIAN":"CANADA", "AUSTRALIAN":"AUSTRALIA", "SOUTH AFRICAN":"SOUTH AFRICA"
+        }
+        def uae_nationality_code(nationality):
+            key=str(nationality or "").strip().upper()
+            canonical=UAE_NATIONALITY_ALIASES.get(key,key)
+            return UAE_NATIONALITY_CODE_BY_NAME.get(canonical.casefold(),"")
         option_defaults = {
             "NATIONALITY": [], "CATEGORY": ["HELPER","MASON","CARPENTER","STEEL FIXER"],
             "AGENT": [], "COMPANY NAME": ["RISE RECRUITMENT LLC.","PARAGON EMPLOYMENT SERVICES LLC.","POWER RECRUITMENT LLC."],
@@ -3475,6 +3729,7 @@ class App(tk.Tk):
                 if agent_field:
                     values.extend(getv(self.c,r["id"],agent_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
             elif label=="NATIONALITY":
+                values.extend(UAE_NATIONALITY_NAMES)
                 nat_field=next((f for f in field_rows(self.c) if f["name"] in ("NAT","NATIONALITY")),None)
                 if nat_field:
                     values.extend(getv(self.c,r["id"],nat_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
@@ -3592,7 +3847,9 @@ class App(tk.Tk):
                     for choice in list(values() if callable(values) else values):
                         row=tk.Frame(rows,bg="#DCE8F5" if str(choice).casefold()==current else "#FFFFFF")
                         row.pack(fill="x")
-                        pick=tk.Label(row,text=str(choice),bg=row["bg"],
+                        display_choice=(f"{choice}    {uae_nationality_code(choice)}"
+                                        if label=="NATIONALITY" and uae_nationality_code(choice) else str(choice))
+                        pick=tk.Label(row,text=display_choice,bg=row["bg"],
                                       fg=option_color(label,choice),
                                       anchor="w",font=(APP_FONT,10),padx=5,pady=5,
                                       cursor="hand2")
