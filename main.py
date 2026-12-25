@@ -604,15 +604,12 @@ class App(tk.Tk):
         self._dashboard_detail_count.pack(anchor="w",pady=(7,3))
         table_frame=tk.Frame(f,bg="#080808",highlightbackground="#555555",highlightthickness=1)
         table_frame.pack(fill="both",expand=True)
-        columns=("badge","name","ppt","nat","category","agent","status","company","visa","immigration")
-        self._dashboard_tree=ttk.Treeview(table_frame,columns=columns,show="headings",height=8)
-        headings=(("badge","BADGE",100),("name","WORKER NAME",210),("ppt","PASSPORT NO",130),
-                  ("nat","NATIONALITY",110),("category","CATEGORY",130),("agent","AGENT",140),
-                  ("status","WORKER STATUS",125),("company","COMPANY",180),
-                  ("visa","E-VISA STATUS",130),("immigration","IMMIGRATION",145))
-        for key,label,width in headings:
+        self._dashboard_detail_fields=[str(field["name"]) for field in field_rows(self.c)]
+        detail_columns=tuple(f"field_{i}" for i in range(len(self._dashboard_detail_fields)))
+        self._dashboard_tree=ttk.Treeview(table_frame,columns=detail_columns,show="headings",height=8)
+        for key,label in zip(detail_columns,self._dashboard_detail_fields):
             self._dashboard_tree.heading(key,text=label)
-            self._dashboard_tree.column(key,width=width,minwidth=70,anchor="w",stretch=True)
+            self._dashboard_tree.column(key,width=150,minwidth=85,anchor="w",stretch=True)
         ybar=ttk.Scrollbar(table_frame,orient="vertical",command=self._dashboard_tree.yview)
         xbar=ttk.Scrollbar(table_frame,orient="horizontal",command=self._dashboard_tree.xview)
         self._dashboard_tree.configure(yscrollcommand=ybar.set,xscrollcommand=xbar.set)
@@ -641,6 +638,7 @@ class App(tk.Tk):
         result=[]
         for row in workers:
             wid=row["id"]; values={}
+            all_values={str(field["name"]):str(getv(self.c,wid,field["id"]) or "").strip() for field in fields}
             for label,names in aliases.items():
                 value=""
                 for name in names:
@@ -667,7 +665,7 @@ class App(tk.Tk):
                 except (TypeError,ValueError):
                     milestone=""
             values["6 MONTH MILE STONE"]=milestone
-            result.append({"id":wid,"values":values})
+            result.append({"id":wid,"values":values,"all_values":all_values})
         return result
 
     def refresh_dashboard(self):
@@ -765,10 +763,11 @@ class App(tk.Tk):
             current=str(item["values"].get(label,"") or "").strip() if label else ""
             if value is None or (value=="(MISSING)" and not current) or (value!="(MISSING)" and current.casefold()==str(value).casefold()):
                 matches.append(item)
-        fields=("BADGE","NAME","PASSPORT NUMBER","NATIONALITY","CATEGORY","AGENT","WORKER STATUS","COMPANY NAME","E-VISA STATUS","IMMIGRATION STATUS")
+        fields=self._dashboard_detail_fields
         for item in matches:
-            v=item["values"]
-            tree.insert("","end",iid=str(item["id"]),values=tuple(v.get(k,"") for k in fields))
+            all_values=item["all_values"]
+            tree.insert("","end",iid=str(item["id"]),
+                        values=tuple(all_values.get(field,"") for field in fields))
         if value is None:
             self._dashboard_detail_count.configure(text=f"Showing all {len(matches):,} active workers")
         else:
