@@ -327,8 +327,9 @@ class App(tk.Tk):
         self.nav.pack(side="right",fill="y",padx=(0,12))
         self.nav_buttons={}
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
-        # Preserve this intentionally empty area for the user's planned future use.
-        self.reserved_header_space=tk.Frame(self,bg="#000000",height=132)
+        # Keep only a compact action strip here; reclaim the unused vertical space
+        # for the worker information cards and the ledger grid.
+        self.reserved_header_space=tk.Frame(self,bg="#000000",height=42)
         self.reserved_header_space.pack(fill="x",padx=26)
         self.reserved_header_space.pack_propagate(False)
         # Keep selected-worker resume actions in the reserved upper-right area.
@@ -547,7 +548,7 @@ class App(tk.Tk):
         # Show resume actions only while a worker ledger is active.
         if hasattr(self,"worker_resume_actions"):
             if name+"_cards" in self.pages:
-                self.worker_resume_actions.place(relx=1.0,rely=1.0,anchor="se",y=-8)
+                self.worker_resume_actions.place(relx=1.0,rely=1.0,anchor="se",y=-3)
             else:
                 self.worker_resume_actions.place_forget()
         # Identify the current page by highlighting its navigation button.
@@ -2667,8 +2668,8 @@ class App(tk.Tk):
         if not cards:return
         # Keep card widgets alive between worker selections. Recreating all
         # cards on every click causes visible flicker/blur while Tk redraws.
-        # Keep the original compact dashboard panel height and column sizing.
-        cards.configure(bg="#000000",height=210)
+        # Use a denser two-row card panel so more worker rows remain visible.
+        cards.configure(bg="#000000",height=176)
         cards.pack_propagate(False)
         worker_id=getattr(self,"selected_id",None)
         if worker_id not in self.ledger_row_ids.get(name,[]):
@@ -2775,9 +2776,9 @@ class App(tk.Tk):
                 card=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",
                               highlightthickness=1,bd=0)
                 card.grid(row=row,column=column,sticky="nsew",
-                          padx=(0 if column==0 else 3,0),pady=(0 if row==0 else 3,0))
+                          padx=(0 if column==0 else 2,0),pady=(0 if row==0 else 2,0))
                 heading=tk.Frame(card,bg="#080808")
-                heading.pack(fill="x",padx=7,pady=(5,1))
+                heading.pack(fill="x",padx=6,pady=(3,0))
                 tk.Label(heading,text=dashboard_icons.get(label,"•"),bg="#080808",
                          fg="#D0D0D0",font=("Segoe UI Symbol",10,"bold"),
                          anchor="w").pack(side="left",padx=(0,4))
@@ -2785,7 +2786,7 @@ class App(tk.Tk):
                          font=("Segoe UI",7,"bold"),anchor="w").pack(
                              side="left",fill="x",expand=True)
                 value_area=tk.Frame(card,bg="#080808")
-                value_area.pack(fill="both",expand=True,padx=7,pady=(0,5))
+                value_area.pack(fill="both",expand=True,padx=6,pady=(0,3))
                 value_line=tk.Frame(value_area,bg="#080808")
                 value_line.pack(fill="both",expand=True)
                 value_label=tk.Label(value_line,text="—",bg="#080808",fg="#FFFFFF",
