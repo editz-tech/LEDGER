@@ -3735,9 +3735,7 @@ class App(tk.Tk):
                     values.extend(getv(self.c,r["id"],nat_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
             # Preserve historical values on worker records, but hide deprecated
             # choices and any option explicitly removed from this popup.
-            if label=="NATIONALITY":
-                values=[v for v in values if str(v or "").strip().casefold()!="india"]
-            elif label=="IMMIGRATION STATUS":
+            if label=="IMMIGRATION STATUS":
                 values=[v for v in values if str(v or "").strip().casefold() not in ("passed","fail","no need immigration check")]
             elif label=="WORKER STATUS":
                 values=[v for v in values if str(v or "").strip().casefold()!="waiting for ticket"]
@@ -4061,12 +4059,12 @@ class App(tk.Tk):
                 nationality_input_area.grid(row=0,column=1,sticky="ew")
                 nationality_input_area.grid_columnconfigure(0,weight=1)
                 make_field_input(nationality_input_area,label,value,row=0,column=0,sticky="ew",ipady=5)
-                nationality_code_var=tk.StringVar(value="205" if value.get().strip().upper() in ("INDIAN","INDIA") else "")
+                nationality_code_var=tk.StringVar(value=uae_nationality_code(value.get()))
                 nationality_code_label=tk.Label(nationality_input_area,textvariable=nationality_code_var,
                     bg=panel_bg,fg="#FFFFFF",font=(APP_FONT,10,"bold"),width=5,anchor="e")
                 nationality_code_label.grid(row=0,column=1,sticky="e",padx=(8,3))
                 def update_nationality_code(*_args,var=value,code_var=nationality_code_var):
-                    code_var.set("205" if var.get().strip().upper() in ("INDIAN","INDIA") else "")
+                    code_var.set(uae_nationality_code(var.get()))
                 value.trace_add("write",update_nationality_code)
             else:
                 make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
