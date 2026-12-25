@@ -2858,7 +2858,7 @@ class App(tk.Tk):
                 expiry=parse_flexible_date(value) if value and value!="—" else None
                 if expiry:
                     days_left=(expiry-date.today()).days
-                    countdown_text=(f"{days_left} DAYS LEFT" if days_left>=0 else f"EXPIRED {abs(days_left)} DAYS")
+                    countdown_text=str(days_left)
                     countdown_color="#35C759" if days_left>=30 else ("#FFD54A" if days_left>=20 else "#FF3B30")
                 else:
                     countdown_text=""
