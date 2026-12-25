@@ -2665,8 +2665,8 @@ class App(tk.Tk):
         """Render the selected worker's details in the upper information panel."""
         cards=self.pages.get(name+"_cards")
         if not cards:return
-        for widget in cards.winfo_children():
-            widget.destroy()
+        # Keep card widgets alive between worker selections. Recreating all
+        # cards on every click causes visible flicker/blur while Tk redraws.
         # Keep the original compact dashboard panel height and column sizing.
         cards.configure(bg="#000000",height=210)
         cards.pack_propagate(False)
@@ -2754,69 +2754,85 @@ class App(tk.Tk):
             cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
         for row in range(2):
             cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
-        for index,(label,value) in enumerate(details):
-            row,column=divmod(index,9)
-            card=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",
-                          highlightthickness=1,bd=0)
-            card.grid(row=row,column=column,sticky="nsew",padx=(0 if column==0 else 3,0),
-                      pady=(0 if row==0 else 3,0))
-            # Consistent monochrome symbols identify all 16 dashboard fields.
+        card_widgets=getattr(self,"_summary_card_widgets",{})
+        if name not in card_widgets:
+            card_widgets[name]={}
             dashboard_icons = {
-                "BADGE": "▣",
-                "NAME": "♙",
-                "PASSPORT NUMBER": "▤",
-                "PASSPORT EXPIRY DATE": "◷",
-                "NATIONALITY": "⚑",
-                "CATEGORY": "▦",
-                "AGENT": "♟",
-                "RESUME SUBMISSION DATE": "▧",
-                "COMPANY NAME": "▥",
-                "MOL SIGNED DATE": "✓",
-                "E-VISA STATUS": "✈",
-                "IMMIGRATION STATUS": "⇄",
-                "TICKET DETAILS": "▣",
-                "ARRIVED DATE": "⇩",
-                "JOINING DATE": "＋",
-                "WORKER STATUS": "●",
-                "6 MONTH MILE STONE": "★",
+                "BADGE":"▣","NAME":"♙","PASSPORT NUMBER":"▤",
+                "PASSPORT EXPIRY DATE":"◷","NATIONALITY":"⚑","CATEGORY":"▦",
+                "AGENT":"♟","RESUME SUBMISSION DATE":"▧","COMPANY NAME":"▥",
+                "MOL SIGNED DATE":"✓","E-VISA STATUS":"✈","IMMIGRATION STATUS":"⇄",
+                "TICKET DETAILS":"▣","ARRIVED DATE":"⇩","JOINING DATE":"＋",
+                "WORKER STATUS":"●","6 MONTH MILE STONE":"★",
             }
-            heading = tk.Frame(card,bg="#080808")
-            heading.pack(fill="x",padx=7,pady=(5,1))
-            tk.Label(heading,text=dashboard_icons.get(label,"•"),bg="#080808",
-                     fg="#D0D0D0",font=("Segoe UI Symbol",10,"bold"),
-                     anchor="w").pack(side="left",padx=(0,4))
-            tk.Label(heading,text=label,bg="#080808",fg="#AFAFAF",
-                     font=("Segoe UI",7,"bold"),anchor="w").pack(
-                         side="left",fill="x",expand=True)
+            for column in range(9):
+                cards.grid_columnconfigure(column,weight=1,uniform="worker_detail")
+            for row in range(2):
+                cards.grid_rowconfigure(row,weight=1,uniform="worker_detail")
+            for index,(label,_value) in enumerate(details):
+                row,column=divmod(index,9)
+                card=tk.Frame(cards,bg="#080808",highlightbackground="#3B3B3B",
+                              highlightthickness=1,bd=0)
+                card.grid(row=row,column=column,sticky="nsew",
+                          padx=(0 if column==0 else 3,0),pady=(0 if row==0 else 3,0))
+                heading=tk.Frame(card,bg="#080808")
+                heading.pack(fill="x",padx=7,pady=(5,1))
+                tk.Label(heading,text=dashboard_icons.get(label,"•"),bg="#080808",
+                         fg="#D0D0D0",font=("Segoe UI Symbol",10,"bold"),
+                         anchor="w").pack(side="left",padx=(0,4))
+                tk.Label(heading,text=label,bg="#080808",fg="#AFAFAF",
+                         font=("Segoe UI",7,"bold"),anchor="w").pack(
+                             side="left",fill="x",expand=True)
+                value_area=tk.Frame(card,bg="#080808")
+                value_area.pack(fill="both",expand=True,padx=7,pady=(0,5))
+                value_line=tk.Frame(value_area,bg="#080808")
+                value_line.pack(fill="both",expand=True)
+                value_label=tk.Label(value_line,text="—",bg="#080808",fg="#FFFFFF",
+                                     font=("Segoe UI",8 if label=="TICKET DETAILS" else 9,"bold"),
+                                     anchor="nw",justify="left")
+                value_label.pack(side="left",fill="both",expand=True)
+                code_label=tk.Label(value_line,text="",bg="#080808",fg="#FFFFFF",
+                                    font=("Segoe UI",9,"bold"),anchor="ne")
+                if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
+                    copy_row=tk.Frame(value_area,bg="#080808")
+                    copy_row.pack(fill="x",side="bottom",pady=(2,0))
+                    copy_button=tk.Button(copy_row,text="COPY",
+                        bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                        activeforeground="#FFFFFF",relief="flat",bd=0,
+                        font=("Segoe UI",6,"bold"),padx=5,pady=1,cursor="hand2")
+                    copy_button.pack(side="right")
+                else:
+                    copy_button=None
+                value_label.bind("<Configure>",
+                    lambda event,widget=value_label,code=code_label:
+                    widget.configure(wraplength=max(55,event.width-(42 if code.winfo_manager() else 4))))
+                card_widgets[name][label]={
+                    "value":value_label,"code":code_label,"copy":copy_button
+                }
+            self._summary_card_widgets=card_widgets
+        label_aliases={
+            "NATIONALITY":"NATIONALITY","NAT":"NATIONALITY",
+            "CATEGORY":"CATEGORY","CAT":"CATEGORY",
+            "IMMIGRATION STATUS":"IMMIGRATION STATUS",
+            "WORKER STATUS":"WORKER STATUS","STATUS":"WORKER STATUS",
+            "COMPANY NAME":"COMPANY NAME","COMPANY":"COMPANY NAME",
+            "AGENT":"AGENT","AIRPORT":"AIRPORT","TERMINAL":"TERMINAL",
+            "TERMINAL NO.":"TERMINAL","TERMINAL NO":"TERMINAL",
+        }
+        for label,value in details:
+            widgets=card_widgets[name][label]
             shown=value if value else "—"
-            nationality_code=""
             option_value=str(value).split(" | ")[0].strip()
-            # Use the exact saved colour for the selected popup option.
-            # Do not replace dark blues/reds/purples with white: the user
-            # explicitly chooses the colour to appear on the CORE card.
-            label_aliases={
-                "NATIONALITY":"NATIONALITY","NAT":"NATIONALITY",
-                "CATEGORY":"CATEGORY","CAT":"CATEGORY",
-                "IMMIGRATION STATUS":"IMMIGRATION STATUS",
-                "WORKER STATUS":"WORKER STATUS","STATUS":"WORKER STATUS",
-                "COMPANY NAME":"COMPANY NAME","COMPANY":"COMPANY NAME",
-                "AGENT":"AGENT","AIRPORT":"AIRPORT","TERMINAL":"TERMINAL",
-                "TERMINAL NO.":"TERMINAL","TERMINAL NO":"TERMINAL",
-            }
             target_label=label_aliases.get(str(label).strip().upper(),str(label).strip())
             option_map=next((v for k,v in dashboard_option_colors.items()
                              if label_aliases.get(str(k).strip().upper(),str(k).strip()).casefold()==target_label.casefold()),{})
             custom_color=next((v for k,v in option_map.items()
                                if str(k).strip().casefold()==option_value.casefold()),None) if isinstance(option_map,dict) else None
             value_color=custom_color or "#FFFFFF"
-            has_custom_option_color=bool(custom_color)
             if (not isinstance(value_color,str) or len(value_color)!=7
                     or not value_color.startswith("#")
                     or any(ch not in "0123456789abcdefABCDEF" for ch in value_color[1:])):
                 value_color="#FFFFFF"
-            # Fixed status-word rules apply to EVERY CORE card and take
-            # priority over user-assigned option colours. REJECTED has the
-            # highest priority and is detected anywhere in the displayed text.
             displayed_upper=str(shown).upper()
             if "REJECTED" in displayed_upper or "CANCELLED" in displayed_upper:
                 value_color="#FF3B30"
@@ -2827,30 +2843,20 @@ class App(tk.Tk):
                 value_color="#35C759"
             elif label=="6 MONTH MILE STONE" and milestone_reached:
                 value_color="#35C759"
-            value_area=tk.Frame(card,bg="#080808")
-            value_area.pack(fill="both",expand=True,padx=7,pady=(0,5))
-            value_line=tk.Frame(value_area,bg="#080808")
-            value_line.pack(fill="both",expand=True)
-            card_display=shown
             nationality_code=("205" if label=="NATIONALITY" and str(value or "").strip().upper() in ("INDIA","INDIAN") else "")
-            value_label=tk.Label(value_line,text=card_display,bg="#080808",fg=value_color,
-                                 font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
-                                 anchor="nw",justify="left")
-            value_label.pack(side="left",fill="both",expand=True)
+            widgets["value"].configure(text=shown,fg=value_color)
             if nationality_code:
-                tk.Label(value_line,text=nationality_code,bg="#080808",fg="#FFFFFF",
-                         font=("Segoe UI",9,"bold"),anchor="ne").pack(side="right",padx=(5,0))
-            if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
+                widgets["code"].configure(text=nationality_code)
+                if not widgets["code"].winfo_manager():
+                    widgets["code"].pack(side="right",padx=(5,0))
+            else:
+                widgets["code"].configure(text="")
+                if widgets["code"].winfo_manager():
+                    widgets["code"].pack_forget()
+            if widgets["copy"] is not None:
                 copy_value=(nationality_code if label=="NATIONALITY" else str(value or "").strip())
-                copy_row=tk.Frame(value_area,bg="#080808")
-                copy_row.pack(fill="x",side="bottom",pady=(2,0))
-                tk.Button(copy_row,text="COPY",command=lambda v=copy_value:
-                    (self.clipboard_clear(),self.clipboard_append(v)) if v and v!="—" else None,
-                    bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
-                    activeforeground="#FFFFFF",relief="flat",bd=0,
-                    font=("Segoe UI",6,"bold"),padx=5,pady=1,cursor="hand2").pack(side="right")
-            value_label.bind("<Configure>",lambda event,widget=value_label,has_code=(label=="NATIONALITY" and bool(nationality_code)):
-                widget.configure(wraplength=max(55,event.width-(42 if has_code else 4))))
+                widgets["copy"].configure(command=lambda v=copy_value:
+                    (self.clipboard_clear(),self.clipboard_append(v)) if v and v!="—" else None)
         has_worker=worker_id is not None
         action_state="normal" if has_worker else "disabled"
         action_cursor="hand2" if has_worker else "arrow"
