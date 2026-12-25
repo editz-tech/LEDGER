@@ -220,6 +220,261 @@ def verify_password(pw,stored):
         s,h=stored.split(":"); return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256",pw.encode(),bytes.fromhex(s),310000).hex(),h)
     except Exception: return False
 
+UAE_NATIONALITY_DATA = """
+101|UNITED ARAB EMIRATES
+103|SAUDI ARABIA
+105|KUWAIT
+107|BAHRAIN
+109|QATAR
+111|OMAN
+113|IRAQ
+115|YEMEN
+117|LEBANON
+119|SYRIA
+121|JORDAN
+123|PALESTINE
+125|EGYPT
+127|LIBYA
+129|TUNISIA
+131|ALGERIA
+133|MOROCCO
+135|MAURITANIA
+137|SUDAN
+138|SOUTH SUDAN
+139|SOMALIA
+140|REPUBLIC OF SOMALIAN LAND
+141|DJIBOUTI
+201|IRAN
+202|SAMARKAND
+203|PAKISTAN
+205|INDIA
+207|BANGLADESH
+209|AFGHANISTAN
+211|BHUTAN
+213|BURMA UNION MYANMAR
+215|CAMBODIA
+217|SRI LANKA
+219|CHINA
+225|SINGAPORE
+227|SOUTH KOREA
+229|NORTH KOREA
+231|JAPAN
+233|VIETNAM
+235|NEPAL
+237|PHILIPPINES
+239|THAILAND
+241|MALAYSIA
+243|INDONESIA
+245|LAOS
+249|MONGOLIA
+253|BRUNEI
+255|TONGA
+257|MALDIVES
+261|KAZAKHSTAN
+263|ARMENIA
+264|DAGESTAN
+265|AZERBAIJAN
+267|TAJIKSTAN
+268|KYRGYZSTAN
+269|TURKMENISTAN
+271|UZBEKISTAN
+273|GEORGIA
+276|FAROE ISLANDS
+301|COMOROS
+303|ERITREA
+305|ANGOLA
+307|BURUNDI
+309|CAMEROON
+311|CHAD
+313|CONGO
+315|DAHOOMI
+317|ETHIOPIA
+319|GHANA
+321|REPUPLIC OF GUINEA
+323|IVORY COAST
+325|KENYA
+327|LIBERIA
+329|MADAGASCAR
+331|ZIMBABWE
+333|MALAWI
+335|MALI
+337|MOZAMBIQUE
+339|NIGER
+341|NIGERIA
+343|RWANDA
+345|SENEGAL
+347|SIERRA LEONE
+349|SOUTH AFRICA
+351|BURKINA FASO
+353|TANZANIA
+355|TOGO
+357|UGANDA
+359|ZAMBIA
+361|DEM REP OF CONGO
+363|CENTRAL AFRICA REP
+365|GREENLAND
+367|MAURITIUS
+369|BENIN
+371|GABON
+373|NAMIBIA
+375|BOTSWANA
+377|LESOTHO
+379|SWAZILAND
+383|SEYCHELLES
+385|GHINIA BISSAU
+389|ST CHRISTOPHER
+391|KIRIBATI
+393|CABO VERDE
+395|SAO TOME
+401|BRITAIN
+403|FRANCE
+405|ITALY
+407|GERMANY
+409|NETHERLANDS
+411|BELGIUM
+413|LUXEMBOURG
+415|SWITZERLAND
+417|AUSTRIA
+419|SWEDEN
+421|NORWAY
+423|DENMARK
+425|PORTUGAL
+427|IRELAND
+428|HELLENIC
+429|GREECE
+430|REPUBLIC OF MACEDONIA
+431|CYPRUS
+433|FINLAND
+435|MALTA
+437|SPAIN
+439|MONACO
+441|VATICAN
+443|ICELAND
+445|ANDORRA
+447|SAN MARINO
+449|LIECHTENSTEIN
+452|CZECH
+453|CROATIA
+455|SLOVENIA
+457|LITHUANIA
+459|ESTONIA
+461|LATVIA
+462|SLOVAKIA
+463|BOSNIA AND HERZEG
+464|YUGOSLAVIA
+465|BULGARIA
+466|SERBIA
+467|HUNGARY
+469|ROMANIA
+471|POLAND
+473|ALBANIA
+475|REPUBLIC OF TURKEY
+477|RUSSIA
+478|SOVIET UNION
+479|UKRAINE
+482|MOLDOVA
+483|BELARUS
+487|SAINT KITTS AND NEVIS
+488|MONTENEGRO
+490|ISRAEL
+501|CANADA
+502|UNITED STATES OF AMERICA
+503|KAIMAN ISLAN
+601|MEXICO
+603|BRAZIL
+605|ARGENTINA
+606|ST HELENA
+607|CHILE
+609|BOLIVIA
+611|COLOMBIA
+613|ECUADOR
+615|PERU
+617|VENEZUELA
+619|BAHAMAS
+621|CUBA
+623|COSTARICA
+625|DOMINICAN REPUBLIC
+627|GUATAMALA
+629|JAMAICA
+631|NICARAGUA
+633|PANAMA
+634|BERMUDA
+635|EL SALVADOR
+637|TRINIDAD
+639|HAITI
+641|PUERTO RICO
+642|COMMONWEALTH OF DOMINICA
+643|URUGUAY
+645|PARAGUAY
+647|HONDURAS
+649|GRENADA
+651|BELIZE
+653|GUYANA
+655|SURINAME
+657|BARBADOS
+659|FRENCH GUIANA
+661|MARTINIQUE
+663|SAINT LUCIAN
+665|SAINT VINSENT
+669|PALAU
+670|ST. CHRISTOPHER AND NEVIS
+701|AUSTRALIA
+703|NEW ZEALAND
+705|FIJI
+707|NEW GHINIA
+709|TIMOR LESTE
+711|TASMANIA
+713|TAHITI
+715|KALDUNIA NEW
+717|MARTINEZ ISLANDS
+719|TONGA ISLANDS
+721|MARYANA ISLAND
+723|OKINAWA
+725|SOLOMON ISLAND
+727|MARSHALL ISLAND
+729|W SAMOA
+731|PAPUA NEW GUINEA
+732|MICRONESIA
+733|VANUATU
+735|TUVALU
+737|NAURU
+750|EQUATORIAL GUINEA
+801|KURDISTAN
+802|SHISHAN
+803|GAMBIA
+804|KOSOVO
+805|ANTIGUA AND BARBUDA
+"""
+UAE_NATIONALITY_CODE_BY_NAME = {}
+UAE_NATIONALITY_NAMES = []
+for _line in UAE_NATIONALITY_DATA.strip().splitlines():
+    try:
+        _code_text, _country_name = _line.split("|", 1)
+        _code, _country_name = _code_text.strip(), _country_name.strip()
+        UAE_NATIONALITY_CODE_BY_NAME[_country_name.casefold()] = _code
+        UAE_NATIONALITY_NAMES.append(_country_name)
+    except ValueError:
+        continue
+UAE_NATIONALITY_ALIASES = {
+    "INDIAN":"INDIA", "PAKISTANI":"PAKISTAN", "BANGLADESHI":"BANGLADESH",
+    "NEPALESE":"NEPAL", "SRI LANKAN":"SRI LANKA", "FILIPINO":"PHILIPPINES",
+    "EGYPTIAN":"EGYPT", "EMIRATI":"UNITED ARAB EMIRATES", "BRITISH":"BRITAIN",
+    "AMERICAN":"UNITED STATES OF AMERICA", "CHINESE":"CHINA", "IRANIAN":"IRAN",
+    "IRAQI":"IRAQ", "JORDANIAN":"JORDAN", "LEBANESE":"LEBANON", "SYRIAN":"SYRIA",
+    "YEMENI":"YEMEN", "SUDANESE":"SUDAN", "ETHIOPIAN":"ETHIOPIA", "KENYAN":"KENYA",
+    "NIGERIAN":"NIGERIA", "GHANAIAN":"GHANA", "UGANDAN":"UGANDA", "SOMALI":"SOMALIA",
+    "INDONESIAN":"INDONESIA", "MALAYSIAN":"MALAYSIA", "THAI":"THAILAND",
+    "VIETNAMESE":"VIETNAM", "KOREAN":"SOUTH KOREA", "JAPANESE":"JAPAN",
+    "RUSSIAN":"RUSSIA", "UKRAINIAN":"UKRAINE", "FRENCH":"FRANCE",
+    "GERMAN":"GERMANY", "ITALIAN":"ITALY", "SPANISH":"SPAIN", "TURKISH":"REPUBLIC OF TURKEY",
+    "CANADIAN":"CANADA", "AUSTRALIAN":"AUSTRALIA", "SOUTH AFRICAN":"SOUTH AFRICA"
+}
+def uae_nationality_code(nationality):
+    key=str(nationality or "").strip().upper()
+    canonical=UAE_NATIONALITY_ALIASES.get(key,key)
+    return UAE_NATIONALITY_CODE_BY_NAME.get(canonical.casefold(),"")
+
+
 class PageStack(ttk.Frame):
     """A page container with no tab bar; pages are selected by the app navigation."""
     def __init__(self, master, **kwargs):
@@ -3692,2041 +3947,4 @@ class App(tk.Tk):
             "GERMAN":"GERMANY", "ITALIAN":"ITALY", "SPANISH":"SPAIN", "TURKISH":"REPUBLIC OF TURKEY",
             "CANADIAN":"CANADA", "AUSTRALIAN":"AUSTRALIA", "SOUTH AFRICAN":"SOUTH AFRICA"
         }
-        def uae_nationality_code(nationality):
-            key=str(nationality or "").strip().upper()
-            canonical=UAE_NATIONALITY_ALIASES.get(key,key)
-            return UAE_NATIONALITY_CODE_BY_NAME.get(canonical.casefold(),"")
-        option_defaults = {
-            "NATIONALITY": [], "CATEGORY": ["HELPER","MASON","CARPENTER","STEEL FIXER"],
-            "AGENT": [], "COMPANY NAME": ["RISE RECRUITMENT LLC.","PARAGON EMPLOYMENT SERVICES LLC.","POWER RECRUITMENT LLC."],
-            "WORKER STATUS": ["OUTSIDE","INSIDE","ACTIVE","RUNAWAY","CANCELLED"],
-            "AIRPORT": ["DUBAI","ABU DHABI","SHARJAH","RAS AL KHAIMAH","FUJAIRAH"],
-            "TERMINAL": ["T1","T2","T3","TA"],
-            "IMMIGRATION STATUS": ["NOT REQUIRED","UNDER PROCESSING","APPROVED","REJECTED"],
-        }
-        deletable_option_labels={"NATIONALITY","CATEGORY","IMMIGRATION STATUS",
-                                 "COMPANY NAME","WORKER STATUS","AIRPORT","TERMINAL"}
-        def _option_setting_list(key):
-            row=self.c.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
-            if not row:return []
-            try:
-                data=json.loads(row["value"])
-                return [str(v).strip() for v in data if str(v).strip()] if isinstance(data,list) else []
-            except (TypeError,ValueError,json.JSONDecodeError):return []
-        def _save_option_setting_list(key,values):
-            clean=[];seen=set()
-            for item in values:
-                value=str(item or "").strip();folded=value.casefold()
-                if value and folded not in seen:seen.add(folded);clean.append(value)
-            self.c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                           (key,json.dumps(clean,ensure_ascii=False)))
-        def get_field_options(label):
-            values=list(option_defaults.get(label,[]))
-            values.extend(_option_setting_list("worker_form_options:"+label))
-            if label=="AGENT":
-                values.extend(r["name"] for r in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall())
-                agent_field=next((f for f in field_rows(self.c) if f["name"]=="AGENT"),None)
-                if agent_field:
-                    values.extend(getv(self.c,r["id"],agent_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
-            elif label=="NATIONALITY":
-                values.extend(UAE_NATIONALITY_NAMES)
-                nat_field=next((f for f in field_rows(self.c) if f["name"] in ("NAT","NATIONALITY")),None)
-                if nat_field:
-                    values.extend(getv(self.c,r["id"],nat_field["id"]) for r in self.c.execute("SELECT id FROM workers WHERE archived=0").fetchall())
-            # Preserve historical values on worker records, but hide deprecated
-            # choices and any option explicitly removed from this popup.
-            if label=="IMMIGRATION STATUS":
-                values=[v for v in values if str(v or "").strip().casefold() not in ("passed","fail","no need immigration check")]
-            elif label=="WORKER STATUS":
-                values=[v for v in values if str(v or "").strip().casefold()!="waiting for ticket"]
-            excluded={v.casefold() for v in _option_setting_list("worker_form_options_deleted:"+label)}
-            result=[];seen=set()
-            for item in values:
-                value=str(item or "").strip();key=value.casefold()
-                if value and key not in seen and key not in excluded:
-                    seen.add(key);result.append(value)
-            return result
-        def remember_field_option(label,raw_value):
-            value=str(raw_value or "").strip()
-            if not value:return
-            excluded=_option_setting_list("worker_form_options_deleted:"+label)
-            excluded=[v for v in excluded if v.casefold()!=value.casefold()]
-            _save_option_setting_list("worker_form_options_deleted:"+label,excluded)
-            values=_option_setting_list("worker_form_options:"+label)
-            if not any(item.casefold()==value.casefold() for item in values):values.append(value)
-            _save_option_setting_list("worker_form_options:"+label,values)
-        def delete_field_option(label,raw_value):
-            value=str(raw_value or "").strip()
-            if not value or label not in deletable_option_labels:return
-            # Remove it from user-added choices and add an exclusion so built-in
-            # defaults or values sourced from existing records do not reappear.
-            saved=_option_setting_list("worker_form_options:"+label)
-            saved=[v for v in saved if v.casefold()!=value.casefold()]
-            _save_option_setting_list("worker_form_options:"+label,saved)
-            excluded=_option_setting_list("worker_form_options_deleted:"+label)
-            if not any(v.casefold()==value.casefold() for v in excluded):excluded.append(value)
-            _save_option_setting_list("worker_form_options_deleted:"+label,excluded)
-            self.c.commit()
-        # LEDGER custom dropdown: white list, black JetBrains Mono text,
-        # thin grey border and compact arrow control (not the Windows dark menu).
-        def make_custom_dropdown(parent,label,variable,values,readonly=False):
-            shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#AFAFAF",
-                           highlightthickness=1,bd=0)
-            entry=tk.Entry(shell,textvariable=variable,bg="#FFFFFF",fg="#000000",
-                           insertbackground=form_text_color.get(),selectforeground=form_text_color.get(),
-                           selectbackground="#DCE8F5",relief="flat",bd=0,
-                           font=(APP_FONT,10),state=("readonly" if readonly else "normal"))
-            entry.pack(side="left",fill="both",expand=True,ipady=5,padx=(5,0))
-            register_form_value_widget(entry)
-            arrow=tk.Button(shell,text="▾",bg="#FFFFFF",fg="#000000",
-                            activebackground="#E8E8E8",activeforeground="#000000",
-                            relief="flat",bd=0,highlightthickness=0,
-                            font=(APP_FONT,10),width=2,cursor="hand2")
-            arrow.pack(side="right",fill="y")
-            popup={"window":None}
-            def close_popup():
-                win_popup=popup.get("window")
-                popup["window"]=None
-                if active_form_popup.get("window") is win_popup:
-                    active_form_popup["window"]=None
-                if win_popup is not None:
-                    try:
-                        if win_popup.winfo_exists():win_popup.destroy()
-                    except tk.TclError:pass
-            def show_popup(_event=None):
-                close_active_form_popup()
-                choices=list(values() if callable(values) else values)
-                if not choices:return
-                win.update_idletasks()
-                top=tk.Toplevel(win)
-                popup["window"]=top
-                active_form_popup["window"]=top
-                top.overrideredirect(True)
-                top.configure(bg="#FFFFFF")
-                x=shell.winfo_rootx()
-                y=shell.winfo_rooty()+shell.winfo_height()
-                width=max(shell.winfo_width(),190)
-                has_delete=label in deletable_option_labels
-                row_height=30
-                height=min(max(len(choices),1)*row_height+4,260)
-                owner_left=win.winfo_rootx()
-                owner_top=win.winfo_rooty()
-                owner_right=owner_left+win.winfo_width()
-                owner_bottom=owner_top+win.winfo_height()
-                width=min(width,max(150,owner_right-owner_left-12))
-                if x+width>owner_right-6:x=owner_right-width-6
-                x=max(owner_left+6,x)
-                if y+height>owner_bottom-6:y=shell.winfo_rooty()-height
-                y=max(owner_top+6,y)
-                top.geometry(f"{width}x{height}+{x}+{y}")
-                top.bind("<Destroy>",lambda _e: (
-                    active_form_popup.update(window=None) if active_form_popup["window"] is top else None,
-                    popup.update(window=None) if popup["window"] is top else None))
-                frame=tk.Frame(top,bg="#FFFFFF",highlightbackground="#AFAFAF",
-                               highlightthickness=1,bd=0)
-                frame.pack(fill="both",expand=True)
-                canvas=tk.Canvas(frame,bg="#FFFFFF",highlightthickness=0,bd=0)
-                scrollbar=tk.Scrollbar(frame,orient="vertical",command=canvas.yview)
-                rows=tk.Frame(canvas,bg="#FFFFFF")
-                rows.bind("<Configure>",lambda _e:canvas.configure(
-                    scrollregion=canvas.bbox("all")))
-                rows_window=canvas.create_window((0,0),window=rows,anchor="nw")
-                canvas.configure(yscrollcommand=scrollbar.set)
-                # Stretch the options area to the full popup width so the
-                # delete-bin controls form a neat column at the far right.
-                canvas.bind("<Configure>",lambda event:
-                    canvas.itemconfigure(rows_window,width=event.width))
-                canvas.pack(side="left",fill="both",expand=True)
-                if len(choices)*row_height+4>260:
-                    scrollbar.pack(side="right",fill="y")
-                def refresh_rows():
-                    for child in rows.winfo_children():child.destroy()
-                    current=str(variable.get()).casefold()
-                    for choice in list(values() if callable(values) else values):
-                        row=tk.Frame(rows,bg="#DCE8F5" if str(choice).casefold()==current else "#FFFFFF")
-                        row.pack(fill="x")
-                        display_choice=(f"{choice}    {uae_nationality_code(choice)}"
-                                        if label=="NATIONALITY" and uae_nationality_code(choice) else str(choice))
-                        pick=tk.Label(row,text=display_choice,bg=row["bg"],
-                                      fg=option_color(label,choice),
-                                      anchor="w",font=(APP_FONT,10),padx=5,pady=5,
-                                      cursor="hand2")
-                        pick.pack(side="left",fill="x",expand=True)
-                        def choose(_event=None,item=choice,option_widget=pick):
-                            # First select the option. Its colour is changed
-                            # only after the user clicks a palette swatch.
-                            variable.set(item)
-                            selected_option_color_target.update(
-                                {"label":label,"item":item,"widget":option_widget})
-                            if label in option_defaults:
-                                remember_field_option(label,variable.get())
-                            try:
-                                entry.configure(fg="#000000")
-                            except tk.TclError:pass
-                            if not readonly:entry.focus_set()
-                        pick.bind("<ButtonRelease-1>",choose)
-                        if has_delete:
-                            # Draw a true monochrome black trash-bin icon;
-                            # avoid emoji fonts that render as coloured symbols.
-                            delete_btn=tk.Canvas(row,width=20,height=22,
-                                bg=row["bg"],highlightthickness=0,bd=0,
-                                cursor="hand2")
-                            delete_btn.pack(side="right",fill="y",padx=(0,2))
-                            bin_color="#000000"
-                            delete_btn.create_rectangle(7,8,13,17,
-                                outline=bin_color,fill="",width=1.1)
-                            delete_btn.create_line(6,6,14,6,
-                                fill=bin_color,width=1.1)
-                            delete_btn.create_line(8,4,12,4,
-                                fill=bin_color,width=1.1)
-                            delete_btn.create_line(9,10,9,15,
-                                fill=bin_color,width=0.8)
-                            delete_btn.create_line(10,10,10,15,
-                                fill=bin_color,width=0.8)
-                            delete_btn.create_line(12,10,12,15,
-                                fill=bin_color,width=0.8)
-                            delete_btn.bind("<ButtonRelease-1>",
-                                lambda _event,item=choice:remove_choice(item))
-                def remove_choice(item):
-                    delete_field_option(label,item)
-                    if str(variable.get()).casefold()==str(item).casefold():
-                        variable.set("")
-                    refresh_rows()
-                refresh_rows()
-                top.bind("<Escape>",lambda _e:close_popup())
-                top.bind("<FocusOut>",lambda _e:top.after(120,close_popup))
-                top.focus_set()
-            arrow.configure(command=show_popup)
-            entry.bind("<Button-1>",lambda _e: show_popup() if readonly else None,add="+")
-            entry.bind("<Down>",show_popup,add="+")
-            shell.entry_widget=entry
-            shell.bind("<Destroy>",lambda _e:close_popup(),add="+")
-            return shell
-        def make_date_input(parent,label,value,**layout_options):
-            """Windows-style calendar displayed inside Worker Details (no native child window)."""
-            use_pack=layout_options.pop("pack",False)
-            shell=tk.Frame(parent,bg="#FFFFFF",highlightbackground="#BDBDBD",
-                           highlightthickness=1,bd=0)
-            entry=tk.Entry(shell,textvariable=value,bg="#FFFFFF",fg=form_text_color.get(),
-                           insertbackground=form_text_color.get(),selectforeground=form_text_color.get(),
-                           selectbackground="#DCE8F5",relief="flat",bd=0,
-                           font=(APP_FONT,10))
-            entry.pack(side="left",fill="x",expand=True,ipady=6,padx=(5,2))
-            register_form_value_widget(entry)
-            popup_ref={"window":None}
-
-            def open_calendar():
-                close_active_form_popup()
-                popup_ref["window"]=None
-                today=date.today()
-                parsed=parse_day_first_date(value.get())
-                initial=parsed or today
-
-                # A Frame placed on the Worker Details Toplevel avoids creating
-                # another native Windows window (and its taskbar/titlebar flash).
-                pop=tk.Frame(win,bg="#FFFFFF",highlightbackground="#888888",
-                             highlightthickness=1,bd=0,padx=8,pady=8)
-                popup_ref["window"]=pop
-                active_form_popup["window"]=pop
-
-                cal=TkCalendar(pop,selectmode="day",year=initial.year,
-                    month=initial.month,day=initial.day,
-                    date_pattern="dd-mm-yyyy",locale="en_US",
-                    showweeknumbers=False,showothermonthdays=True,
-                    showothermonthdaysinweeks=True,firstweekday="monday",
-                    background="#FFFFFF",foreground=form_text_color.get(),
-                    bordercolor="#D0D0D0",headersbackground="#F0F0F0",
-                    headersforeground=form_text_color.get(),normalbackground="#FFFFFF",
-                    normalforeground=form_text_color.get(),weekendbackground="#FFFFFF",
-                    weekendforeground=form_text_color.get(),othermonthbackground="#FFFFFF",
-                    othermonthforeground=form_text_color.get(),selectbackground="#DCE8F5",
-                    selectforeground=form_text_color.get(),font=(APP_FONT,9),
-                    tooltipforeground=form_text_color.get(),tooltipbackground="#FFFFFF")
-                cal.pack(fill="both",expand=True)
-
-                outside_click_binding={"id":None}
-
-                def close_calendar():
-                    binding_id=outside_click_binding.get("id")
-                    if binding_id:
-                        try:win.unbind("<Button-1>",binding_id)
-                        except tk.TclError:pass
-                        outside_click_binding["id"]=None
-                    try:
-                        if pop.winfo_exists():pop.destroy()
-                    except tk.TclError:pass
-                    if active_form_popup.get("window") is pop:
-                        active_form_popup["window"]=None
-                    if popup_ref.get("window") is pop:
-                        popup_ref["window"]=None
-
-                def close_when_clicked_outside(event):
-                    # Let every click inside the calendar (including its
-                    # month/year controls) work normally. Any other click
-                    # anywhere in Worker Details dismisses this calendar.
-                    widget=event.widget
-                    inside=False
-                    while widget is not None:
-                        if widget is pop:
-                            inside=True
-                            break
-                        widget=getattr(widget,"master",None)
-                    if not inside:
-                        close_calendar()
-
-                outside_click_binding["id"]=win.bind(
-                    "<Button-1>",close_when_clicked_outside,add="+")
-
-                def choose_date(_event=None):
-                    selected=cal.selection_get()
-                    if selected is None:return
-                    value.set(selected.strftime("%d-%m-%Y"))
-                    close_calendar()
-
-                def choose_waiting():
-                    value.set("WAITING FOR TICKET")
-                    close_calendar()
-
-                cal.bind("<<CalendarSelected>>",choose_date)
-                cal.bind("<Escape>",lambda _e:close_calendar(),add="+")
-                if label=="TICKET DATE":
-                    waiting=tk.Button(pop,text="WAITING FOR TICKET",
-                        command=choose_waiting,bg="#FFFFFF",fg=form_text_color.get(),
-                        activebackground="#EAEAEA",activeforeground=form_text_color.get(),
-                        relief="solid",bd=1,font=(APP_FONT,9,"bold"),
-                        cursor="hand2")
-                    waiting.pack(fill="x",pady=(7,0))
-
-                pop.update_idletasks()
-                pop_w=pop.winfo_reqwidth()
-                pop_h=pop.winfo_reqheight()
-                # Position relative to Worker Details and clamp to its client area.
-                win.update_idletasks()
-                owner_w=max(1,win.winfo_width())
-                owner_h=max(1,win.winfo_height())
-                x=entry.winfo_rootx()-win.winfo_rootx()
-                y=entry.winfo_rooty()-win.winfo_rooty()+entry.winfo_height()+3
-                x=max(4,min(x,owner_w-pop_w-4))
-                if y+pop_h>owner_h-4:
-                    y=entry.winfo_rooty()-win.winfo_rooty()-pop_h-3
-                y=max(4,min(y,owner_h-pop_h-4))
-                pop.place(x=x,y=y,width=pop_w,height=pop_h)
-                pop.lift()
-                cal.focus_set()
-
-            arrow=tk.Button(shell,text="▾",command=open_calendar,bg="#FFFFFF",
-                            fg="#000000",activebackground="#DCE8F5",
-                            activeforeground="#000000",relief="flat",bd=0,
-                            font=(APP_FONT,10,"bold"),width=3,cursor="hand2")
-            arrow.pack(side="right",fill="y")
-            if use_pack:shell.pack(**layout_options)
-            elif layout_options:shell.grid(**layout_options)
-            return shell
-
-        def make_field_input(parent,label,value,**layout_options):
-            use_pack=layout_options.pop("pack",False)
-            if label in option_defaults:
-                widget=make_custom_dropdown(parent,label,value,
-                                            lambda:get_field_options(label),readonly=False)
-            elif label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
-                widget=make_date_input(parent,label,value)
-            else:
-                widget=register_form_value_widget(tk.Entry(parent,textvariable=value,bg="#FFFFFF",fg=form_text_color.get(),
-                                insertbackground=form_text_color.get(),selectforeground=form_text_color.get(),
-                                selectbackground="#DCE8F5",relief="solid",bd=1,
-                                highlightthickness=1,highlightbackground="#BDBDBD",
-                                font=(APP_FONT,10)))
-            (widget.pack if use_pack else widget.grid)(**layout_options)
-            if label in option_defaults:
-                def remember(_event=None,field_label=label,variable=value):
-                    remember_field_option(field_label,variable.get())
-                widget.bind("<FocusOut>",remember,add="+")
-                widget.bind("<Return>",remember,add="+")
-            return widget
-
-        def add_horizontal_field(parent, label, field, row, column=0, columns=1):
-            cell = tk.Frame(parent, bg=panel_bg, highlightbackground=line_color,
-                            highlightthickness=1, bd=0, padx=8, pady=5)
-            cell.grid(row=row, column=column, columnspan=columns,
-                      sticky="nsew", padx=3, pady=3)
-            cell.grid_columnconfigure(1, weight=1, minsize=180)
-            tk.Label(cell, text=label, bg=panel_bg, fg="#FFFFFF",
-                     font=(APP_FONT, 10, "bold"), anchor="w",
-                     width=21).grid(row=0, column=0, sticky="w", padx=(2,10))
-            value = tk.StringVar(value=saved_display_value(label, field))
-            if label=="NATIONALITY":
-                nationality_input_area=tk.Frame(cell,bg=panel_bg)
-                nationality_input_area.grid(row=0,column=1,sticky="ew")
-                nationality_input_area.grid_columnconfigure(0,weight=1)
-                make_field_input(nationality_input_area,label,value,row=0,column=0,sticky="ew",ipady=5)
-                nationality_code_var=tk.StringVar(value=uae_nationality_code(value.get()))
-                nationality_code_label=tk.Label(nationality_input_area,textvariable=nationality_code_var,
-                    bg=panel_bg,fg="#FFFFFF",font=(APP_FONT,10,"bold"),width=5,anchor="e")
-                nationality_code_label.grid(row=0,column=1,sticky="e",padx=(8,3))
-                def update_nationality_code(*_args,var=value,code_var=nationality_code_var):
-                    code_var.set(uae_nationality_code(var.get()))
-                value.trace_add("write",update_nationality_code)
-            else:
-                make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
-            vars[field["id"]] = value
-            return cell
-
-        # Ten main fields are balanced into matching left and right columns.
-        main_labels = [
-            "BADGE", "NAME", "PASSPORT NUMBER", "PASSPORT EXPIRY DATE",
-            "NATIONALITY", "CATEGORY", "AGENT", "IMMIGRATION STATUS",
-            "E-VISA STATUS", "COMPANY NAME"
-        ]
-        left_labels = main_labels[0::2]
-        right_labels = main_labels[1::2]
-        main_panel = tk.Frame(outer, bg="#000000")
-        main_panel.pack(fill="x")
-        main_panel.grid_columnconfigure(0, weight=1, uniform="main_columns")
-        main_panel.grid_columnconfigure(1, weight=1, uniform="main_columns")
-        for col, labels in enumerate((left_labels, right_labels)):
-            side = tk.Frame(main_panel, bg="#000000",
-                            highlightbackground=line_color, highlightthickness=1)
-            side.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 5, 0))
-            side.grid_columnconfigure(0, weight=1)
-            for row, label in enumerate(labels):
-                add_horizontal_field(side, label, field_by_label[label], row)
-
-        # WORKER STATUS, ARRIVED DATE, and JOINING DATE share one row.
-        # Keep the existing LEDGER black/charcoal palette and white entry styling.
-        status_date_panel = tk.Frame(
-            outer, bg=panel_bg, highlightbackground=line_color,
-            highlightthickness=1, padx=3, pady=3
-        )
-        status_date_panel.pack(fill="x", pady=(5, 0))
-        status_date_panel.grid_columnconfigure(0, weight=5, uniform="status_date")
-        status_date_panel.grid_columnconfigure(1, weight=3, uniform="status_date")
-        status_date_panel.grid_columnconfigure(2, weight=3, uniform="status_date")
-
-        def add_compact_row_field(parent, label, field, column, label_width):
-            cell = tk.Frame(parent, bg=panel_bg, padx=3 if label=="WORKER STATUS" else 5, pady=5)
-            cell.grid(row=0, column=column, sticky="nsew")
-            cell.grid_columnconfigure(1, weight=1, minsize=50 if label=="WORKER STATUS" else 65)
-            tk.Label(
-                cell, text=label, bg=panel_bg, fg="#FFFFFF",
-                font=(APP_FONT, 9 if label=="WORKER STATUS" else 10, "bold"), anchor="w",
-                width=label_width
-            ).grid(row=0, column=0, sticky="w", padx=(1, 4 if label=="WORKER STATUS" else 7))
-            value = tk.StringVar(value=saved_display_value(label, field))
-            make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
-            vars[field["id"]] = value
-
-        add_compact_row_field(
-            status_date_panel, "WORKER STATUS",
-            field_by_label["WORKER STATUS"], 0, 13
-        )
-        add_compact_row_field(
-            status_date_panel, "ARRIVED DATE",
-            field_by_label["ARRIVED DATE"], 1, 13
-        )
-        add_compact_row_field(
-            status_date_panel, "JOINING DATE",
-            field_by_label["JOINING DATE"], 2, 13
-        )
-
-        def add_section_header(parent, title):
-            bar = tk.Frame(parent, bg=header_bg, highlightbackground=line_color,
-                           highlightthickness=1, padx=10, pady=7)
-            bar.pack(fill="x", pady=(8,0))
-            tk.Label(bar, text=title, bg=header_bg, fg="#FFFFFF",
-                     font=(APP_FONT, 12, "bold"), anchor="w").pack(side="left")
-            return bar
-
-        ticket_header=add_section_header(outer, "TICKET DETAILS")
-        palette=tk.Frame(ticket_header,bg=header_bg)
-        palette.pack(side="right",anchor="e")
-        for swatch in form_text_colors:
-            tk.Button(palette,text="",bg=swatch,activebackground=swatch,
-                      relief="solid",bd=1,highlightthickness=1,
-                      highlightbackground="#777777",width=2,height=1,
-                      cursor="hand2",
-                      command=lambda color=swatch:apply_form_text_color(color)
-                      ).pack(side="left",padx=3)
-        ticket_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
-                                highlightthickness=1, padx=5, pady=5)
-        ticket_panel.pack(fill="x")
-        for ticket_col in range(4):
-            ticket_panel.grid_columnconfigure(ticket_col, weight=1, uniform="ticket_fields")
-        time_mode_var = tk.StringVar(value="12H")
-        for col, (field_name, label) in enumerate((
-            ("TICKET DATE","DATE"),("TICKET TIME","TIME"),
-            ("AIRPORT","AIRPORT"),("TERMINAL","TERMINAL NO.")
-        )):
-            field = ticket_fields.get(field_name)
-            if field is None:
-                continue
-            cell = tk.Frame(ticket_panel, bg=panel_bg, padx=5, pady=3)
-            cell.grid(row=0, column=col, sticky="nsew")
-            tk.Label(cell, text=label, bg=panel_bg, fg="#FFFFFF",
-                     font=(APP_FONT, 9, "bold"), anchor="w").pack(fill="x", pady=(0,4))
-            value = tk.StringVar(value=saved_display_value(field_name, field))
-            if field_name == "TICKET TIME":
-                time_line = tk.Frame(cell, bg=panel_bg)
-                time_line.pack(fill="x")
-                time_entry=register_form_value_widget(tk.Entry(time_line, textvariable=value, bg="#FFFFFF", fg=form_text_color.get(),
-                         insertbackground=form_text_color.get(), selectforeground=form_text_color.get(), relief="solid", bd=1,
-                         highlightthickness=1, highlightbackground="#BDBDBD",
-                         font=(APP_FONT, 10)))
-                time_entry.pack(side="left", fill="x", expand=True, ipady=6)
-                time_style = ttk.Style(win)
-                time_style.configure("WorkerTime.TCombobox", foreground=form_text_color.get(),
-                                      fieldbackground="#FFFFFF", background="#FFFFFF",
-                                      arrowcolor="#000000")
-                time_style.map("WorkerTime.TCombobox",
-                               foreground=[("readonly", form_text_color.get())],
-                               fieldbackground=[("readonly", "#FFFFFF")],
-                               selectforeground=[("readonly", form_text_color.get())],
-                               selectbackground=[("readonly", "#FFFFFF")])
-                mode = register_form_value_widget(ttk.Combobox(time_line, textvariable=time_mode_var,
-                                    values=("AM", "PM", "24H"), state="readonly",
-                                    width=7, style="WorkerTime.TCombobox"))
-                mode.pack(side="left", padx=(4,0), ipady=2)
-                mode.set("12H")
-                mode.bind("<Button-1>",lambda _e:close_active_form_popup(),add="+")
-            elif field_name=="TICKET DATE":
-                make_date_input(cell,"TICKET DATE",value,pack=True,fill="x")
-            elif field_name=="AIRPORT":
-                make_field_input(cell,"AIRPORT",value,pack=True,fill="x",ipady=6)
-            else:
-                make_field_input(cell,"TERMINAL",value,pack=True,fill="x",ipady=6)
-            vars[field["id"]] = value
-
-        ticket_path = tk.StringVar(value="")
-        resume_path = tk.StringVar(value="")
-        ticket_record = self.c.execute(
-            "SELECT filename,stored_path FROM worker_tickets WHERE worker_id=?", (wid,)
-        ).fetchone() if wid is not None else None
-        resume_record = self.c.execute(
-            "SELECT id,filename,stored_path FROM resumes WHERE worker_id=? AND archived=0 "
-            "ORDER BY uploaded_at DESC,id DESC LIMIT 1", (wid,)
-        ).fetchone() if wid is not None else None
-        ticket_record_state = [ticket_record]
-        resume_record_state = [resume_record]
-
-        def remove_managed_copy(stored_path, managed_dir):
-            if not stored_path:
-                return False
-            try:
-                candidate = Path(stored_path).resolve()
-                root = Path(managed_dir).resolve()
-                if candidate == root or root not in candidate.parents:
-                    return False
-                if candidate.is_file():
-                    candidate.unlink()
-                    return True
-            except (OSError, RuntimeError, ValueError):
-                return False
-            return False
-
-        def choose_worker_ticket():
-            selected = filedialog.askopenfilename(
-                parent=win, title="Select worker ticket",
-                filetypes=[("Ticket files", "*.pdf *.png *.jpg *.jpeg"),
-                           ("PDF documents", "*.pdf"), ("Images", "*.png *.jpg *.jpeg")]
-            )
-            if not selected:
-                return
-            if Path(selected).suffix.lower() not in (".pdf", ".png", ".jpg", ".jpeg"):
-                messagebox.showerror("Invalid file", "Upload a PDF, PNG or JPG ticket.", parent=win)
-                return
-            if Path(selected).stat().st_size > 20 * 1024 * 1024:
-                messagebox.showerror("File too large", "Ticket files must be 20 MB or smaller.", parent=win)
-                return
-            ticket_path.set(selected)
-            ticket_name.configure(text=Path(selected).name, fg="#FFFFFF")
-
-        def remove_worker_ticket():
-            pending = ticket_path.get().strip()
-            if pending:
-                if not messagebox.askyesno(
-                    "Remove ticket",
-                    "Clear this pending upload from the form? The original file on your computer will NOT be deleted.",
-                    parent=win
-                ):
-                    return
-                ticket_path.set("")
-                current = ticket_record_state[0]
-                ticket_name.configure(
-                    text=current["filename"] if current else "No ticket uploaded",
-                    fg="#35C759" if current else "#B8B8B8"
-                )
-                return
-            current = ticket_record_state[0]
-            if not current:
-                messagebox.showinfo("Remove ticket", "No saved ticket is attached to this worker.", parent=win)
-                return
-            if not messagebox.askyesno(
-                "Permanently remove ticket from LEDGER?",
-                "This removes the saved ticket attachment from LEDGER and its managed storage. "
-                "The original file in its source folder on your computer will NOT be deleted. "
-                "This action cannot be undone.",
-                icon="warning", parent=win
-            ):
-                return
-            try:
-                self.c.execute("DELETE FROM worker_tickets WHERE worker_id=?", (wid,))
-                self.c.commit()
-            except Exception as exc:
-                self.c.rollback()
-                messagebox.showerror("Remove failed", str(exc), parent=win)
-                return
-            remove_managed_copy(current["stored_path"], TICKETS)
-            ticket_record_state[0] = None
-            ticket_name.configure(text="No ticket uploaded", fg="#B8B8B8")
-            ticket_path.set("")
-
-        def choose_worker_resume():
-            selected = filedialog.askopenfilename(
-                parent=win, title="Select worker resume",
-                filetypes=[("PDF documents", "*.pdf")]
-            )
-            if not selected:
-                return
-            if Path(selected).suffix.lower() != ".pdf":
-                messagebox.showerror("Invalid file", "Only PDF files are accepted.", parent=win)
-                return
-            try:
-                with open(selected, "rb") as handle:
-                    if handle.read(5) != b"%PDF-":
-                        raise ValueError("This file does not contain a valid PDF.")
-            except Exception as exc:
-                messagebox.showerror("Invalid resume", str(exc), parent=win)
-                return
-            resume_path.set(selected)
-            resume_name.configure(text=Path(selected).name, fg="#FFFFFF")
-
-        def remove_worker_resume():
-            pending = resume_path.get().strip()
-            if pending:
-                if not messagebox.askyesno(
-                    "Remove resume",
-                    "Clear this pending upload from the form? The original PDF on your computer will NOT be deleted.",
-                    parent=win
-                ):
-                    return
-                resume_path.set("")
-                current = resume_record_state[0]
-                resume_name.configure(
-                    text=current["filename"] if current else "No resume selected",
-                    fg="#35C759" if current else "#B8B8B8"
-                )
-                return
-            current = resume_record_state[0]
-            if not current:
-                messagebox.showinfo("Remove resume", "No saved resume is attached to this worker.", parent=win)
-                return
-            if not messagebox.askyesno(
-                "Permanently remove resume from LEDGER?",
-                "This removes the latest saved resume attachment from LEDGER and its managed storage. "
-                "The original PDF in its source folder on your computer will NOT be deleted. "
-                "Older resume records, if any, are left unchanged. This action cannot be undone.",
-                icon="warning", parent=win
-            ):
-                return
-            try:
-                self.c.execute("DELETE FROM resumes WHERE id=?", (current["id"],))
-                self.c.commit()
-            except Exception as exc:
-                self.c.rollback()
-                messagebox.showerror("Remove failed", str(exc), parent=win)
-                return
-            remove_managed_copy(current["stored_path"], RESUMES)
-            resume_record_state[0] = None
-            resume_name.configure(text="No resume selected", fg="#B8B8B8")
-            resume_path.set("")
-            if hasattr(self, "resume_tree"):
-                self.search_resumes()
-
-        add_section_header(outer, "FILES")
-        files_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
-                               highlightthickness=1, padx=5, pady=5)
-        files_panel.pack(fill="x")
-        files_panel.grid_columnconfigure(0, weight=1, uniform="file_columns")
-        files_panel.grid_columnconfigure(1, weight=1, uniform="file_columns")
-
-        ticket_box = tk.Frame(files_panel, bg="#1B1B1B",
-                              highlightbackground="#626262", highlightthickness=1,
-                              padx=9, pady=8)
-        ticket_box.grid(row=0, column=0, sticky="nsew", padx=4, pady=3)
-        tk.Label(ticket_box, text="UPLOAD TICKET", bg="#1B1B1B", fg="#FFFFFF",
-                 font=(APP_FONT, 10, "bold")).pack(anchor="w")
-        ticket_name = tk.Label(ticket_box,
-                               text=ticket_record["filename"] if ticket_record else "No ticket uploaded",
-                               bg="#1B1B1B", fg="#35C759" if ticket_record else "#B8B8B8", font=(APP_FONT, 9),
-                               anchor="w")
-        ticket_name.pack(fill="x", pady=(4,6))
-        ticket_actions = tk.Frame(ticket_box, bg="#1B1B1B")
-        ticket_actions.pack(fill="x")
-        tk.Button(ticket_actions, text="REMOVE", command=remove_worker_ticket,
-                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
-                  activeforeground="#FFFFFF", relief="flat", bd=0,
-                  highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(side="left")
-        tk.Button(ticket_actions, text="BROWSE", command=choose_worker_ticket,
-                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
-                  activeforeground="#FFFFFF", relief="flat", bd=0,
-                  highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(side="right")
-
-        resume_box = tk.Frame(files_panel, bg="#1B1B1B",
-                              highlightbackground="#626262", highlightthickness=1,
-                              padx=9, pady=8)
-        resume_box.grid(row=0, column=1, sticky="nsew", padx=4, pady=3)
-        tk.Label(resume_box, text="UPLOAD RESUME (PDF)", bg="#1B1B1B", fg="#FFFFFF",
-                 font=(APP_FONT, 10, "bold")).pack(anchor="w")
-        resume_name = tk.Label(
-            resume_box,
-            text=resume_record["filename"] if resume_record else "No resume selected",
-            bg="#1B1B1B", fg="#35C759" if resume_record else "#B8B8B8", font=(APP_FONT, 9), anchor="w"
-        )
-        resume_name.pack(fill="x", pady=(4,6))
-        resume_actions = tk.Frame(resume_box, bg="#1B1B1B")
-        resume_actions.pack(fill="x")
-        tk.Button(resume_actions, text="REMOVE", command=remove_worker_resume,
-                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
-                  activeforeground="#FFFFFF", relief="flat", bd=0,
-                  highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(side="left")
-        tk.Button(resume_actions, text="BROWSE", command=choose_worker_resume,
-                  bg="#303030", fg="#FFFFFF", activebackground="#505050",
-                  activeforeground="#FFFFFF", relief="flat", bd=0,
-                  highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(side="right")
-
-        def save():
-
-            vals = {fid: variable.get().strip() for fid, variable in vars.items()}
-            before_values = {fid: getv(self.c, wid, fid) for fid in vars} if wid is not None else {}
-            agent_field = next((field for label, field in fields if field["name"] == "AGENT"), None)
-            if agent_field:
-                vals[agent_field["id"]] = self.ensure_agent_name(vals.get(agent_field["id"], ""))
-            for option_label in option_defaults:
-                option_field=field_by_label.get(option_label)
-                if option_field:
-                    remember_field_option(option_label,vals.get(option_field["id"],""))
-            if wid is None:
-                cur = self.c.execute(
-                    "INSERT INTO workers(created_at) VALUES(?)",
-                    (datetime.now().isoformat(),)
-                )
-                worker = cur.lastrowid
-            else:
-                worker = wid
-            # Accept either year length and numeric or alphabetic month names.
-            # Store normalized ISO dates so sorting and milestone calculations remain reliable.
-            for label,field in fields:
-                if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
-                    raw_date=vals[field["id"]].strip()
-                    if not raw_date:vals[field["id"]]="";continue
-                    if label=="TICKET DATE" and raw_date.upper()=="WAITING FOR TICKET":
-                        vals[field["id"]]="WAITING FOR TICKET";continue
-                    parsed=parse_day_first_date(raw_date)
-                    if parsed is None:
-                        messagebox.showerror("Invalid date",label+" must be entered DAY-MONTH-YEAR: DD-MM-YYYY, DD-MM-YY, DD-MMM-YYYY or DD-MMM-YY (example: 25-DEC-2026). Month may use numbers or letters; day must come first and year last.",parent=win);return
-                    vals[field["id"]]=parsed.isoformat()
-                elif label=="TICKET TIME":
-                    raw_time=vals[field["id"]].strip()
-                    if time_mode_var.get() in ("AM","PM") and raw_time and not any(mark in raw_time.upper() for mark in ("AM","PM")):
-                        raw_time=raw_time+" "+time_mode_var.get()
-                    parsed=parse_time_value(raw_time)
-                    if parsed is None:
-                        messagebox.showerror("Invalid time","Choose AM or PM and enter a time such as 02:30, or choose 24H and enter 14:30.",parent=win);return
-                    vals[field["id"]]=parsed
-            # Track the exact date a worker changes to RUNAWAY. The saved date
-            # remains fixed so the working-day count cannot continue increasing.
-            status_field = next(
-                (field for _label, field in fields
-                 if str(field["name"]).strip().upper() in ("STATUS", "WORKER STATUS", "WORK STATUS")),
-                None
-            )
-            if status_field:
-                old_status = ""
-                if wid is not None:
-                    old_status = getv(self.c, worker, status_field["id"]).strip().upper()
-                new_status = str(vals.get(status_field["id"], "")).strip().upper()
-                if new_status == "RUNAWAY" and old_status != "RUNAWAY":
-                    self.c.execute(
-                        "INSERT INTO worker_status_tracking(worker_id,runaway_since) VALUES(?,?) "
-                        "ON CONFLICT(worker_id) DO UPDATE SET runaway_since=excluded.runaway_since",
-                        (worker, date.today().isoformat())
-                    )
-                elif new_status != "RUNAWAY":
-                    self.c.execute("DELETE FROM worker_status_tracking WHERE worker_id=?", (worker,))
-            for fid, val in vals.items():
-                setv(self.c, worker, fid, val)
-            # Keep resume-library search metadata synchronized with the worker record.
-            by_name = {field["name"]: field for field in field_rows(self.c)}
-            resume_metadata = (
-                getv(self.c, worker, by_name["PASSPORT"]["id"]) if "PASSPORT" in by_name else "",
-                getv(self.c, worker, by_name["NAME"]["id"]) if "NAME" in by_name else "",
-                getv(self.c, worker, by_name["BADGE"]["id"]) if "BADGE" in by_name else "",
-                getv(self.c, worker, by_name["NAT"]["id"]) if "NAT" in by_name else ""
-            )
-            self.c.execute(
-                "UPDATE resumes SET passport=?,name=?,badge=?,nationality=? WHERE worker_id=?",
-                (*resume_metadata, worker)
-            )
-            selected_ticket = ticket_path.get().strip()
-            if selected_ticket:
-                ticket_source = Path(selected_ticket)
-                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                stored_ticket = TICKETS / f"worker_{worker}_{stamp}_{secrets.token_hex(3)}{ticket_source.suffix.lower()}"
-                shutil.copy2(ticket_source, stored_ticket)
-                self.c.execute(
-                    "INSERT INTO worker_tickets(worker_id,filename,stored_path,uploaded_at) VALUES(?,?,?,?) "
-                    "ON CONFLICT(worker_id) DO UPDATE SET filename=excluded.filename, "
-                    "stored_path=excluded.stored_path, uploaded_at=excluded.uploaded_at",
-                    (worker, ticket_source.name, str(stored_ticket), datetime.now().isoformat(timespec="seconds"))
-                )
-            selected_resume = resume_path.get().strip()
-            if selected_resume:
-                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                stored_resume = RESUMES / f"{stamp}_{secrets.token_hex(3)}.pdf"
-                shutil.copy2(selected_resume, stored_resume)
-                self.c.execute(
-                    "INSERT INTO resumes(worker_id,filename,stored_path,passport,name,badge,nationality,uploaded_at) "
-                    "VALUES(?,?,?,?,?,?,?,?)",
-                    (worker, Path(selected_resume).name, str(stored_resume),
-                     *resume_metadata, datetime.now().isoformat(timespec="seconds"))
-                )
-            self.c.commit()
-            if wid is not None and before_values != vals:
-                self.undo_stack.append({"type":"edit","worker_id":worker,"before":before_values,"after":dict(vals)})
-            # A newly typed agent immediately gets an AGENTS page and menu entry.
-            if agent_field:
-                agent_name = vals.get(agent_field["id"], "")
-                if agent_name and agent_name not in self.pages:
-                    self.build_ledger_page(agent_name)
-                self.build_navigation()
-            win.destroy()
-            self.refresh_all()
-            if selected_resume and hasattr(self, "resume_tree"):
-                self.search_resumes()
-
-        save_bar = tk.Frame(outer, bg="#000000")
-        save_bar.pack(fill="x", pady=(10, 2))
-        tk.Button(
-            save_bar, text="SAVE WORKER", command=save,
-            bg="#222222", fg="#FFFFFF", activebackground="#444444",
-            activeforeground="#FFFFFF", relief="flat",
-            font=(APP_FONT, 10), width=30, padx=8, pady=6,
-            cursor="hand2"
-        ).pack(anchor="center")
-
-        win.update_idletasks()
-        width, height = win.winfo_reqwidth(), win.winfo_reqheight()
-        screen_w, screen_h = win.winfo_screenwidth(), win.winfo_screenheight()
-        x, y = max(0, (screen_w - width) // 2), max(0, (screen_h - height) // 2)
-        win.geometry(f"{width}x{height}+{x}+{y}")
-        win.lift()
-        win.focus_force()
-    def add_worker(self): self.worker_form()
-    def edit_worker(self):
-        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
-        self.worker_form(self.selected_id)
-    def archive_worker(self):
-        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
-        if messagebox.askyesno("Archive","Archive selected worker?"):
-            self.c.execute("UPDATE workers SET archived=1 WHERE id=?",(self.selected_id,)); self.c.commit(); self.selected_id=None; self.refresh_all()
-    def copy_details(self,excel):
-        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
-        fs=field_rows(self.c,True); pairs=[(f["name"],getv(self.c,self.selected_id,f["id"])) for f in fs]
-        joining=next((v for k,v in pairs if k=="JOINING DATE"),""); six,left,total=counters(joining)
-        pairs += [("SIX-MONTH DATE",six),("DAYS LEFT",left),("TOTAL DAYS",total)]
-        text=("\t".join(v for _,v in pairs) if excel else "\n".join(f"{k}: {v}" for k,v in pairs))
-        self.clipboard_clear(); self.clipboard_append(text); self.update(); messagebox.showinfo("Copied","Worker details copied.")
-    def attach_photo(self):
-        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker first."); return
-        p=filedialog.askopenfilename(filetypes=[("Images","*.png *.jpg *.jpeg *.bmp")])
-        if not p:return
-        ext=Path(p).suffix.lower(); dest=PHOTOS/f"worker_{self.selected_id}{ext}"
-        shutil.copy2(p,dest); self.c.execute("INSERT INTO photos(worker_id,path) VALUES(?,?) ON CONFLICT(worker_id) DO UPDATE SET path=excluded.path",(self.selected_id,str(dest))); self.c.commit()
-        messagebox.showinfo("Photo saved","Worker photo stored locally.")
-
-    def copy_photo(self):
-        if not self.selected_id: messagebox.showinfo("Select worker","Select a worker first."); return
-        r=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(self.selected_id,)).fetchone()
-        if not r or not Path(r["path"]).exists(): messagebox.showwarning("No photo","No photo attached to this worker."); return
-        if platform.system()!="Windows": messagebox.showerror("Unavailable","Image clipboard is currently supported on Windows only."); return
-        try:
-            from PIL import Image
-            import win32clipboard
-            im=Image.open(r["path"]).convert("RGB")
-            import io
-            b=io.BytesIO(); im.save(b,"BMP"); data=b.getvalue()[14:]
-            win32clipboard.OpenClipboard(); win32clipboard.EmptyClipboard(); win32clipboard.SetClipboardData(win32clipboard.CF_DIB,data); win32clipboard.CloseClipboard()
-            messagebox.showinfo("Copied","Worker image copied to Windows clipboard.")
-        except Exception as e: messagebox.showerror("Clipboard error",str(e))
-    def import_excel(self):
-        p=filedialog.askopenfilename(title="Select Excel workbook to import",filetypes=[("Excel workbook","*.xlsx")])
-        if not p:return
-        wb=None
-        try:
-            from openpyxl import load_workbook
-            wb=load_workbook(p,read_only=True,data_only=True)
-            ws=wb.active
-            header_row=next(ws.iter_rows(min_row=1,max_row=1),None)
-            if not header_row: raise ValueError("The selected workbook is empty.")
-            # Normalize common workbook labels to canonical database fields.
-            header_aliases = {
-                "AGENT NAME":"AGENT", "AGENT":"AGENT", "AGENCY":"AGENT",
-                "WORKER NAME":"NAME", "EMPLOYEE NAME":"NAME",
-                "BADGE NO":"BADGE", "BADGE NUMBER":"BADGE",
-                "PPT NO":"PASSPORT", "PASSPORT NUMBER":"PASSPORT",
-                "PPT EXP":"PASSPORT EXPIRY", "PPT EXPIRY":"PASSPORT EXPIRY",
-                "NATIONALITY":"NAT", "CAT":"CATEGORY",
-                "COMPANY NAME":"COMPANY", "E VISA STATUS":"E-VISA STATUS",
-                "E-VISA":"E-VISA STATUS", "JOINING":"JOINING DATE",
-                "ARRIVED":"ARRIVED DATE", "ARRIVAL DATE":"ARRIVED DATE"
-            }
-            headers=[]
-            for cell in header_row:
-                raw=" ".join(str(cell.value or "").strip().upper().replace("_"," ").split())
-                headers.append(header_aliases.get(raw,raw))
-            fields={f["name"].strip().upper():f["id"] for f in field_rows(self.c)}
-            imported_at=datetime.now().isoformat(timespec="seconds")
-            count=0
-            imported_worker_ids=[]
-            try:
-                self.c.execute("BEGIN")
-                cur=self.c.execute(
-                    "INSERT INTO import_batches(filename,source_path,imported_at,worker_count) VALUES(?,?,?,0)",
-                    (Path(p).name,str(Path(p).resolve()),imported_at)
-                )
-                batch_id=cur.lastrowid
-                for row in ws.iter_rows(min_row=2,values_only=True):
-                    if not any(v is not None for v in row): continue
-                    cur=self.c.execute(
-                        "INSERT INTO workers(created_at,imported_batch_id) VALUES(?,?)",
-                        (imported_at,batch_id)
-                    )
-                    wid=cur.lastrowid
-                    imported_worker_ids.append(wid)
-                    for h,v in zip(headers,row):
-                        if h in fields and v is not None:
-                            setv(self.c,wid,fields[h],v.isoformat() if hasattr(v,"isoformat") else v)
-                    count+=1
-                if count==0:
-                    self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
-                else:
-                    self.c.execute("UPDATE import_batches SET worker_count=? WHERE id=?",(count,batch_id))
-                self.c.commit()
-            except Exception:
-                self.c.rollback()
-                raise
-            # Reconcile every imported AGENT value into the master directory,
-            # rebuild navigation, and refresh every view backed by worker data.
-            self.sync_agent_directory(imported_worker_ids)
-            for agent_row in self.c.execute("SELECT name FROM agents WHERE active=1 ORDER BY name").fetchall():
-                if agent_row["name"] not in self.pages:
-                    self.build_ledger_page(agent_row["name"])
-            self.build_navigation()
-            self.refresh_all()
-            agent_refresh = getattr(self, "_refresh_agent_directory_view", None)
-            if callable(agent_refresh):
-                try:
-                    agent_refresh()
-                except (tk.TclError, sqlite3.Error):
-                    pass
-            if count:
-                messagebox.showinfo("Import complete",f"Imported {count} worker row(s) from {Path(p).name}.\nWorker ledgers, agent directory, countdown and other linked sections have been refreshed.")
-            else:
-                messagebox.showinfo("Import complete","No worker rows were found in the selected workbook.")
-        except Exception as e:
-            messagebox.showerror("Import failed",str(e))
-        finally:
-            if wb is not None:
-                try: wb.close()
-                except Exception: pass
-
-    def open_imported_files_delete_window(self):
-        """List tracked Excel imports and permanently remove only their linked data."""
-        win=tk.Toplevel(self)
-        win.title("DELETE IMPORTED FILES")
-        win.configure(bg="#000000")
-        win.transient(self)
-        win.grab_set()
-        win.geometry("1000x560")
-        win.minsize(760,420)
-        # Center this dialog on the active display.
-        win.update_idletasks()
-        screen_w, screen_h = win.winfo_screenwidth(), win.winfo_screenheight()
-        win_w, win_h = 1000, 560
-        win.geometry(f"{win_w}x{win_h}+{max(0,(screen_w-win_w)//2)}+{max(0,(screen_h-win_h)//2)}")
-        outer=tk.Frame(win,bg="#000000",padx=18,pady=16)
-        outer.pack(fill="both",expand=True)
-        tk.Label(outer,text="IMPORTED FILES",bg="#000000",fg="#FFFFFF",font=(APP_FONT,16,"bold")).pack(anchor="w",pady=(0,6))
-        tk.Label(outer,text="Select an imported Excel workbook to permanently delete the worker records created by that import.",bg="#000000",fg="#BDBDBD",font=(APP_FONT,9)).pack(anchor="w",pady=(0,12))
-        table_frame=tk.Frame(outer,bg="#000000")
-        table_frame.pack(fill="both",expand=True)
-        columns=("filename","imported","workers","source")
-        tree=ttk.Treeview(table_frame,columns=columns,show="headings",selectmode="browse")
-        for key,label,width in (("filename","IMPORTED FILE",250),("imported","IMPORT DATE",165),("workers","WORKER RECORDS",125),("source","ORIGINAL LOCATION",390)):
-            tree.heading(key,text=label)
-            tree.column(key,width=width,minwidth=90,anchor="w")
-        scroll=ttk.Scrollbar(table_frame,orient="vertical",command=tree.yview)
-        tree.configure(yscrollcommand=scroll.set)
-        tree.pack(side="left",fill="both",expand=True)
-        scroll.pack(side="right",fill="y")
-        status=tk.StringVar(value="")
-        tk.Label(outer,textvariable=status,bg="#000000",fg="#BDBDBD",font=(APP_FONT,8),anchor="w").pack(fill="x",pady=(8,4))
-
-        def refresh_import_list():
-            tree.delete(*tree.get_children())
-            rows=self.c.execute(
-                "SELECT b.id,b.filename,b.source_path,b.imported_at,COUNT(w.id) AS actual_count "
-                "FROM import_batches b LEFT JOIN workers w ON w.imported_batch_id=b.id "
-                "GROUP BY b.id ORDER BY b.imported_at DESC,b.id DESC"
-            ).fetchall()
-            for row in rows:
-                tree.insert("","end",iid=str(row["id"]),values=(
-                    row["filename"],row["imported_at"].replace("T"," "),row["actual_count"],row["source_path"] or "—"
-                ))
-            status.set(f"{len(rows)} tracked import file(s). Older imports made before tracking was introduced cannot be identified by source workbook.")
-            if not rows:
-                status.set("No tracked Excel imports found. New Excel imports will appear here.")
-
-        def permanently_delete_import():
-            selected=tree.selection()
-            if not selected:
-                messagebox.showwarning("Select imported file","Select one imported workbook first.",parent=win)
-                return
-            batch_id=int(selected[0])
-            batch=self.c.execute("SELECT * FROM import_batches WHERE id=?",(batch_id,)).fetchone()
-            if not batch:
-                refresh_import_list()
-                return
-            worker_rows=self.c.execute("SELECT id FROM workers WHERE imported_batch_id=?",(batch_id,)).fetchall()
-            worker_ids=[int(row["id"]) for row in worker_rows]
-            if not worker_ids:
-                if messagebox.askyesno("Remove import record",f"No worker records remain for {batch['filename']}. Remove this import-history entry?",parent=win):
-                    keep_agents = messagebox.askyesno(
-                        "Agent List",
-                        "Do you want to KEEP the Agent List?\n\nYes = Keep Agent List\nNo = Remove unused Agent List entries",
-                        parent=win
-                    )
-                    try:
-                        self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
-                        if not keep_agents:
-                            agent_field=self.c.execute(
-                                "SELECT id FROM fields WHERE name IN ('AGENT','AGENT NAME') ORDER BY CASE name WHEN 'AGENT' THEN 0 ELSE 1 END LIMIT 1"
-                            ).fetchone()
-                            if agent_field:
-                                self.c.execute(
-                                    "DELETE FROM agents WHERE NOT EXISTS ("
-                                    "SELECT 1 FROM workers w JOIN values_store v ON v.worker_id=w.id "
-                                    "WHERE w.archived=0 AND v.field_id=? AND UPPER(TRIM(v.value))=UPPER(TRIM(agents.name)))",
-                                    (agent_field["id"],)
-                                )
-                        self.c.commit()
-                        refresh_import_list()
-                    except Exception as exc:
-                        self.c.rollback()
-                        messagebox.showerror("Delete failed",str(exc),parent=win)
-                return
-            preview=", ".join(str(wid) for wid in worker_ids[:8])
-            if len(worker_ids)>8: preview+=", … (+"+str(len(worker_ids)-8)+" more)"
-            confirmed=messagebox.askyesno(
-                "PERMANENT DELETE — CONFIRM",
-                f"Workbook: {batch['filename']}\nWorker records to delete: {len(worker_ids)}\nRecord IDs: {preview}\n\n"
-                "This permanently removes these imported worker records and their saved field values, linked resume records/PDFs, and linked worker photos. "
-                "This cannot be undone with Ctrl+Z.\n\nThe original Excel workbook on your computer will NOT be deleted.\n\nContinue?",
-                icon="warning",parent=win
-            )
-            if not confirmed:return
-            keep_agents = messagebox.askyesno(
-                "Agent List",
-                "Do you want to KEEP the Agent List?\n\nYes = Keep Agent List\nNo = Remove unused Agent List entries",
-                parent=win
-            )
-            resume_paths=[]
-            photo_paths=[]
-            placeholders=",".join("?" for _ in worker_ids)
-            try:
-                for row in self.c.execute(f"SELECT stored_path FROM resumes WHERE worker_id IN ({placeholders})",worker_ids).fetchall():
-                    if row["stored_path"]: resume_paths.append(Path(row["stored_path"]))
-                for row in self.c.execute(f"SELECT path FROM photos WHERE worker_id IN ({placeholders})",worker_ids).fetchall():
-                    if row["path"]: photo_paths.append(Path(row["path"]))
-                self.c.execute("BEGIN")
-                add_audit(self.c,"PERMANENTLY DELETE IMPORTED WORKBOOK",f"{batch['filename']}; batch_id={batch_id}; workers={len(worker_ids)}")
-                self.c.execute(f"DELETE FROM resumes WHERE worker_id IN ({placeholders})",worker_ids)
-                self.c.execute("DELETE FROM workers WHERE imported_batch_id=?",(batch_id,))
-                self.c.execute("DELETE FROM import_batches WHERE id=?",(batch_id,))
-                if not keep_agents:
-                    agent_field=self.c.execute(
-                        "SELECT id FROM fields WHERE name IN ('AGENT','AGENT NAME') ORDER BY CASE name WHEN 'AGENT' THEN 0 ELSE 1 END LIMIT 1"
-                    ).fetchone()
-                    if agent_field:
-                        # Remove only agent directory entries no remaining active worker uses.
-                        # Agents still referenced by other workers are preserved.
-                        self.c.execute(
-                            "DELETE FROM agents WHERE NOT EXISTS ("
-                            "SELECT 1 FROM workers w JOIN values_store v ON v.worker_id=w.id "
-                            "WHERE w.archived=0 AND v.field_id=? AND UPPER(TRIM(v.value))=UPPER(TRIM(agents.name)))",
-                            (agent_field["id"],)
-                        )
-                self.c.commit()
-            except Exception as exc:
-                self.c.rollback()
-                messagebox.showerror("Delete failed",str(exc),parent=win)
-                return
-            removed_files=0
-            for candidate,managed_dir,table,column in (
-                [(p,RESUMES,"resumes","stored_path") for p in resume_paths]+
-                [(p,PHOTOS,"photos","path") for p in photo_paths]
-            ):
-                try:
-                    # Preserve a file if another worker or resume record still references it.
-                    if self.c.execute(
-                        f"SELECT 1 FROM {table} WHERE {column}=? LIMIT 1",
-                        (str(candidate),)
-                    ).fetchone():
-                        continue
-                    resolved=candidate.resolve()
-                    root=managed_dir.resolve()
-                    if resolved != root and root in resolved.parents and resolved.is_file():
-                        resolved.unlink()
-                        removed_files+=1
-                except (OSError,RuntimeError,ValueError):
-                    pass
-            self.selected_id=None
-            self.refresh_all()
-            refresh_import_list()
-            messagebox.showinfo(
-                "Permanent deletion complete",
-                f"Deleted {len(worker_ids)} worker record(s) from {batch['filename']}.\nRemoved {removed_files} linked local file(s).\nThe original Excel workbook was left untouched.",
-                parent=win
-            )
-
-        footer=tk.Frame(outer,bg="#000000")
-        footer.pack(fill="x",pady=(12,0))
-        tk.Label(
-            footer,text="SELECT AN IMPORTED FILE, THEN CLICK DELETE",
-            bg="#000000",fg="#BDBDBD",font=(APP_FONT,9,"bold")
-        ).pack(side="left",anchor="center")
-        delete_button=tk.Button(
-            footer,text="DELETE",command=permanently_delete_import,
-            bg="#292929",fg="#FFFFFF",activebackground="#444444",
-            activeforeground="#FFFFFF",relief="solid",bd=1,
-            font=(APP_FONT,9,"bold"),padx=12,pady=5,
-            cursor="hand2"
-        )
-        delete_button.pack(side="right",padx=(10,0))
-        tree.bind("<Double-1>",lambda _event: permanently_delete_import())
-        win.bind("<Delete>",lambda _event: permanently_delete_import())
-        refresh_import_list()
-        win.update_idletasks()
-        screen_w,screen_h=win.winfo_screenwidth(),win.winfo_screenheight()
-        win_w=min(1100,max(820,win.winfo_reqwidth()))
-        win_h=min(680,max(500,win.winfo_reqheight()))
-        win.geometry(f"{win_w}x{win_h}+{max(0,(screen_w-win_w)//2)}+{max(0,(screen_h-win_h)//2)}")
-        win.deiconify()
-        win.lift()
-        win.focus_force()
-        try:
-            win.attributes("-topmost",True)
-            win.after(500,lambda: win.attributes("-topmost",False) if win.winfo_exists() else None)
-        except tk.TclError:
-            pass
-
-    def export_csv(self):
-        p=filedialog.asksaveasfilename(defaultextension=".csv",filetypes=[("CSV","*.csv")])
-        if not p:return
-        fs=field_rows(self.c,True)
-        with open(p,"w",newline="",encoding="utf-8-sig") as out:
-            w=csv.writer(out); w.writerow([f["name"] for f in fs]+["SIX-MONTH DATE","DAYS LEFT","TOTAL DAYS"])
-            for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
-                vals=[getv(self.c,r["id"],f["id"]) for f in fs]
-                vals=[format_date_value(self.c,v) if f["name"].strip().upper() in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and v else v for f,v in zip(fs,vals)]
-                six,left,total=counters(next((v for f,v in zip(fs,vals) if f["name"]=="JOINING DATE"),""))
-                w.writerow(vals+[format_date_value(self.c,six) if six else six,left,total])
-        messagebox.showinfo("Export complete","CSV exported.")
-    def build_resume_page(self):
-        f=ttk.Frame(self.nb); self.nb.add(f,text="RESUME LIBRARY"); self.pages["RESUME LIBRARY"]=f
-        top=ttk.Frame(f); top.pack(fill="x",padx=8,pady=8)
-        self.resume_q=tk.StringVar(); ttk.Label(top,text="Search passport / name / badge / nationality:").pack(side="left")
-        e=ttk.Entry(top,textvariable=self.resume_q,width=45); e.pack(side="left",padx=8); e.bind("<KeyRelease>",lambda e:self.search_resumes())
-        ttk.Button(top,text="ADD PDF",command=self.add_resume).pack(side="left",padx=4)
-        ttk.Button(top,text="OPEN",command=self.open_resume).pack(side="left",padx=4)
-        ttk.Button(top,text="EXPORT COPY",command=self.export_resume).pack(side="left",padx=4)
-        ttk.Button(top,text="REPLACE",command=self.replace_resume).pack(side="left",padx=4)
-        ttk.Button(top,text="REMOVE",command=self.remove_resume).pack(side="left",padx=4)
-        self.resume_tree=ttk.Treeview(f,columns=("id","name","badge","passport","nat","file","date"),show="headings")
-        for k,v in [("id","ID"),("name","NAME"),("badge","BADGE"),("passport","PASSPORT"),("nat","NATIONALITY"),("file","PDF FILE"),("date","UPLOADED")]:
-            self.resume_tree.heading(k,text=v); self.resume_tree.column(k,width=145)
-        self.resume_tree.pack(fill="both",expand=True,padx=8,pady=8); self.search_resumes()
-    def search_resumes(self):
-        if not hasattr(self,"resume_tree"):return
-        q=self.resume_q.get().strip().casefold(); t=self.resume_tree; t.delete(*t.get_children())
-        for r in self.c.execute("SELECT * FROM resumes WHERE archived=0 ORDER BY uploaded_at DESC"):
-            hay=" ".join(str(r[k] or "") for k in ("passport","name","badge","nationality","filename")).casefold()
-            if q and q not in hay:continue
-            t.insert("","end",iid=str(r["id"]),values=(r["id"],r["name"],r["badge"],r["passport"],r["nationality"],r["filename"],r["uploaded_at"][:10]))
-    def resume_selected(self):
-        s=self.resume_tree.selection()
-        if not s: messagebox.showinfo("Select resume","Select a resume first."); return None
-        return self.c.execute("SELECT * FROM resumes WHERE id=?",(int(s[0]),)).fetchone()
-    def resume_meta(self,path):
-        wid=self.selected_id
-        vals={}
-        if wid:
-            for f in field_rows(self.c): vals[f["name"]]=getv(self.c,wid,f["id"])
-        else:
-            for key in ("NAME","BADGE","PASSPORT","NAT"):
-                vals[key]=simpledialog.askstring("Resume details",f"{key} (leave blank if unknown):",parent=self) or ""
-        return vals,wid
-    def add_resume(self):
-        p=filedialog.askopenfilename(filetypes=[("PDF documents","*.pdf")])
-        if not p:return
-        if Path(p).suffix.lower()!=".pdf":
-            messagebox.showerror("Invalid file","Only PDF files are accepted."); return
-        try:
-            with open(p,"rb") as f:
-                if f.read(5)!=b"%PDF-": raise ValueError("This file does not contain a valid PDF header.")
-            vals,wid=self.resume_meta(p); stamp=datetime.now().strftime("%Y%m%d_%H%M%S"); dest=RESUMES/f"{stamp}_{secrets.token_hex(3)}.pdf"; shutil.copy2(p,dest)
-            self.c.execute("INSERT INTO resumes(worker_id,filename,stored_path,passport,name,badge,nationality,uploaded_at) VALUES(?,?,?,?,?,?,?,?)",(wid,Path(p).name,str(dest),vals.get("PASSPORT",""),vals.get("NAME",""),vals.get("BADGE",""),vals.get("NAT",""),datetime.now().isoformat(timespec="seconds")))
-            self.c.commit(); self.search_resumes()
-        except Exception as e: messagebox.showerror("Resume upload failed",str(e))
-    def open_resume(self):
-        r=self.resume_selected()
-        if not r:return
-        try:
-            p=Path(r["stored_path"])
-            if not p.exists(): raise FileNotFoundError(p)
-            if sys.platform=="win32": os.startfile(str(p))
-            elif sys.platform=="darwin": subprocess.Popen(["open",str(p)])
-            else: subprocess.Popen(["xdg-open",str(p)])
-        except Exception as e: messagebox.showerror("Cannot open PDF",str(e))
-    def export_resume(self):
-        r=self.resume_selected()
-        if not r:return
-        dest=filedialog.asksaveasfilename(initialfile=r["filename"],defaultextension=".pdf",filetypes=[("PDF","*.pdf")])
-        if dest: shutil.copy2(r["stored_path"],dest)
-    def replace_resume(self):
-        r=self.resume_selected()
-        if not r:return
-        p=filedialog.askopenfilename(filetypes=[("PDF documents","*.pdf")])
-        if not p:return
-        try:
-            with open(p,"rb") as f:
-                if Path(p).suffix.lower()!=".pdf" or f.read(5)!=b"%PDF-": raise ValueError("Please select a valid PDF.")
-            dest=RESUMES/f"{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}.pdf"; shutil.copy2(p,dest)
-            self.c.execute("UPDATE resumes SET stored_path=?,filename=?,uploaded_at=? WHERE id=?",(str(dest),Path(p).name,datetime.now().isoformat(timespec="seconds"),r["id"])); self.c.commit(); self.search_resumes()
-        except Exception as e: messagebox.showerror("Replace failed",str(e))
-    def remove_resume(self):
-        r=self.resume_selected()
-        if r and messagebox.askyesno("Archive resume","Archive this resume? Its local PDF will be retained."):
-            self.c.execute("UPDATE resumes SET archived=1 WHERE id=?",(r["id"],)); self.c.commit(); self.search_resumes()
-    def build_countdown_page(self):
-        f=ttk.Frame(self.nb); self.nb.add(f,text="SIX-MONTH COUNTDOWN"); self.pages["SIX-MONTH COUNTDOWN"]=f
-        ttk.Label(f,text="Workers approaching or completing six months from their company joining date.",font=(APP_FONT,12)).pack(anchor="w",padx=12,pady=10)
-        self.count_tree=ttk.Treeview(f,columns=("name","badge","company","join","target","left","total"),show="headings")
-        for k,v in [("name","NAME"),("badge","BADGE"),("company","COMPANY"),("join","JOINING DATE"),("target","SIX-MONTH DATE"),("left","DAYS LEFT"),("total","TOTAL DAYS")]:
-            self.count_tree.heading(k,text=v); self.count_tree.column(k,width=150)
-        self.count_tree.pack(fill="both",expand=True,padx=10,pady=10); self.refresh_countdown()
-    def refresh_countdown(self):
-        if not hasattr(self,"count_tree"):return
-        t=self.count_tree;t.delete(*t.get_children())
-        fs=field_rows(self.c); byname={f["name"]:f["id"] for f in fs}
-        for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
-            wid=r["id"]; join=getv(self.c,wid,byname.get("JOINING DATE",-1)); six,left,total=counters(join)
-            if not six:continue
-            vals=[getv(self.c,wid,byname.get(n,-1)) for n in ("NAME","BADGE","COMPANY")]
-            t.insert("","end",values=vals+[join,six,left,total])
-    def build_admin_page(self):
-        f=ttk.Frame(self.nb); self.nb.add(f,text="ADMIN SETTINGS"); self.pages["ADMIN SETTINGS"]=f
-        self.admin_frame=f
-        ttk.Label(f,text="Administrator sign-in is required to customize the ledger.",font=(APP_FONT,12)).pack(anchor="w",padx=12,pady=12)
-        self.admin_status=ttk.Label(f,text="Locked"); self.admin_status.pack(anchor="w",padx=12)
-        self.admin_controls=ttk.Frame(f); self.admin_controls.pack(fill="both",expand=True,padx=12,pady=12)
-    def admin_login(self):
-        row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
-        if not row:
-            messagebox.showinfo("First-time setup","Create the administrator password now.")
-            pw=simpledialog.askstring("Create admin password","New administrator password (minimum 12 characters):",show="*",parent=self)
-            if not pw:return
-            if len(pw)<12: messagebox.showerror("Weak password","Use at least 12 characters."); return
-            self.c.execute("INSERT INTO settings(key,value) VALUES('admin_hash',?)",(password_hash(pw),)); self.c.commit()
-            self.admin=True
-        else:
-            pw=simpledialog.askstring("Admin sign in","Administrator password:",show="*",parent=self)
-            if pw is None:return
-            if not verify_password(pw,row["value"]): messagebox.showerror("Sign in failed","Incorrect password."); return
-            self.admin=True
-        self.admin_status.configure(text="Administrator signed in")
-        self.show_admin_controls()
-        self.show_page("ADMIN SETTINGS")
-    def show_admin_controls(self):
-        for w in self.admin_controls.winfo_children():w.destroy()
-        top=ttk.Frame(self.admin_controls);top.pack(fill="x",pady=6)
-        ttk.Button(top,text="ADD COLUMN / FIELD",command=self.add_field).pack(side="left",padx=3)
-        ttk.Button(top,text="RENAME SELECTED",command=lambda:self.change_field("rename")).pack(side="left",padx=3)
-        ttk.Button(top,text="HIDE / SHOW",command=self.toggle_field).pack(side="left",padx=3)
-        ttk.Button(top,text="MOVE UP",command=lambda:self.move_field(-1)).pack(side="left",padx=3)
-        ttk.Button(top,text="MOVE DOWN",command=lambda:self.move_field(1)).pack(side="left",padx=3)
-        ttk.Button(top,text="ARCHIVE FIELD",command=self.archive_field).pack(side="left",padx=3)
-        ttk.Button(top,text="CHANGE ADMIN PASSWORD",command=self.change_password).pack(side="left",padx=3)
-        ttk.Button(top,text="OPEN PAYMENT DETAILS",command=self.open_payment_details).pack(side="left",padx=3)
-        self.field_tree=ttk.Treeview(self.admin_controls,columns=("id","name","kind","visible","standard","choices"),show="headings")
-        for k,v in [("id","ID"),("name","FIELD NAME"),("kind","TYPE"),("visible","VISIBLE"),("standard","STANDARD"),("choices","DROPDOWN CHOICES (| separated)")]:
-            self.field_tree.heading(k,text=v); self.field_tree.column(k,width=170)
-        self.field_tree.pack(fill="both",expand=True,pady=8); self.refresh_field_tree()
-    def refresh_field_tree(self):
-        if not hasattr(self,"field_tree"):return
-        self.field_tree.delete(*self.field_tree.get_children())
-        for f in field_rows(self.c): self.field_tree.insert("","end",iid=str(f["id"]),values=(f["id"],f["name"],f["kind"],"YES" if f["visible"] else "NO","YES" if f["standard"] else "NO",f["choices"]))
-    def field_selected(self):
-        s=self.field_tree.selection()
-        if not s: messagebox.showinfo("Select field","Select a field first."); return None
-        return self.c.execute("SELECT * FROM fields WHERE id=?",(int(s[0]),)).fetchone()
-    def add_field(self):
-        if not self.admin:return
-        name=simpledialog.askstring("New field","Heading / column name:",parent=self)
-        if not name:return
-        kind=simpledialog.askstring("Field type","Type: text, number, date, dropdown, checkbox, multiline",initialvalue="text",parent=self) or "text"
-        kind=kind.lower().strip()
-        if kind not in ("text","number","date","dropdown","checkbox","multiline"): messagebox.showerror("Invalid type","Unsupported field type."); return
-        choices=simpledialog.askstring("Dropdown choices","Enter choices separated by | (only for dropdown):",parent=self) or ""
-        try:
-            pos=len(field_rows(self.c)); self.c.execute("INSERT INTO fields(name,kind,position,standard,choices) VALUES(?,?,?,0,?)",(name.strip().upper(),kind,pos,choices)); add_audit(self.c,"ADD FIELD",name); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
-        except sqlite3.IntegrityError: messagebox.showerror("Duplicate field","That field name already exists.")
-    def change_field(self,mode):
-        f=self.field_selected()
-        if not f:return
-        name=simpledialog.askstring("Rename field","New heading:",initialvalue=f["name"],parent=self)
-        if name:
-            try:
-                self.c.execute("UPDATE fields SET name=? WHERE id=?",(name.strip().upper(),f["id"])); add_audit(self.c,"RENAME FIELD",f"{f['name']} -> {name}"); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
-            except sqlite3.IntegrityError: messagebox.showerror("Duplicate","A field with that name already exists.")
-    def toggle_field(self):
-        f=self.field_selected()
-        if f:self.c.execute("UPDATE fields SET visible=? WHERE id=?",(0 if f["visible"] else 1,f["id"])); add_audit(self.c,"TOGGLE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
-    def move_field(self,step):
-        f=self.field_selected()
-        if not f:return
-        rows=field_rows(self.c); idx=next(i for i,x in enumerate(rows) if x["id"]==f["id"]); other=idx+step
-        if 0<=other<len(rows):
-            self.c.execute("UPDATE fields SET position=? WHERE id=?",(rows[other]["position"],f["id"])); self.c.execute("UPDATE fields SET position=? WHERE id=?",(f["position"],rows[other]["id"])); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
-    def archive_field(self):
-        f=self.field_selected()
-        if not f:return
-        if f["standard"]: messagebox.showwarning("Protected field","Standard fields cannot be archived. Hide them instead."); return
-        if messagebox.askyesno("Archive field","Archive this field? Existing values are retained in the database."):
-            self.c.execute("UPDATE fields SET archived=1,visible=0 WHERE id=?",(f["id"],)); add_audit(self.c,"ARCHIVE FIELD",f["name"]); self.c.commit(); self.refresh_field_tree(); self.refresh_all()
-    def open_agent_list(self):
-        """Full-page agent spreadsheet with alignment tools and range copy."""
-        from tksheet import Sheet
-        existing = getattr(self, "agent_list_window", None)
-        if existing is not None and existing.winfo_exists():
-            existing.deiconify()
-            try:
-                existing.transient(self)
-                existing.attributes("-topmost", True)
-                existing.lift()
-                existing.focus_force()
-                existing.after(350, lambda: existing.attributes("-topmost", False)
-                                if existing.winfo_exists() else None)
-            except tk.TclError:
-                pass
-            return
-
-        # Persist Agent List formatting independently of the transient window.
-        self.c.execute("CREATE TABLE IF NOT EXISTS agent_directory_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)")
-        self.c.commit()
-        setting_row = self.c.execute(
-            "SELECT setting_value FROM agent_directory_settings WHERE setting_key='agent_list_formatting'"
-        ).fetchone()
-        try:
-            saved_formatting = json.loads(setting_row["setting_value"]) if setting_row else {}
-        except (TypeError, ValueError, KeyError):
-            saved_formatting = {}
-        saved_formatting.setdefault("cells", {})
-        def save_agent_directory_settings():
-            self.c.execute(
-                "INSERT OR REPLACE INTO agent_directory_settings(setting_key,setting_value) VALUES('agent_list_formatting',?)",
-                (json.dumps(saved_formatting),)
-            )
-            self.c.commit()
-
-        win = tk.Toplevel(self)
-        self.agent_list_window = win
-        win.title("AGENT LIST — V-CORE")
-        win.configure(bg="#000000")
-        win.transient(self)
-        win.geometry("1500x850")
-        try: win.state("zoomed")
-        except tk.TclError: pass
-
-        outer = tk.Frame(win, bg="#000000")
-        outer.pack(fill="both", expand=True, padx=12, pady=10)
-        titlebar = tk.Frame(outer, bg="#000000")
-        titlebar.pack(fill="x", pady=(0, 8))
-        heading = tk.Frame(titlebar, bg="#000000")
-        heading.pack(side="left", fill="y")
-        tk.Label(heading, text="AGENT DIRECTORY", bg="#000000", fg="#FFFFFF",
-                 font=(APP_FONT, 18, "bold")).pack(side="left")
-
-        # Compact alignment toolbar sits in the top-right header area, matching
-        # the requested clean Agent Directory layout.
-        toolbar = tk.Frame(titlebar, bg="#000000", highlightthickness=1,
-                           highlightbackground="#555555")
-        toolbar.pack(side="right", padx=(12, 0), pady=2)
-        table_box = tk.LabelFrame(outer, text=" AGENT DETAILS ", bg="#000000", fg="#FFFFFF",
-                                  font=(APP_FONT, 10, "bold"), bd=1, relief="solid",
-                                  labelanchor="nw")
-        table_box.pack(fill="both", expand=True, pady=(0, 8))
-
-        headers = ["SL", "AGENT NAME", "AGENCY NAME", "NATIONALITY", "CONTACT NUMBER", "VISA COUNT"]
-        sheet = Sheet(table_box, headers=headers, show_row_index=False,
-                      theme="dark", font=(APP_FONT, 10, "normal"),
-                      header_font=(APP_FONT, 11, "bold"),
-                      default_column_width=180, show_vertical_grid=True,
-                      show_horizontal_grid=True, table_bg="#000000",
-                      table_fg="#FFFFFF", table_grid_fg="#777777",
-                      header_bg="#303030", header_fg="#FFFFFF",
-                      header_grid_fg="#B0B0B0", header_align="center",
-                      table_align="left", default_row_height=42,
-                      default_header_height=60)
-        sheet.pack(fill="both", expand=True, padx=2, pady=2)
-
-        # Apply the raised metallic-charcoal treatment to Agent Directory
-        # headings only. It is redrawn for every visible heading, including
-        # columns added in the future.
-        def draw_agent_header_bevel(event=None):
-            try:
-                canvas = sheet.CH
-                canvas.delete("agent_header_bevel")
-                height = max(1, canvas.winfo_height())
-                positions = list(sheet.MT.col_positions)
-                if len(positions) < 2:
-                    return
-                for left, right in zip(positions[:-1], positions[1:]):
-                    if right <= left:
-                        continue
-                    canvas.create_line(left+1, 1, right-1, 1,
-                                       fill="#E0E0E0", width=2,
-                                       tags="agent_header_bevel")
-                    canvas.create_line(left+1, 2, left+1, height-2,
-                                       fill="#A8A8A8", width=2,
-                                       tags="agent_header_bevel")
-                    canvas.create_line(left+2, height-2, right-1, height-2,
-                                       fill="#101010", width=3,
-                                       tags="agent_header_bevel")
-                    canvas.create_line(right-2, 2, right-2, height-2,
-                                       fill="#151515", width=2,
-                                       tags="agent_header_bevel")
-                canvas.tag_lower("agent_header_bevel")
-            except (tk.TclError, AttributeError, IndexError, TypeError):
-                pass
-
-        # Keep heading labels vertically centred and redraw the bevel after
-        # tksheet refreshes or resizes its header canvas.
-        def center_agent_header_text(event=None):
-            try:
-                header_canvas = sheet.CH
-                header_height = header_canvas.winfo_height()
-                for item_id in header_canvas.find_all():
-                    if header_canvas.type(item_id) != "text":
-                        continue
-                    bounds = header_canvas.bbox(item_id)
-                    if not bounds:
-                        continue
-                    text_height = bounds[3] - bounds[1]
-                    target_top = (header_height - text_height) / 2
-                    delta = target_top - bounds[1]
-                    if abs(delta) > 0.5:
-                        header_canvas.move(item_id, 0, delta)
-                draw_agent_header_bevel()
-            except (tk.TclError, AttributeError):
-                pass
-
-        # tksheet redraws its header canvas during ordinary table interaction.
-        # Configure/Expose alone do not cover those redraws, so recenter after
-        # every header redraw has finished (rather than moving text before the
-        # redraw replaces it).
-        header_canvas = sheet.CH
-        for redraw_name in ("redraw_grid_and_text", "redraw"):
-            original_header_redraw = getattr(header_canvas, redraw_name, None)
-            if callable(original_header_redraw):
-                def make_centered_redraw(original):
-                    def centered_redraw(*args, **kwargs):
-                        result = original(*args, **kwargs)
-                        try:
-                            header_canvas.after_idle(center_agent_header_text)
-                        except tk.TclError:
-                            pass
-                        return result
-                    return centered_redraw
-                setattr(header_canvas, redraw_name, make_centered_redraw(original_header_redraw))
-
-        sheet.CH.bind("<Configure>", lambda event: sheet.CH.after_idle(center_agent_header_text), add="+")
-        sheet.CH.bind("<Expose>", lambda event: sheet.CH.after_idle(center_agent_header_text), add="+")
-        # A body click can trigger a sheet refresh/header redraw too. Schedule
-        # the final centering after tksheet's own event handlers have completed.
-        for event_name in ("<ButtonRelease-1>", "<ButtonRelease-3>", "<KeyRelease>"):
-            sheet.MT.bind(event_name, lambda event: sheet.CH.after_idle(center_agent_header_text), add="+")
-        sheet.after_idle(center_agent_header_text)
-
-        sheet.enable_bindings("single_select", "drag_select", "row_select",
-                              "column_select", "ctrl_select", "copy",
-                              "arrowkeys", "select_all")
-        sheet.disable_bindings("edit_cell", "edit_header", "edit_index",
-                               "rc_insert_row", "rc_delete_row",
-                               "rc_insert_column", "rc_delete_column")
-        def resize_agent_table(event=None):
-            try:
-                available_w = max(600, sheet.winfo_width() - 18)
-                proportions = (0.06, 0.17, 0.19, 0.14, 0.29, 0.15)
-                widths = [int(available_w * p) for p in proportions]
-                widths[-1] += available_w - sum(widths)
-                sheet.set_column_widths(widths)
-                # Expand rows to use the available vertical space.
-                available_h = max(0, sheet.winfo_height() - 58)
-                row_h = max(42, min(110, int(available_h / max(1, len(data)))))
-                sheet.set_all_row_heights(row_h)
-            except (tk.TclError, ValueError, AttributeError):
-                pass
-        sheet.bind("<Configure>", resize_agent_table, add="+")
-
-        rows = self.c.execute(
-            "SELECT name,agency_name,nationality,contact_numbers FROM agents WHERE active=1 ORDER BY name"
-        ).fetchall()
-        data = []
-        for row in rows:
-            try:
-                raw_contacts = json.loads(row["contact_numbers"] or "[]")
-                contacts = ", ".join(str(item) for item in raw_contacts) if isinstance(raw_contacts, list) else str(raw_contacts)
-            except (TypeError, ValueError):
-                contacts = str(row["contact_numbers"] or "")
-            count = self.c.execute(
-                "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
-                "JOIN values_store v ON v.worker_id=w.id "
-                "JOIN fields f ON f.id=v.field_id "
-                "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
-                (row["name"],)
-            ).fetchone()["n"]
-            data.append([str(len(data) + 1), row["name"], row["agency_name"] or "",
-                         row["nationality"] or "", contacts, str(count)])
-        data.sort(key=lambda item: (-int(item[5] or 0), item[1].casefold()))
-        for serial, item in enumerate(data, 1):
-            item[0] = str(serial)
-        sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
-        if data:
-            sheet.align_cells(cells=[(r, c) for r in range(len(data)) for c in (0, 5)], align="center", redraw=False)
-        sheet.refresh()
-
-        # The toolbar works on selected cells, complete rows, complete columns,
-        # or the current cell. It only formats this read-only directory display.
-        def selected_targets():
-            cells = set()
-            try: cells.update(tuple(x) for x in sheet.get_selected_cells())
-            except Exception: pass
-            try:
-                for r in sheet.get_selected_rows():
-                    cells.update((r, c) for c in range(len(headers)))
-            except Exception: pass
-            try:
-                for c in sheet.get_selected_columns():
-                    cells.update((r, c) for r in range(len(data)))
-            except Exception: pass
-            if not cells:
-                current = sheet.get_currently_selected()
-                if current:
-                    cells.add((current.row, current.column))
-            return {(r, c) for r, c in cells
-                    if 0 <= r < len(data) and 0 <= c < len(headers)}
-
-        vertical_styles = {}
-        def restore_agent_cell_formatting():
-            # Middle is the default; restore saved choices by agent name so
-            # sorting or refreshing the directory cannot move formatting.
-            vertical_styles.clear()
-            for r, agent_row in enumerate(rows):
-                for col in range(len(headers)):
-                    cell_format = saved_formatting["cells"].get(
-                        agent_row["name"] + "|" + str(col), {}
-                    )
-                    vertical_styles[(r, col)] = cell_format.get("vertical", "middle")
-                    horizontal = cell_format.get("align")
-                    if horizontal:
-                        try:
-                            sheet.align_cells(cells=[(r, col)], align=horizontal, redraw=False)
-                        except Exception:
-                            pass
-            if data:
-                sheet.align_cells(
-                    cells=[(r, c) for r in range(len(data)) for c in (0, 5)],
-                    align="center", redraw=False
-                )
-        restore_agent_cell_formatting()
-        mt = getattr(sheet, "MT", None)
-        if mt is not None:
-            original_redraw = mt.main_table_redraw_grid_and_text
-            def redraw_agent_table(*args, **kwargs):
-                result = original_redraw(*args, **kwargs)
-                try:
-                    cell_items = {}
-                    for iid in list(getattr(mt, "disp_text", {}).keys()):
-                        for tag in mt.gettags(iid):
-                            if "_" in tag:
-                                left, right = tag.split("_", 1)
-                                if left.isdigit() and right.isdigit():
-                                    key = (int(left), int(right))
-                                    if key in vertical_styles:
-                                        cell_items.setdefault(key, []).append(iid)
-                                    break
-                    for (r, c), mode in vertical_styles.items():
-                        if r + 1 >= len(mt.row_positions): continue
-                        items = cell_items.get((r, c), [])
-                        boxes = [mt.bbox(iid) for iid in items]
-                        boxes = [b for b in boxes if b]
-                        if not boxes: continue
-                        top, bottom = float(mt.row_positions[r]), float(mt.row_positions[r + 1])
-                        text_top = min(b[1] for b in boxes)
-                        text_bottom = max(b[3] for b in boxes)
-                        text_height = text_bottom - text_top
-                        cell_height = bottom - top
-                        target = top + 3 if mode == "top" else (bottom - 3 - text_height if mode == "bottom" else top + (cell_height - text_height) / 2)
-                        delta = target - text_top
-                        if abs(delta) > 0.5:
-                            for iid in items:
-                                coords = mt.coords(iid)
-                                if len(coords) >= 2: mt.coords(iid, coords[0], coords[1] + delta)
-                except Exception:
-                    pass
-                return result
-            mt.main_table_redraw_grid_and_text = redraw_agent_table
-
-        def apply_horizontal(anchor):
-            targets = selected_targets()
-            if not targets:
-                messagebox.showinfo("Alignment", "Select cells, rows or columns first.", parent=win)
-                return
-            by_row = {}
-            for r, c in targets: by_row.setdefault(r, []).append(c)
-            for r, cols in by_row.items():
-                sheet.align_cells(cells=[(r, c) for c in cols], align=anchor, redraw=False)
-                for c in cols:
-                    saved_formatting.setdefault('cells', {}).setdefault(rows[r]['name'] + '|' + str(c), {})['align'] = anchor
-            save_agent_directory_settings()
-            sheet.refresh()
-
-        def apply_vertical(mode):
-            targets = selected_targets()
-            if not targets:
-                messagebox.showinfo("Vertical alignment", "Select cells, rows or columns first.", parent=win)
-                return
-            # Apply to one cell or every cell in a selected group and save
-            # each choice against the agent identity and column.
-            for r, c in sorted(targets):
-                vertical_styles[(r, c)] = mode
-                saved_formatting["cells"].setdefault(
-                    rows[r]["name"] + "|" + str(c), {}
-                )["vertical"] = mode
-            save_agent_directory_settings()
-            sheet.refresh()
-
-        left_group = tk.Frame(toolbar, bg="#000000")
-        left_group.pack(side="left", padx=6, pady=5)
-        tk.Label(left_group, text="HORIZONTAL:", bg="#000000", fg="#BDBDBD",
-                 font=(APP_FONT, 8, "bold")).pack(side="left", padx=(0, 6))
-        for label, anchor in (("LEFT", "w"), ("CENTER", "center"), ("RIGHT", "e")):
-            tk.Button(left_group, text=label, command=lambda a=anchor: apply_horizontal(a),
-                      bg="#292929", fg="#FFFFFF", activebackground="#444444",
-                      activeforeground="#FFFFFF", relief="solid", bd=1,
-                      font=(APP_FONT, 9, "bold"), padx=12, pady=5).pack(side="left", padx=3)
-        vertical_group = tk.Frame(toolbar, bg="#000000")
-        vertical_group.pack(side="left", padx=10, pady=5)
-        tk.Label(vertical_group, text="VERTICAL:", bg="#000000", fg="#BDBDBD",
-                 font=(APP_FONT, 8, "bold")).pack(side="left", padx=(0, 6))
-        for label, mode in (("TOP ALIGN", "top"), ("MIDDLE ALIGN", "middle"), ("BOTTOM ALIGN", "bottom")):
-            tk.Button(vertical_group, text=label, command=lambda m=mode: apply_vertical(m),
-                      bg="#292929", fg="#FFFFFF", activebackground="#444444",
-                      activeforeground="#FFFFFF", relief="solid", bd=1,
-                      font=(APP_FONT, 9, "bold"), padx=10, pady=5).pack(side="left", padx=3)
-        tk.Label(toolbar, text="DRAG TO SELECT • CTRL+C COPY",
-                 bg="#000000", fg="#AFAFAF", font=(APP_FONT, 7)).pack(side="left", padx=8)
-
-        def delete_selected_agent():
-            selected_rows = set()
-            try:
-                selected_rows.update(int(r) for r in sheet.get_selected_rows())
-            except Exception:
-                pass
-            try:
-                selected_rows.update(int(r) for r, _c in sheet.get_selected_cells())
-            except Exception:
-                pass
-            current = sheet.get_currently_selected()
-            if not selected_rows and current is not None:
-                selected_rows.add(int(current.row))
-            selected_rows = sorted(r for r in selected_rows if 0 <= r < len(rows))
-            if not selected_rows:
-                messagebox.showwarning("Select agent", "Select one or more agent rows before deleting.", parent=win)
-                return
-            names = list(dict.fromkeys(rows[r]["name"] for r in selected_rows))
-            linked_total = 0
-            for name in names:
-                linked_total += self.c.execute(
-                    "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
-                    "JOIN values_store v ON v.worker_id=w.id "
-                    "JOIN fields f ON f.id=v.field_id "
-                    "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
-                    (name,)
-                ).fetchone()["n"]
-            preview = "\\n".join("• " + name for name in names[:12])
-            if len(names) > 12:
-                preview += "\\n… and " + str(len(names)-12) + " more"
-            prompt = ("Permanently delete " + str(len(names)) + " selected agent profile(s)?\\n\\n" +
-                      preview + "\\n\\n" + str(linked_total) +
-                      " worker record(s) are linked to these agents.\\n\\n" +
-                      "Only agent profiles will be deleted. Worker records, photos, resumes, and saved worker details will remain. " +
-                      "Existing AGENT field values will remain unchanged. This action cannot be undone.")
-            if not messagebox.askyesno("Confirm permanent agent deletion", prompt, parent=win):
-                return
-            try:
-                for name in names:
-                    self.c.execute("DELETE FROM agents WHERE name=?", (name,))
-                    self.c.execute("INSERT OR REPLACE INTO deleted_agents(name,deleted_at) VALUES(?,?)",
-                                   (name, datetime.now().isoformat(timespec="seconds")))
-                    add_audit(self.c, "DELETE AGENT PROFILE", name + "; linked worker records preserved")
-                    agent_page = self.pages.pop(name, None)
-                    if agent_page is not None:
-                        try:
-                            self.nb.forget(agent_page)
-                            agent_page.destroy()
-                        except (tk.TclError, AttributeError):
-                            pass
-                    for key in list(self.pages):
-                        if key.startswith(name + "_"):
-                            self.pages.pop(key, None)
-                self.c.commit()
-                if getattr(self, "current_view", None) in names:
-                    self.show_page("DASHBOARD")
-                self.build_navigation()
-                self.refresh_all()
-                load_agent_rows()
-                messagebox.showinfo("Agents deleted",
-                                    str(len(names)) + " agent profile(s) permanently deleted. " +
-                                    str(linked_total) + " linked worker record(s) remain saved.",
-                                    parent=win)
-            except Exception as exc:
-                self.c.rollback()
-                messagebox.showerror("Delete failed", str(exc), parent=win)
-
-        def edit_selected_agent():
-            selected_rows = set()
-            try:
-                selected_rows.update(int(r) for r in sheet.get_selected_rows())
-            except Exception:
-                pass
-            try:
-                selected_rows.update(int(r) for r, _c in sheet.get_selected_cells())
-            except Exception:
-                pass
-            current = sheet.get_currently_selected()
-            if not selected_rows and current is not None:
-                selected_rows.add(int(current.row))
-            selected_rows = sorted(r for r in selected_rows if 0 <= r < len(rows))
-            if len(selected_rows) != 1:
-                messagebox.showwarning("Select one agent", "Select exactly one agent row to edit.", parent=win)
-                return
-
-            agent = rows[selected_rows[0]]
-            old_name = agent["name"]
-            edit_win = tk.Toplevel(win)
-            edit_win.title("EDIT AGENT")
-            edit_win.configure(bg="#000000")
-            edit_win.transient(win)
-            edit_win.grab_set()
-            edit_win.resizable(False, False)
-            body = tk.Frame(edit_win, bg="#000000")
-            body.pack(fill="both", expand=True, padx=24, pady=22)
-            tk.Label(body, text="EDIT AGENT DETAILS", bg="#000000", fg="#FFFFFF",
-                     font=(APP_FONT, 17, "bold")).pack(anchor="w", pady=(0, 18))
-
-            def make_field(label, value):
-                tk.Label(body, text=label, bg="#000000", fg="#FFFFFF",
-                         font=(APP_FONT, 10)).pack(anchor="w", pady=(8, 4))
-                entry = tk.Entry(body, bg="#FFFFFF", fg="#000000",
-                                 insertbackground="#000000", font=(APP_FONT, 11),
-                                 relief="solid", bd=1)
-                entry.pack(fill="x", ipady=7)
-                entry.insert(0, value or "")
-                return entry
-
-            name_entry = make_field("AGENT NAME", old_name)
-            agency_entry = make_field("AGENCY NAME", agent["agency_name"])
-            nationality_entry = make_field("NATIONALITY", agent["nationality"])
-            tk.Label(body, text="CONTACT NUMBERS", bg="#000000", fg="#FFFFFF",
-                     font=(APP_FONT, 10)).pack(anchor="w", pady=(14, 5))
-            contacts_frame = tk.Frame(body, bg="#000000")
-            contacts_frame.pack(fill="x")
-            contact_entries = []
-
-            try:
-                old_contacts = json.loads(agent["contact_numbers"] or "[]")
-                if not isinstance(old_contacts, list):
-                    old_contacts = [str(old_contacts)] if old_contacts else []
-            except (TypeError, ValueError):
-                old_contacts = [str(agent["contact_numbers"] or "")]
-
-            def add_contact(value=""):
-                contact_row = tk.Frame(contacts_frame, bg="#000000")
-                contact_row.pack(fill="x", pady=3)
-                entry = tk.Entry(contact_row, bg="#FFFFFF", fg="#000000",
-                                 insertbackground="#000000", font=(APP_FONT, 11),
-                                 relief="solid", bd=1)
-                entry.pack(side="left", fill="x", expand=True, ipady=6)
-                entry.insert(0, str(value or ""))
-                contact_entries.append((entry, contact_row))
-                if len(contact_entries) > 1:
-                    tk.Button(
-                        contact_row, text="−",
-                        command=lambda e=entry, rw=contact_row: (
-                            contact_entries.remove((e, rw)), rw.destroy()
-                        ),
-                        bg="#242424", fg="#FFFFFF", font=(APP_FONT, 11, "bold"),
-                        width=3, relief="flat"
-                    ).pack(side="left", padx=(6, 0))
-
-            for contact in old_contacts:
-                add_contact(contact)
-            if not contact_entries:
-                add_contact()
-
-            tk.Button(
-                body, text="+  ADD ANOTHER CONTACT", command=add_contact,
-                bg="#242424", fg="#FFFFFF", activebackground="#3A3A3A",
-                activeforeground="#FFFFFF", relief="flat",
-                font=(APP_FONT, 9), padx=12, pady=8
-            ).pack(anchor="w", pady=(8, 18))
-
-            def save_agent_changes():
-                new_name = name_entry.get().strip().upper()
-                agency_name = agency_entry.get().strip()
-                nationality = nationality_entry.get().strip()
-                contacts = [
-                    entry.get().strip() for entry, _row in contact_entries
-                    if entry.winfo_exists() and entry.get().strip()
-                ]
-                if not new_name:
-                    messagebox.showwarning("Name required", "Enter the agent name.", parent=edit_win)
-                    name_entry.focus_set()
-                    return
-                duplicate = self.c.execute(
-                    "SELECT 1 FROM agents WHERE name=? COLLATE NOCASE AND name<>? COLLATE NOCASE",
-                    (new_name, old_name)
-                ).fetchone()
-                if duplicate:
-                    messagebox.showerror("Already exists", "Another agent already uses this name.", parent=edit_win)
-                    return
-                try:
-                    self.c.execute("BEGIN")
-                    self.c.execute(
-                        "UPDATE agents SET name=?,agency_name=?,nationality=?,contact_numbers=?,active=1 WHERE name=?",
-                        (new_name, agency_name, nationality, json.dumps(contacts), old_name)
-                    )
-                    if new_name.casefold() != old_name.casefold():
-                        agent_field = self.c.execute(
-                            "SELECT id FROM fields WHERE name='AGENT' COLLATE NOCASE LIMIT 1"
-                        ).fetchone()
-                        if agent_field:
-                            self.c.execute(
-                                "UPDATE values_store SET value=? WHERE field_id=? AND TRIM(value)=? COLLATE NOCASE",
-                                (new_name, agent_field["id"], old_name)
-                            )
-                    add_audit(
-                        self.c, "EDIT AGENT PROFILE",
-                        old_name + " → " + new_name + "; agency/nationality/contact details updated"
-                    )
-                    self.c.commit()
-                except Exception as exc:
-                    self.c.rollback()
-                    messagebox.showerror("Update failed", str(exc), parent=edit_win)
-                    return
-
-                if new_name != old_name:
-                    old_page = self.pages.pop(old_name, None)
-                    if old_page is not None:
-                        try:
-                            self.nb.forget(old_page)
-                            old_page.destroy()
-                        except (tk.TclError, AttributeError):
-                            pass
-                    for key in list(self.pages):
-                        if key.startswith(old_name + "_"):
-                            self.pages.pop(key, None)
-                    self.build_ledger_page(new_name)
-                    if getattr(self, "current_view", None) == old_name:
-                        self.current_view = new_name
-                self.build_navigation()
-                self.refresh_all()
-                load_agent_rows()
-                if new_name != old_name and getattr(self, "current_view", None) == new_name:
-                    self.show_page(new_name)
-                edit_win.destroy()
-                messagebox.showinfo("Agent updated", new_name + " was updated successfully.", parent=win)
-
-            tk.Button(
-                body, text="UPDATE AGENT", command=save_agent_changes,
-                bg="#303030", fg="#FFFFFF", activebackground="#484848",
-                activeforeground="#FFFFFF", relief="flat",
-                font=(APP_FONT, 10), padx=18, pady=10
-            ).pack(anchor="e", pady=10)
-            edit_win.update_idletasks()
-            width = max(520, edit_win.winfo_reqwidth())
-            height = max(620, edit_win.winfo_reqheight())
-            screen_w, screen_h = edit_win.winfo_screenwidth(), edit_win.winfo_screenheight()
-            edit_win.geometry(f"{width}x{height}+{max(0,(screen_w-width)//2)}+{max(0,(screen_h-height)//2)}")
-            edit_win.lift()
-            edit_win.focus_force()
-            name_entry.focus_set()
-
-        def load_agent_rows():
-            nonlocal rows
-            rows = self.c.execute(
-                "SELECT name,agency_name,nationality,contact_numbers FROM agents WHERE active=1 ORDER BY name"
-            ).fetchall()
-            data = []
-            for row in rows:
-                try:
-                    raw_contacts = json.loads(row["contact_numbers"] or "[]")
-                    contacts = ", ".join(str(item) for item in raw_contacts) if isinstance(raw_contacts, list) else str(raw_contacts)
-                except (TypeError, ValueError):
-                    contacts = str(row["contact_numbers"] or "")
-                count = self.c.execute(
-                    "SELECT COUNT(DISTINCT w.id) AS n FROM workers w "
-                    "JOIN values_store v ON v.worker_id=w.id "
-                    "JOIN fields f ON f.id=v.field_id "
-                    "WHERE f.name='AGENT' AND TRIM(v.value)=? COLLATE NOCASE",
-                    (row["name"],)
-                ).fetchone()["n"]
-                data.append([str(len(data) + 1), row["name"], row["agency_name"] or "",
-                             row["nationality"] or "", contacts, str(count)])
-            data.sort(key=lambda item: (-int(item[5] or 0), item[1].casefold()))
-            rows = [next(row for row in rows if row["name"] == item[1]) for item in data]
-            for serial, item in enumerate(data, 1):
-                item[0] = str(serial)
-            sheet.set_sheet_data(data, reset_row_positions=True, redraw=True)
-            restore_agent_cell_formatting()
-            sheet.refresh()
-            resize_agent_table()
-
-        self._refresh_agent_directory_view = load_agent_rows
-        load_agent_rows()
-        button_style = dict(
-            bg="#292929", fg="#FFFFFF", activebackground="#444444",
-            activeforeground="#FFFFFF", relief="solid", bd=1,
-            font=(APP_FONT, 9, "bold"), width=12, padx=8, pady=5
-        )
-        def open_agent_actions_menu():
-            # Use the application's shared popup renderer so this menu has
-            # the same charcoal styling, typography, spacing and hover state
-            # as every other dropdown in the software.
-            items = [
-                ("+ ADD", self.add_agent),
-                ("EDIT SELECTED", edit_selected_agent),
-                None,
-                ("DELETE", delete_selected_agent),
-            ]
-            self.show_popup_menu(
-                items,
-                edit_button.winfo_rootx(),
-                edit_button.winfo_rooty() + edit_button.winfo_height() + 3
-            )
-
-        edit_button = tk.Button(
-            toolbar, text="EDIT  ▼", command=open_agent_actions_menu,
-            bg="#292929", fg="#FFFFFF", activebackground="#444444",
-            activeforeground="#FFFFFF", relief="solid", bd=1,
-            font=(APP_FONT, 9, "bold"), padx=14, pady=5
-        )
-        edit_button.pack(side="right", padx=(8, 8), pady=5)
-
-        win.protocol("WM_DELETE_WINDOW", win.destroy)
-        def bring_agent_list_forward():
-            if not win.winfo_exists():
-                return
-            try:
-                win.attributes("-topmost", True)
-                win.lift()
-                win.focus_force()
-                win.after(350, lambda: win.attributes("-topmost", False)
-                          if win.winfo_exists() else None)
-            except tk.TclError:
-                pass
-        win.after(100, bring_agent_list_forward)
-
-    def add_agent(self):
-        win=tk.Toplevel(self); win.title("ADD AGENT"); win.configure(bg="#000000"); win.transient(self)
-        win.resizable(False,False)
-        body=tk.Frame(win,bg="#000000"); body.pack(fill="both",expand=True,padx=24,pady=22)
-        tk.Label(body,text="ADD NEW AGENT",bg="#000000",fg="#FFFFFF",font=(APP_FONT,17,"bold")).pack(anchor="w",pady=(0,18))
-        def field(label):
-            tk.Label(body,text=label,bg="#000000",fg="#FFFFFF",font=(APP_FONT,10)).pack(anchor="w",pady=(8,4))
-            entry=tk.Entry(body,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=(APP_FONT,11),relief="solid",bd=1)
-            entry.pack(fill="x",ipady=7)
-            return entry
-        name_entry=field("NAME")
-        agency_entry=field("AGENCY NAME")
-        nationality_entry=field("NATIONALITY")
-        tk.Label(body,text="CONTACT NUMBERS",bg="#000000",fg="#FFFFFF",font=(APP_FONT,10)).pack(anchor="w",pady=(14,5))
-        contacts_frame=tk.Frame(body,bg="#000000"); contacts_frame.pack(fill="x")
-        contact_entries=[]
-        def add_contact():
-            row=tk.Frame(contacts_frame,bg="#000000"); row.pack(fill="x",pady=3)
-            entry=tk.Entry(row,bg="#FFFFFF",fg="#000000",insertbackground="#000000",font=(APP_FONT,11),relief="solid",bd=1)
-            entry.pack(side="left",fill="x",expand=True,ipady=6)
-            contact_entries.append(entry)
-            if len(contact_entries)>1:
-                tk.Button(row,text="−",command=lambda:(row.destroy(),contact_entries.remove(entry)),bg="#242424",fg="#FFFFFF",font=(APP_FONT,11,"bold"),width=3,relief="flat").pack(side="left",padx=(6,0))
-        add_contact()
-        tk.Button(body,text="+  ADD ANOTHER CONTACT",command=add_contact,bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),padx=12,pady=8).pack(anchor="w",pady=(8,18))
-        def save_agent():
-            name=name_entry.get().strip().upper()
-            nationality=nationality_entry.get().strip()
-            contacts=[entry.get().strip() for entry in contact_entries if entry.winfo_exists() and entry.get().strip()]
-            if not name:
-                messagebox.showwarning("Name required","Enter the agent name.",parent=win); name_entry.focus_set(); return
-            try:
-                self.c.execute("DELETE FROM deleted_agents WHERE name=? COLLATE NOCASE",(name,))
-                self.c.execute("INSERT INTO agents(name,agency_name,nationality,contact_numbers,active) VALUES(?,?,?,?,1)",(name,agency_entry.get().strip(),nationality,json.dumps(contacts)))
-                add_audit(self.c,"ADD AGENT",name); self.c.commit()
-                self.build_ledger_page(name); self.build_navigation(); self.refresh_all(); win.destroy()
-                messagebox.showinfo("Agent added",f"{name} was added successfully.",parent=self)
-            except sqlite3.IntegrityError:
-                messagebox.showerror("Already exists","An agent with this name already exists.",parent=win)
-        tk.Button(body,text="SAVE AGENT",command=save_agent,bg="#303030",fg="#FFFFFF",activebackground="#484848",activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,10),padx=18,pady=10).pack(anchor="e",pady=10)
-        win.update_idletasks()
-        width=max(520,win.winfo_reqwidth()); height=max(620,win.winfo_reqheight())
-        screen_w=win.winfo_screenwidth(); screen_h=win.winfo_screenheight()
-        x=max(0,(screen_w-width)//2); y=max(0,(screen_h-height)//2)
-        win.geometry(f"{width}x{height}+{x}+{y}")
-        win.lift(); win.focus_force()
-        name_entry.focus_set()
-    def change_password(self):
-        old=simpledialog.askstring("Current password","Current password:",show="*",parent=self)
-        row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
-        if not row or not verify_password(old or "",row["value"]): messagebox.showerror("Error","Current password is incorrect."); return
-        new=simpledialog.askstring("New password","New password (minimum 12 characters):",show="*",parent=self)
-        if not new:return
-        if len(new)<12:messagebox.showerror("Weak password","Use at least 12 characters.");return
-        self.c.execute("UPDATE settings SET value=? WHERE key='admin_hash'",(password_hash(new),)); add_audit(self.c,"CHANGE ADMIN PASSWORD","Password changed"); self.c.commit()
-    def backup(self):
-        dest=filedialog.askdirectory(title="Choose backup folder")
-        if not dest:return
-        target=Path(dest)/f"HiringLedgerBackup_{datetime.now():%Y%m%d_%H%M%S}"
-        try: shutil.copytree(BASE,target); messagebox.showinfo("Backup complete",f"Backup saved to {target}")
-        except Exception as e:messagebox.showerror("Backup failed",str(e))
-
-if __name__=="__main__":
-    App().mainloop()
+        
