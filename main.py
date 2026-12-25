@@ -2790,7 +2790,9 @@ class App(tk.Tk):
                                if str(k).strip().casefold()==option_value.casefold()),None) if isinstance(option_map,dict) else None
             value_color=custom_color or "#FFFFFF"
             has_custom_option_color=bool(custom_color)
-            if not isinstance(value_color,str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}",value_color):
+            if (not isinstance(value_color,str) or len(value_color)!=7
+                    or not value_color.startswith("#")
+                    or any(ch not in "0123456789abcdefABCDEF" for ch in value_color[1:])):
                 value_color="#FFFFFF"
             if not has_custom_option_color and label=="IMMIGRATION STATUS":
                 immigration_for_color=value_for("IMMIGRATION STATUS").strip().upper()
