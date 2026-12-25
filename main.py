@@ -2809,9 +2809,12 @@ class App(tk.Tk):
                 value_color="#35C759"
             value_label=tk.Label(card,text=shown,bg="#080808",fg=value_color,
                                  font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
-                                 anchor="w",justify="left")
-            value_label.pack(fill="both",expand=True,padx=7,pady=(0,4))
-            value_label.configure(wraplength=180)
+                                 anchor="nw",justify="left")
+            value_label.pack(fill="both",expand=True,padx=7,pady=(0,5))
+            # Wrap to the actual card width instead of a fixed width. This
+            # lets long values use 2-3 lines and keeps the complete text visible.
+            value_label.bind("<Configure>",lambda event,widget=value_label:
+                widget.configure(wraplength=max(90,event.width-4)))
         has_worker=worker_id is not None
         action_state="normal" if has_worker else "disabled"
         action_cursor="hand2" if has_worker else "arrow"
