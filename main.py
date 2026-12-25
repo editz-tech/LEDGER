@@ -3407,7 +3407,7 @@ class App(tk.Tk):
         win.grab_set()
         win.resizable(True, True)
 
-        outer = tk.Frame(win, bg="#000000", padx=8, pady=8)
+        outer = tk.Frame(win, bg="#000000", padx=6, pady=5)
         outer.pack(fill="both", expand=True)
         vars = {}
         # Per-option text colours. A swatch selects the colour brush;
@@ -3482,7 +3482,7 @@ class App(tk.Tk):
                 if legacy:value=getv(self.c,wid,legacy["id"])
             if label=="IMMIGRATION STATUS":
                 value={"PASSED":"APPROVED","FAIL":"REJECTED"}.get(str(value).strip().upper(),value)
-            if label in ("PASSPORT EXPIRY DATE","E-VISA EXPIRE DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and value and value.upper()!="WAITING FOR TICKET":value=format_date_value(self.c,value) or value
+            if label in ("PASSPORT EXPIRY DATE","E-VISA EXPIRE DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and value and value.upper() not in ("WAITING FOR TICKET","USED"):value=format_date_value(self.c,value) or value
             elif label=="TICKET TIME" and value:value=format_time_value(self.c,value) or value
             return value
 
@@ -3774,6 +3774,10 @@ class App(tk.Tk):
                     value.set("WAITING FOR TICKET")
                     close_calendar()
 
+                def choose_used():
+                    value.set("USED")
+                    close_calendar()
+
                 cal.bind("<<CalendarSelected>>",choose_date)
                 cal.bind("<Escape>",lambda _e:close_calendar(),add="+")
                 if label=="TICKET DATE":
@@ -3783,6 +3787,13 @@ class App(tk.Tk):
                         relief="solid",bd=1,font=(APP_FONT,9,"bold"),
                         cursor="hand2")
                     waiting.pack(fill="x",pady=(7,0))
+                elif label=="E-VISA EXPIRE DATE":
+                    used=tk.Button(pop,text="USED",
+                        command=choose_used,bg="#FFFFFF",fg=form_text_color.get(),
+                        activebackground="#EAEAEA",activeforeground=form_text_color.get(),
+                        relief="solid",bd=1,font=(APP_FONT,9,"bold"),
+                        cursor="hand2")
+                    used.pack(fill="x",pady=(7,0))
 
                 pop.update_idletasks()
                 pop_w=pop.winfo_reqwidth()
@@ -4126,7 +4137,8 @@ class App(tk.Tk):
             if hasattr(self, "resume_tree"):
                 self.search_resumes()
 
-        add_section_header(outer, "FILES")
+        # The FILES title bar is intentionally omitted to save vertical space;
+        # the upload panels remain directly below Ticket Details.
         files_panel = tk.Frame(outer, bg=panel_bg, highlightbackground=line_color,
                                highlightthickness=1, padx=5, pady=5)
         files_panel.pack(fill="x")
@@ -4213,6 +4225,8 @@ class App(tk.Tk):
                     if not raw_date:vals[field["id"]]="";continue
                     if label=="TICKET DATE" and raw_date.upper()=="WAITING FOR TICKET":
                         vals[field["id"]]="WAITING FOR TICKET";continue
+                    if label=="E-VISA EXPIRE DATE" and raw_date.upper()=="USED":
+                        vals[field["id"]]="USED";continue
                     parsed=parse_day_first_date(raw_date)
                     if parsed is None:
                         messagebox.showerror("Invalid date",label+" must be entered DAY-MONTH-YEAR: DD-MM-YYYY, DD-MM-YY, DD-MMM-YYYY or DD-MMM-YY (example: 25-DEC-2026). Month may use numbers or letters; day must come first and year last.",parent=win);return
@@ -4297,12 +4311,12 @@ class App(tk.Tk):
                 self.search_resumes()
 
         save_bar = tk.Frame(outer, bg="#000000")
-        save_bar.pack(fill="x", pady=(10, 2))
+        save_bar.pack(fill="x", pady=(4, 1))
         tk.Button(
             save_bar, text="SAVE WORKER", command=save,
             bg="#222222", fg="#FFFFFF", activebackground="#444444",
             activeforeground="#FFFFFF", relief="flat",
-            font=(APP_FONT, 10), width=30, padx=8, pady=6,
+            font=(APP_FONT, 10, "bold"), width=30, padx=8, pady=4,
             cursor="hand2"
         ).pack(anchor="center")
 
