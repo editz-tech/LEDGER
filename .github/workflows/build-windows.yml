@@ -37,13 +37,32 @@ jobs:
           $extract = Join-Path $env:RUNNER_TEMP "JetBrainsMono-fonts"
           $fontDir = Join-Path $env:GITHUB_WORKSPACE "assets/fonts"
           New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
-          Invoke-WebRequest -Uri "https://download.jetbrains.com/fonts/JetBrainsMono-1.0.3.zip" -OutFile $archive -UseBasicParsing
+          function Invoke-DownloadWithRetry([string]$Uri, [string]$Destination) {
+            $lastError = $null
+            for ($attempt = 1; $attempt -le 6; $attempt++) {
+              try {
+                Invoke-WebRequest -Uri $Uri -OutFile $Destination -UseBasicParsing -TimeoutSec 60
+                if ((Test-Path $Destination) -and (Get-Item $Destination).Length -gt 0) { return }
+                throw "Downloaded file is missing or empty."
+              } catch {
+                $lastError = $_
+                if ($attempt -lt 6) {
+                  $delay = [Math]::Min(60, 5 * $attempt)
+                  Write-Warning "Download attempt $attempt failed: $($_.Exception.Message). Retrying in $delay seconds."
+                  Start-Sleep -Seconds $delay
+                }
+              }
+            }
+            throw "Download failed after 6 attempts: $Uri. $lastError"
+          }
+          Invoke-DownloadWithRetry "https://download.jetbrains.com/fonts/JetBrainsMono-1.0.3.zip" $archive
           Expand-Archive -Path $archive -DestinationPath $extract -Force
           $fontFiles = Get-ChildItem -Path $extract -Recurse -File -Filter "*.ttf"
           if (-not ($fontFiles | Where-Object { $_.Name -eq "JetBrainsMono-Regular.ttf" })) { throw "JetBrains Mono regular TTF was not found in the official archive." }
           $fontFiles | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $fontDir -Force }
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/OFL.txt" -OutFile (Join-Path $fontDir "OFL.txt") -UseBasicParsing
-          if (-not (Test-Path (Join-Path $fontDir "OFL.txt")) -or (Get-Item (Join-Path $fontDir "OFL.txt")).Length -lt 1000) { throw "The official JetBrains Mono OFL licence could not be downloaded." }
+          $licensePath = Join-Path $fontDir "OFL.txt"
+          Invoke-DownloadWithRetry "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/OFL.txt" $licensePath
+          if (-not (Test-Path $licensePath) -or (Get-Item $licensePath).Length -lt 1000) { throw "The official JetBrains Mono OFL licence could not be downloaded." }
       - name: Build portable executable
         run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --add-data "assets/fonts;assets/fonts" main.py
       - name: Scan portable application with Microsoft Defender
