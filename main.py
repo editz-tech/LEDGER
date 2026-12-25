@@ -570,6 +570,210 @@ class App(tk.Tk):
         # Keep the dashboard workspace completely clear: payment access is
         # available separately and is no longer displayed as a dashboard card.
 
+    def build_dashboard_page(self):
+        f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
+        f.configure(padding=(8,8))
+        title=tk.Frame(f,bg="#080808")
+        title.pack(fill="x",pady=(0,8))
+        tk.Label(title,text="WORKFORCE OVERVIEW",bg="#080808",fg="#FFFFFF",
+                 font=(APP_FONT,14,"bold")).pack(side="left")
+        self._dashboard_total_label=tk.Label(title,text="TOTAL WORKERS: 0",
+                 bg="#080808",fg="#35C759",font=(APP_FONT,11,"bold"))
+        self._dashboard_total_label.pack(side="right")
+        # Scrollable analytics cards keep every worker-detail category accessible
+        # on smaller displays without changing the underlying worker records.
+        chart_shell=tk.Frame(f,bg="#080808",highlightbackground="#555555",highlightthickness=1)
+        chart_shell.pack(fill="both",expand=True)
+        chart_canvas=tk.Canvas(chart_shell,bg="#080808",highlightthickness=0,bd=0)
+        chart_scroll=ttk.Scrollbar(chart_shell,orient="vertical",command=chart_canvas.yview)
+        chart_canvas.configure(yscrollcommand=chart_scroll.set)
+        chart_scroll.pack(side="right",fill="y")
+        chart_canvas.pack(side="left",fill="both",expand=True)
+        cards=tk.Frame(chart_canvas,bg="#080808")
+        window=chart_canvas.create_window((0,0),window=cards,anchor="nw")
+        cards.bind("<Configure>",lambda e,c=chart_canvas:c.configure(scrollregion=c.bbox("all")))
+        chart_canvas.bind("<Configure>",lambda e,c=chart_canvas,w=window:c.itemconfigure(w,width=e.width))
+        chart_canvas.bind("<MouseWheel>",lambda e,c=chart_canvas:c.yview_scroll(int(-1*(e.delta/120)),"units"))
+        self._dashboard_cards_frame=cards
+        self._dashboard_filter=(None,None)
+        self._dashboard_filter_vars={}
+        self._dashboard_card_charts={}
+        self._dashboard_rows=[]
+        self._dashboard_detail_count=tk.Label(f,text="Showing all workers",
+                 bg="#080808",fg="#BDBDBD",font=(APP_FONT,9))
+        self._dashboard_detail_count.pack(anchor="w",pady=(7,3))
+        table_frame=tk.Frame(f,bg="#080808",highlightbackground="#555555",highlightthickness=1)
+        table_frame.pack(fill="both",expand=True)
+        columns=("badge","name","ppt","nat","category","agent","status","company","visa","immigration")
+        self._dashboard_tree=ttk.Treeview(table_frame,columns=columns,show="headings",height=8)
+        headings=(("badge","BADGE",100),("name","WORKER NAME",210),("ppt","PASSPORT NO",130),
+                  ("nat","NATIONALITY",110),("category","CATEGORY",130),("agent","AGENT",140),
+                  ("status","WORKER STATUS",125),("company","COMPANY",180),
+                  ("visa","E-VISA STATUS",130),("immigration","IMMIGRATION",145))
+        for key,label,width in headings:
+            self._dashboard_tree.heading(key,text=label)
+            self._dashboard_tree.column(key,width=width,minwidth=70,anchor="w",stretch=True)
+        ybar=ttk.Scrollbar(table_frame,orient="vertical",command=self._dashboard_tree.yview)
+        xbar=ttk.Scrollbar(table_frame,orient="horizontal",command=self._dashboard_tree.xview)
+        self._dashboard_tree.configure(yscrollcommand=ybar.set,xscrollcommand=xbar.set)
+        self._dashboard_tree.grid(row=0,column=0,sticky="nsew")
+        ybar.grid(row=0,column=1,sticky="ns")
+        xbar.grid(row=1,column=0,sticky="ew")
+        table_frame.grid_rowconfigure(0,weight=1);table_frame.grid_columnconfigure(0,weight=1)
+        self.refresh_dashboard()
+
+    def _dashboard_worker_data(self):
+        fields=field_rows(self.c)
+        by_name={str(field["name"]).strip().upper():field["id"] for field in fields}
+        aliases={
+            "BADGE":("BADGE",),"NAME":("NAME",),
+            "PASSPORT NUMBER":("PASSPORT","PASSPORT NUMBER","PPT NO","PPT NO."),
+            "PASSPORT EXPIRY DATE":("PASSPORT EXPIRY DATE","PPT EXPIRY","PPT EXP"),
+            "NATIONALITY":("NAT","NATIONALITY"),"CATEGORY":("CATEGORY","CAT"),
+            "AGENT":("AGENT",),"RESUME SUBMISSION DATE":("RESUME SUBMISSION DATE",),
+            "COMPANY NAME":("COMPANY","COMPANY NAME"),"MOL SIGNED DATE":("MOL SIGNED DATE",),
+            "E-VISA STATUS":("E-VISA STATUS","EVISA STATUS"),
+            "E-VISA EXPIRE DATE":("E-VISA EXPIRE DATE","EVISA EXPIRY DATE","E VISA EXPIRY DATE"),
+            "IMMIGRATION STATUS":("IMMIGRATION STATUS",),"ARRIVED DATE":("ARRIVED DATE",),
+            "JOINING DATE":("JOINING DATE",),"WORKER STATUS":("STATUS","WORKER STATUS","WORK STATUS"),
+        }
+        workers=self.c.execute("SELECT id FROM workers WHERE archived=0 ORDER BY id").fetchall()
+        result=[]
+        for row in workers:
+            wid=row["id"]; values={}
+            for label,names in aliases.items():
+                value=""
+                for name in names:
+                    fid=by_name.get(name)
+                    if fid is not None:
+                        value=str(getv(self.c,wid,fid) or "").strip()
+                        if value:break
+                values[label]=value
+            resume=values["RESUME SUBMISSION DATE"]
+            if not resume:
+                rr=self.c.execute("SELECT uploaded_at FROM resumes WHERE worker_id=? AND archived=0 ORDER BY uploaded_at DESC,id DESC LIMIT 1",(wid,)).fetchone()
+                if rr:resume=str(rr["uploaded_at"] or "")[:10]
+            values["RESUME SUBMISSION DATE"]=resume
+            ticket=self.c.execute("SELECT filename FROM worker_tickets WHERE worker_id=?",(wid,)).fetchone()
+            values["TICKET DETAILS"]="AVAILABLE" if ticket else ""
+            joining=values["JOINING DATE"]
+            milestone=""
+            if joining:
+                try:
+                    target,remaining,_elapsed=counters(joining)
+                    if target:
+                        milestone_date=date.fromisoformat(target)
+                        milestone="REACHED" if milestone_date<=date.today() else "UPCOMING"
+                except (TypeError,ValueError):
+                    milestone=""
+            values["6 MONTH MILE STONE"]=milestone
+            result.append({"id":wid,"values":values})
+        return result
+
+    def refresh_dashboard(self):
+        if not hasattr(self,"_dashboard_tree"):return
+        labels=[
+            "BADGE","NAME","PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY","CATEGORY",
+            "AGENT","RESUME SUBMISSION DATE","COMPANY NAME","MOL SIGNED DATE","E-VISA STATUS",
+            "E-VISA EXPIRE DATE","IMMIGRATION STATUS","TICKET DETAILS","ARRIVED DATE",
+            "JOINING DATE","WORKER STATUS","6 MONTH MILE STONE"
+        ]
+        rows=self._dashboard_worker_data()
+        self._dashboard_rows=rows
+        total=len(rows)
+        self._dashboard_total_label.configure(text=f"TOTAL WORKERS: {total:,}")
+        categorical={"NATIONALITY","CATEGORY","AGENT","COMPANY NAME","E-VISA STATUS",
+                     "IMMIGRATION STATUS","WORKER STATUS","TICKET DETAILS","6 MONTH MILE STONE"}
+        palette=("#2D8CFF","#35C759","#FFB020","#B279E8","#FF6B6B","#29B6A6")
+        for child in self._dashboard_cards_frame.winfo_children():child.destroy()
+        self._dashboard_filter_vars={}
+        for index,label in enumerate(labels):
+            values=[str(item["values"].get(label,"") or "").strip() for item in rows]
+            filled=[v for v in values if v]
+            counts={}
+            if label in categorical and filled:
+                for value in filled:counts[value]=counts.get(value,0)+1
+            else:
+                counts={"AVAILABLE":len(filled),"NOT SET":total-len(filled)}
+                counts={k:v for k,v in counts.items() if v}
+            if not counts:counts={"NO DATA":0}
+            sorted_counts=sorted(counts.items(),key=lambda item:(-item[1],item[0].casefold()))
+            chart_counts=sorted_counts[:5]
+            if len(sorted_counts)>5:
+                chart_counts.append(("OTHER",sum(v for _,v in sorted_counts[5:])))
+            card=tk.Frame(self._dashboard_cards_frame,bg="#151515",
+                          highlightbackground="#555555",highlightthickness=1,bd=0)
+            card.grid(row=index//3,column=index%3,sticky="nsew",padx=5,pady=5)
+            self._dashboard_cards_frame.grid_columnconfigure(index%3,weight=1,uniform="dashboard_cards")
+            head=tk.Frame(card,bg="#202020");head.pack(fill="x")
+            tk.Label(head,text=label,bg="#202020",fg="#FFFFFF",
+                     font=(APP_FONT,9,"bold"),anchor="w").pack(side="left",padx=8,pady=6)
+            tk.Label(head,text=f"{len(filled)}/{total}",bg="#202020",fg="#35C759",
+                     font=(APP_FONT,9,"bold")).pack(side="right",padx=8)
+            body=tk.Frame(card,bg="#151515");body.pack(fill="both",expand=True,padx=7,pady=6)
+            chart=tk.Canvas(body,width=94,height=94,bg="#151515",highlightthickness=0)
+            chart.pack(side="left",padx=(0,8))
+            legend=tk.Frame(body,bg="#151515");legend.pack(side="left",fill="both",expand=True)
+            amount=sum(v for _,v in chart_counts)
+            if amount:
+                start=90
+                for slice_index,(value,count) in enumerate(chart_counts):
+                    extent=360*count/amount
+                    tag=f"slice_{index}_{slice_index}"
+                    chart.create_arc(5,5,89,89,start=start,extent=extent,
+                                     fill=palette[slice_index%len(palette)],outline="#151515",
+                                     width=1,style="pieslice",tags=(tag,))
+                    chart.tag_bind(tag,"<Button-1>",
+                        lambda event,l=label,v=value:self._set_dashboard_filter(l,v))
+                    start+=extent
+            else:
+                chart.create_oval(5,5,89,89,fill="#555555",outline="#151515")
+            for slice_index,(value,count) in enumerate(chart_counts[:5]):
+                line=tk.Frame(legend,bg="#151515");line.pack(fill="x",anchor="w",pady=1)
+                tk.Label(line,text="●",fg=palette[slice_index%len(palette)],bg="#151515",
+                         font=("Segoe UI",9)).pack(side="left")
+                shown=value if len(value)<=17 else value[:16]+"…"
+                tk.Label(line,text=shown,bg="#151515",fg="#DADADA",
+                         font=(APP_FONT,8),anchor="w").pack(side="left",fill="x",expand=True)
+                tk.Label(line,text=str(count),bg="#151515",fg="#FFFFFF",
+                         font=(APP_FONT,8,"bold")).pack(side="right")
+            options=["ALL VALUES","(MISSING)"]+sorted(set(filled),key=str.casefold)
+            var=tk.StringVar(value="ALL VALUES")
+            self._dashboard_filter_vars[label]=var
+            control=tk.Frame(card,bg="#151515");control.pack(fill="x",padx=7,pady=(0,7))
+            tk.Label(control,text="FILTER",bg="#151515",fg="#AFAFAF",
+                     font=(APP_FONT,8,"bold")).pack(side="left",padx=(0,5))
+            combo=ttk.Combobox(control,textvariable=var,values=options,state="readonly",width=20)
+            combo.pack(side="left",fill="x",expand=True)
+            combo.bind("<<ComboboxSelected>>",lambda event,l=label,v=var:self._set_dashboard_filter(l,v.get()))
+            tk.Button(control,text="VIEW",bg="#303030",fg="#FFFFFF",relief="flat",
+                      font=(APP_FONT,8,"bold"),command=lambda l=label,v=var:self._set_dashboard_filter(l,v.get())).pack(side="left",padx=(5,0))
+        self._render_dashboard_workers()
+
+    def _set_dashboard_filter(self,label,value):
+        self._dashboard_filter=(label,None if value=="ALL VALUES" else value)
+        for other,var in self._dashboard_filter_vars.items():
+            if other!=label:var.set("ALL VALUES")
+        self._render_dashboard_workers()
+
+    def _render_dashboard_workers(self):
+        tree=self._dashboard_tree
+        tree.delete(*tree.get_children())
+        label,value=self._dashboard_filter
+        matches=[]
+        for item in self._dashboard_rows:
+            current=str(item["values"].get(label,"") or "").strip() if label else ""
+            if value is None or (value=="(MISSING)" and not current) or (value!="(MISSING)" and current.casefold()==str(value).casefold()):
+                matches.append(item)
+        fields=("BADGE","NAME","PASSPORT NUMBER","NATIONALITY","CATEGORY","AGENT","WORKER STATUS","COMPANY NAME","E-VISA STATUS","IMMIGRATION STATUS")
+        for item in matches:
+            v=item["values"]
+            tree.insert("","end",iid=str(item["id"]),values=tuple(v.get(k,"") for k in fields))
+        if value is None:
+            self._dashboard_detail_count.configure(text=f"Showing all {len(matches):,} active workers")
+        else:
+            self._dashboard_detail_count.configure(text=f"FILTER: {label} = {value}    |    MATCHING WORKERS: {len(matches):,}")
+
     def run_global_search(self):
         # The toolbar entry is intentionally blank until the user types.
         # Read its exact query once, then filter the ALL WORKERS grid.
