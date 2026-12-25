@@ -2770,6 +2770,18 @@ class App(tk.Tk):
                      font=("Segoe UI",7,"bold"),anchor="w").pack(
                          side="left",fill="x",expand=True)
             shown=value if value else "—"
+            # UAE immigration nationality code (not an international dialling code).
+            nationality_code_map={"INDIAN":"205","INDIA":"205"}
+            nationality_code=(nationality_code_map.get(str(value).strip().upper(),"")
+                              if label=="NATIONALITY" else "")
+            if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
+                copy_value=(nationality_code if label=="NATIONALITY" else str(value or "").strip())
+                copy_button=tk.Button(heading,text="COPY",command=lambda v=copy_value:
+                    (self.clipboard_clear(),self.clipboard_append(v)) if v and v!="—" else None,
+                    bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                    activeforeground="#FFFFFF",relief="flat",bd=0,
+                    font=("Segoe UI",6,"bold"),padx=5,pady=1,cursor="hand2")
+                copy_button.pack(side="right",padx=(4,0))
             option_value=str(value).split(" | ")[0].strip()
             # Use the exact saved colour for the selected popup option.
             # Do not replace dark blues/reds/purples with white: the user
@@ -2807,14 +2819,19 @@ class App(tk.Tk):
                 value_color="#35C759"
             elif label=="6 MONTH MILE STONE" and milestone_reached:
                 value_color="#35C759"
-            value_label=tk.Label(card,text=shown,bg="#080808",fg=value_color,
+            value_area=tk.Frame(card,bg="#080808")
+            value_area.pack(fill="both",expand=True,padx=7,pady=(0,5))
+            value_label=tk.Label(value_area,text=shown,bg="#080808",fg=value_color,
                                  font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
                                  anchor="nw",justify="left")
-            value_label.pack(fill="both",expand=True,padx=7,pady=(0,5))
+            value_label.pack(side="left",fill="both",expand=True)
+            if label=="NATIONALITY" and nationality_code:
+                tk.Label(value_area,text=nationality_code,bg="#080808",fg="#FFFFFF",
+                         font=("Segoe UI",9,"bold"),anchor="ne").pack(side="right",padx=(5,0))
             # Wrap to the actual card width instead of a fixed width. This
             # lets long values use 2-3 lines and keeps the complete text visible.
             value_label.bind("<Configure>",lambda event,widget=value_label:
-                widget.configure(wraplength=max(90,event.width-4)))
+                widget.configure(wraplength=max(70,event.width-4)))
         has_worker=worker_id is not None
         action_state="normal" if has_worker else "disabled"
         action_cursor="hand2" if has_worker else "arrow"
@@ -3782,7 +3799,20 @@ class App(tk.Tk):
                      font=(APP_FONT, 10, "bold"), anchor="w",
                      width=21).grid(row=0, column=0, sticky="w", padx=(2,10))
             value = tk.StringVar(value=saved_display_value(label, field))
-            make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
+            if label=="NATIONALITY":
+                nationality_input_area=tk.Frame(cell,bg=panel_bg)
+                nationality_input_area.grid(row=0,column=1,sticky="ew")
+                nationality_input_area.grid_columnconfigure(0,weight=1)
+                make_field_input(nationality_input_area,label,value,row=0,column=0,sticky="ew",ipady=5)
+                nationality_code_var=tk.StringVar(value="205" if value.get().strip().upper() in ("INDIAN","INDIA") else "")
+                nationality_code_label=tk.Label(nationality_input_area,textvariable=nationality_code_var,
+                    bg=panel_bg,fg="#FFFFFF",font=(APP_FONT,10,"bold"),width=5,anchor="e")
+                nationality_code_label.grid(row=0,column=1,sticky="e",padx=(8,3))
+                def update_nationality_code(*_args,var=value,code_var=nationality_code_var):
+                    code_var.set("205" if var.get().strip().upper() in ("INDIAN","INDIA") else "")
+                value.trace_add("write",update_nationality_code)
+            else:
+                make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
             vars[field["id"]] = value
             return cell
 
