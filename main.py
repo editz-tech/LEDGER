@@ -2812,10 +2812,15 @@ class App(tk.Tk):
             value_area.pack(fill="both",expand=True,padx=7,pady=(0,5))
             value_line=tk.Frame(value_area,bg="#080808")
             value_line.pack(fill="both",expand=True)
-            value_label=tk.Label(value_line,text=shown,bg="#080808",fg=value_color,
+            card_display=shown
+            nationality_code=("205" if label=="NATIONALITY" and str(value or "").strip().upper() in ("INDIA","INDIAN") else "")
+            value_label=tk.Label(value_line,text=card_display,bg="#080808",fg=value_color,
                                  font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
                                  anchor="nw",justify="left")
             value_label.pack(side="left",fill="both",expand=True)
+            if nationality_code:
+                tk.Label(value_line,text=nationality_code,bg="#080808",fg="#FFFFFF",
+                         font=("Segoe UI",9,"bold"),anchor="ne").pack(side="right",padx=(5,0))
             if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
                 copy_value=str(value or "").strip()
                 copy_row=tk.Frame(value_area,bg="#080808")
@@ -3792,7 +3797,18 @@ class App(tk.Tk):
                      font=(APP_FONT, 10, "bold"), anchor="w",
                      width=21).grid(row=0, column=0, sticky="w", padx=(2,10))
             value = tk.StringVar(value=saved_display_value(label, field))
-            make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
+            if label=="NATIONALITY":
+                nationality_input=tk.Frame(cell,bg=panel_bg)
+                nationality_input.grid(row=0,column=1,sticky="ew")
+                nationality_input.grid_columnconfigure(0,weight=1)
+                make_field_input(nationality_input,label,value,row=0,column=0,sticky="ew",ipady=5)
+                code_label=tk.Label(nationality_input,text="205" if value.get().strip().upper() in ("INDIA","INDIAN") else "",
+                                    bg=panel_bg,fg="#FFFFFF",font=(APP_FONT,10,"bold"),width=4)
+                code_label.grid(row=0,column=1,sticky="e",padx=(6,2))
+                value.trace_add("write",lambda *_args,var=value,w=code_label:
+                    w.configure(text="205" if var.get().strip().upper() in ("INDIA","INDIAN") else ""))
+            else:
+                make_field_input(cell,label,value,row=0,column=1,sticky="ew",ipady=5)
             vars[field["id"]] = value
             return cell
 
