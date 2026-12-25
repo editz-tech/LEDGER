@@ -2822,7 +2822,7 @@ class App(tk.Tk):
                 tk.Label(value_line,text=nationality_code,bg="#080808",fg="#FFFFFF",
                          font=("Segoe UI",9,"bold"),anchor="ne").pack(side="right",padx=(5,0))
             if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
-                copy_value=str(value or "").strip()
+                copy_value=(nationality_code if label=="NATIONALITY" else str(value or "").strip())
                 copy_row=tk.Frame(value_area,bg="#080808")
                 copy_row.pack(fill="x",side="bottom",pady=(2,0))
                 tk.Button(copy_row,text="COPY",command=lambda v=copy_value:
