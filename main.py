@@ -4207,7 +4207,7 @@ class App(tk.Tk):
             # Accept either year length and numeric or alphabetic month names.
             # Store normalized ISO dates so sorting and milestone calculations remain reliable.
             for label,field in fields:
-                if label in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
+                if label in ("PASSPORT EXPIRY DATE","E-VISA EXPIRE DATE","ARRIVED DATE","JOINING DATE","TICKET DATE"):
                     raw_date=vals[field["id"]].strip()
                     if not raw_date:vals[field["id"]]="";continue
                     if label=="TICKET DATE" and raw_date.upper()=="WAITING FOR TICKET":
@@ -4629,7 +4629,7 @@ class App(tk.Tk):
             w=csv.writer(out); w.writerow([f["name"] for f in fs]+["SIX-MONTH DATE","DAYS LEFT","TOTAL DAYS"])
             for r in self.c.execute("SELECT id FROM workers WHERE archived=0"):
                 vals=[getv(self.c,r["id"],f["id"]) for f in fs]
-                vals=[format_date_value(self.c,v) if f["name"].strip().upper() in ("PASSPORT EXPIRY DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and v else v for f,v in zip(fs,vals)]
+                vals=[format_date_value(self.c,v) if f["name"].strip().upper() in ("PASSPORT EXPIRY DATE","E-VISA EXPIRE DATE","ARRIVED DATE","JOINING DATE","TICKET DATE") and v else v for f,v in zip(fs,vals)]
                 six,left,total=counters(next((v for f,v in zip(fs,vals) if f["name"]=="JOINING DATE"),""))
                 w.writerow(vals+[format_date_value(self.c,six) if six else six,left,total])
         messagebox.showinfo("Export complete","CSV exported.")
