@@ -33,36 +33,65 @@ jobs:
       - name: Download and prepare JetBrains Mono
         shell: pwsh
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP "JetBrainsMono-1.0.3.zip"
-          $extract = Join-Path $env:RUNNER_TEMP "JetBrainsMono-fonts"
+          $archive = Join-Path $env:RUNNER_TEMP "JetBrainsMono-source.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "JetBrainsMono-source"
           $fontDir = Join-Path $env:GITHUB_WORKSPACE "assets/fonts"
           New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
           function Invoke-DownloadWithRetry([string]$Uri, [string]$Destination) {
             $lastError = $null
-            for ($attempt = 1; $attempt -le 6; $attempt++) {
+            for ($attempt = 1; $attempt -le 4; $attempt++) {
               try {
-                Invoke-WebRequest -Uri $Uri -OutFile $Destination -UseBasicParsing -TimeoutSec 60
+                Invoke-WebRequest -Uri $Uri -OutFile $Destination -UseBasicParsing -TimeoutSec 90
                 if ((Test-Path $Destination) -and (Get-Item $Destination).Length -gt 0) { return }
                 throw "Downloaded file is missing or empty."
               } catch {
                 $lastError = $_
-                if ($attempt -lt 6) {
-                  $delay = [Math]::Min(60, 5 * $attempt)
+                if ($attempt -lt 4) {
+                  $delay = [Math]::Min(30, 5 * $attempt)
                   Write-Warning "Download attempt $attempt failed: $($_.Exception.Message). Retrying in $delay seconds."
                   Start-Sleep -Seconds $delay
                 }
               }
             }
-            throw "Download failed after 6 attempts: $Uri. $lastError"
+            throw "Download failed after 4 attempts: $Uri. $lastError"
           }
-          Invoke-DownloadWithRetry "https://download.jetbrains.com/fonts/JetBrainsMono-1.0.3.zip" $archive
+
+          # Use the official JetBrains GitHub source archive first. The old
+          # download.jetbrains.com endpoint has intermittently failed in CI.
+          $sources = @(
+            "https://codeload.github.com/JetBrains/JetBrainsMono/zip/refs/heads/master",
+            "https://download.jetbrains.com/fonts/JetBrainsMono-1.0.3.zip"
+          )
+          $downloaded = $false
+          foreach ($source in $sources) {
+            try {
+              Invoke-DownloadWithRetry $source $archive
+              $downloaded = $true
+              break
+            } catch {
+              Write-Warning "Font source failed; trying fallback: $($_.Exception.Message)"
+              Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+            }
+          }
+          if (-not $downloaded) { throw "Could not download JetBrains Mono from the official GitHub or JetBrains sources." }
+
           Expand-Archive -Path $archive -DestinationPath $extract -Force
           $fontFiles = Get-ChildItem -Path $extract -Recurse -File -Filter "*.ttf"
-          if (-not ($fontFiles | Where-Object { $_.Name -eq "JetBrainsMono-Regular.ttf" })) { throw "JetBrains Mono regular TTF was not found in the official archive." }
+          if (-not ($fontFiles | Where-Object { $_.Name -eq "JetBrainsMono-Regular.ttf" })) {
+            throw "JetBrains Mono regular TTF was not found in the official source archive."
+          }
           $fontFiles | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $fontDir -Force }
+
           $licensePath = Join-Path $fontDir "OFL.txt"
-          Invoke-DownloadWithRetry "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/OFL.txt" $licensePath
-          if (-not (Test-Path $licensePath) -or (Get-Item $licensePath).Length -lt 1000) { throw "The official JetBrains Mono OFL licence could not be downloaded." }
+          $sourceLicense = Get-ChildItem -Path $extract -Recurse -File -Filter "OFL.txt" | Select-Object -First 1
+          if ($sourceLicense) {
+            Copy-Item -LiteralPath $sourceLicense.FullName -Destination $licensePath -Force
+          } else {
+            Invoke-DownloadWithRetry "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/OFL.txt" $licensePath
+          }
+          if (-not (Test-Path $licensePath) -or (Get-Item $licensePath).Length -lt 1000) {
+            throw "The official JetBrains Mono OFL licence is missing or incomplete."
+          }
       - name: Build portable executable
         run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --add-data "assets/fonts;assets/fonts" main.py
       - name: Scan portable application with Microsoft Defender
