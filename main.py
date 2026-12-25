@@ -2794,20 +2794,17 @@ class App(tk.Tk):
                     or not value_color.startswith("#")
                     or any(ch not in "0123456789abcdefABCDEF" for ch in value_color[1:])):
                 value_color="#FFFFFF"
-            if not has_custom_option_color and label=="IMMIGRATION STATUS":
-                immigration_for_color=value_for("IMMIGRATION STATUS").strip().upper()
-                if immigration_for_color in ("NOT REQUIRED","APPROVED"):
-                    value_color="#35C759"
-                elif immigration_for_color=="REJECTED":
-                    value_color="#FF3B30"
-            elif not has_custom_option_color and label=="WORKER STATUS":
-                status_for_color=value_for("STATUS","WORKER STATUS","WORK STATUS").strip().upper()
-                if status_for_color=="ACTIVE":
-                    value_color="#35C759"
-                elif status_for_color=="RUNAWAY":
-                    value_color="#FFD54A"
-                elif status_for_color=="CANCELLED":
-                    value_color="#FF3B30"
+            # Fixed status-word rules apply to EVERY CORE card and take
+            # priority over user-assigned option colours. REJECTED has the
+            # highest priority and is detected anywhere in the displayed text.
+            displayed_upper=str(shown).upper()
+            if "REJECTED" in displayed_upper or "CANCELLED" in displayed_upper:
+                value_color="#FF3B30"
+            elif "RUNAWAY" in displayed_upper:
+                value_color="#FFD54A"
+            elif ("APPROVED" in displayed_upper or "NOT REQUIRED" in displayed_upper
+                  or "ACTIVE" in displayed_upper):
+                value_color="#35C759"
             elif label=="6 MONTH MILE STONE" and milestone_reached:
                 value_color="#35C759"
             value_label=tk.Label(card,text=shown,bg="#080808",fg=value_color,
