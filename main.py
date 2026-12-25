@@ -582,6 +582,18 @@ class App(tk.Tk):
             if sheet is not None:
                 sheet.refresh()
 
+    def clear_global_search(self):
+        # Clear both search controls and return directly to the CORE section.
+        self.global_search_var.set("")
+        var=self.pages.get("ALL_search")
+        if var is not None:
+            var.set("")
+            self.refresh_page("ALL")
+            sheet=self.pages.get("ALL_tree")
+            if sheet is not None:
+                sheet.refresh()
+        self.show_page("CORE")
+
     def build_payment_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="PAYMENT DETAILS"); self.pages["PAYMENT DETAILS"]=f
         header=tk.Frame(f,bg=self.colors["bg"]); header.pack(fill="x",pady=(0,8))
@@ -801,10 +813,17 @@ class App(tk.Tk):
                               relief="solid",bd=1,font=(APP_FONT,10))
         search_entry.pack(side="left",fill="x",expand=True,ipady=7,padx=(0,6))
         search_entry.bind("<Return>",lambda e:self.run_global_search())
-        tk.Button(search_row,text="SEARCH",command=self.run_global_search,
+        search_actions=tk.Frame(search_row,bg="#111111")
+        search_actions.pack(side="left",fill="y")
+        tk.Button(search_actions,text="SEARCH",command=self.run_global_search,
                   bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
                   activeforeground="#FFFFFF",relief="solid",bd=1,
-                  font=(APP_FONT,9),padx=10,pady=7,cursor="hand2").pack(side="left")
+                  font=(APP_FONT,9),padx=10,pady=4,cursor="hand2").pack(fill="x")
+        tk.Button(search_actions,text="CLEAR",command=self.clear_global_search,
+                  bg="#303030",fg="#FFFFFF",activebackground="#484848",
+                  activeforeground="#FFFFFF",relief="flat",bd=0,
+                  font=(APP_FONT,7,"bold"),padx=8,pady=2,
+                  cursor="hand2").pack(fill="x",pady=(3,0))
 
     def _ribbon_field_map(self):
         return (None,"BADGE","NAME","PASSPORT","NAT","CATEGORY","AGENT","STATUS")
