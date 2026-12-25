@@ -2770,7 +2770,7 @@ class App(tk.Tk):
                      font=("Segoe UI",7,"bold"),anchor="w").pack(
                          side="left",fill="x",expand=True)
             shown=value if value else "—"
-            # Nationality is displayed as the selected text only; no immigration-code lookup.
+            nationality_code=""
             option_value=str(value).split(" | ")[0].strip()
             # Use the exact saved colour for the selected popup option.
             # Do not replace dark blues/reds/purples with white: the user
@@ -2816,11 +2816,8 @@ class App(tk.Tk):
                                  font=("Segoe UI",8 if label == "TICKET DETAILS" else 9,"bold"),
                                  anchor="nw",justify="left")
             value_label.pack(side="left",fill="both",expand=True)
-            if label=="NATIONALITY" and nationality_code:
-                tk.Label(value_line,text=nationality_code,bg="#080808",fg="#FFFFFF",
-                         font=("Segoe UI",9,"bold"),anchor="ne").pack(side="right",padx=(5,0))
             if label in ("PASSPORT NUMBER","PASSPORT EXPIRY DATE","NATIONALITY"):
-                copy_value=(nationality_code if label=="NATIONALITY" else str(value or "").strip())
+                copy_value=str(value or "").strip()
                 copy_row=tk.Frame(value_area,bg="#080808")
                 copy_row.pack(fill="x",side="bottom",pady=(2,0))
                 tk.Button(copy_row,text="COPY",command=lambda v=copy_value:
