@@ -3027,7 +3027,10 @@ class App(tk.Tk):
                          side="left",fill="x",expand=True)
             shown=value if value else "—"
             # UAE immigration nationality code (not a telephone code).
-            nationality_code=(uae_nationality_code(value) if label=="NATIONALITY" else "")
+            _nationality_lookup=globals().get("uae_nationality_code")
+            nationality_code=(_nationality_lookup(value) if label=="NATIONALITY" and callable(_nationality_lookup)
+                              else ({"INDIAN":"205","INDIA":"205"}.get(str(value or "").strip().upper(),"")
+                                    if label=="NATIONALITY" else ""))
             option_value=str(value).split(" | ")[0].strip()
             # Use the exact saved colour for the selected popup option.
             # Do not replace dark blues/reds/purples with white: the user
