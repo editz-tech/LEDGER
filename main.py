@@ -3367,10 +3367,29 @@ class App(tk.Tk):
                 "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 ("worker_details_option_text_colors",json.dumps(option_text_colors,ensure_ascii=False)))
             self.c.commit()
+        # Colour is assigned in the user's requested order:
+        # select an option first, then click its colour swatch.
+        selected_option_color_target={"label":None,"item":None,"widget":None}
         def apply_form_text_color(color):
-            # Do not recolour the form globally. The chosen swatch is applied
-            # only when the user next clicks a particular popup option.
             active_option_color.set(color)
+            target=selected_option_color_target
+            label,item,widget=target.get("label"),target.get("item"),target.get("widget")
+            if label is None or item is None:
+                return
+            save_option_color(label,item,color)
+            if widget is not None:
+                try:
+                    widget.configure(fg="#000000" if str(color).upper()=="#FFFFFF" else color)
+                except tk.TclError:
+                    pass
+            # Refresh CORE immediately so the chosen option colour is reflected
+            # on the selected worker's matching display card.
+            try:
+                current=getattr(self,"current_view",None)
+                if current:self.refresh_summary_cards(current)
+            except (tk.TclError,AttributeError):
+                pass
+            close_active_form_popup()
         # All Worker Details popups share one owner so only one can be open.
         active_form_popup={"window":None}
         def close_active_form_popup():
@@ -3556,18 +3575,17 @@ class App(tk.Tk):
                                       anchor="w",font=(APP_FONT,10),padx=5,pady=5,
                                       cursor="hand2")
                         pick.pack(side="left",fill="x",expand=True)
-                        def choose(_event=None,item=choice):
-                            # Apply the selected swatch only to this exact
-                            # option in this popup, preserving every other
-                            # option and every other field's colour.
-                            save_option_color(label,item,active_option_color.get())
+                        def choose(_event=None,item=choice,option_widget=pick):
+                            # First select the option. Its colour is changed
+                            # only after the user clicks a palette swatch.
                             variable.set(item)
+                            selected_option_color_target.update(
+                                {"label":label,"item":item,"widget":option_widget})
                             if label in option_defaults:
                                 remember_field_option(label,variable.get())
                             try:
                                 entry.configure(fg="#000000")
                             except tk.TclError:pass
-                            close_popup()
                             if not readonly:entry.focus_set()
                         pick.bind("<ButtonRelease-1>",choose)
                         if has_delete:
