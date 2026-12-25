@@ -2846,7 +2846,8 @@ class App(tk.Tk):
             elif "RUNAWAY" in displayed_upper:
                 value_color="#FFD54A"
             elif ("APPROVED" in displayed_upper or "NOT REQUIRED" in displayed_upper
-                  or "ACTIVE" in displayed_upper):
+                  or "ACTIVE" in displayed_upper
+                  or (label=="E-VISA EXPIRE DATE" and displayed_upper=="USED")):
                 value_color="#35C759"
             elif label=="6 MONTH MILE STONE" and milestone_reached:
                 value_color="#35C759"
@@ -4147,56 +4148,61 @@ class App(tk.Tk):
 
         ticket_box = tk.Frame(files_panel, bg="#1B1B1B",
                               highlightbackground="#626262", highlightthickness=1,
-                              padx=9, pady=8)
-        ticket_box.grid(row=0, column=0, sticky="nsew", padx=4, pady=3)
+                              padx=7, pady=5)
+        ticket_box.grid(row=0, column=0, sticky="nsew", padx=3, pady=2)
         tk.Label(ticket_box, text="UPLOAD TICKET", bg="#1B1B1B", fg="#FFFFFF",
                  font=(APP_FONT, 10, "bold")).pack(anchor="w")
-        ticket_name = tk.Label(ticket_box,
+        ticket_content = tk.Frame(ticket_box, bg="#1B1B1B")
+        ticket_content.pack(fill="x", pady=(3,0))
+        ticket_name = tk.Label(ticket_content,
                                text=ticket_record["filename"] if ticket_record else "No ticket uploaded",
-                               bg="#1B1B1B", fg="#35C759" if ticket_record else "#B8B8B8", font=(APP_FONT, 9),
-                               anchor="w")
-        ticket_name.pack(fill="x", pady=(4,6))
-        ticket_actions = tk.Frame(ticket_box, bg="#1B1B1B")
-        ticket_actions.pack(fill="x")
+                               bg="#1B1B1B", fg="#35C759" if ticket_record else "#B8B8B8",
+                               font=(APP_FONT, 9), anchor="w")
+        ticket_name.pack(side="left", fill="x", expand=True, padx=(0,6))
+        ticket_actions = tk.Frame(ticket_content, bg="#1B1B1B")
+        ticket_actions.pack(side="right")
         tk.Button(ticket_actions, text="REMOVE", command=remove_worker_ticket,
                   bg="#303030", fg="#FFFFFF", activebackground="#505050",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(side="left")
+                  font=(APP_FONT, 9, "bold"), padx=9, pady=3,
+                  cursor="hand2").pack(side="left", padx=(0,4))
         tk.Button(ticket_actions, text="BROWSE", command=choose_worker_ticket,
                   bg="#303030", fg="#FFFFFF", activebackground="#505050",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(side="right")
+                  font=(APP_FONT, 9, "bold"), padx=9, pady=3,
+                  cursor="hand2").pack(side="left")
 
         resume_box = tk.Frame(files_panel, bg="#1B1B1B",
                               highlightbackground="#626262", highlightthickness=1,
-                              padx=9, pady=8)
-        resume_box.grid(row=0, column=1, sticky="nsew", padx=4, pady=3)
+                              padx=7, pady=5)
+        resume_box.grid(row=0, column=1, sticky="nsew", padx=3, pady=2)
         tk.Label(resume_box, text="UPLOAD RESUME (PDF)", bg="#1B1B1B", fg="#FFFFFF",
                  font=(APP_FONT, 10, "bold")).pack(anchor="w")
+        resume_content = tk.Frame(resume_box, bg="#1B1B1B")
+        resume_content.pack(fill="x", pady=(3,0))
         resume_name = tk.Label(
-            resume_box,
+            resume_content,
             text=resume_record["filename"] if resume_record else "No resume selected",
-            bg="#1B1B1B", fg="#35C759" if resume_record else "#B8B8B8", font=(APP_FONT, 9), anchor="w"
+            bg="#1B1B1B", fg="#35C759" if resume_record else "#B8B8B8",
+            font=(APP_FONT, 9), anchor="w"
         )
-        resume_name.pack(fill="x", pady=(4,6))
-        resume_actions = tk.Frame(resume_box, bg="#1B1B1B")
-        resume_actions.pack(fill="x")
+        resume_name.pack(side="left", fill="x", expand=True, padx=(0,6))
+        resume_actions = tk.Frame(resume_content, bg="#1B1B1B")
+        resume_actions.pack(side="right")
         tk.Button(resume_actions, text="REMOVE", command=remove_worker_resume,
                   bg="#303030", fg="#FFFFFF", activebackground="#505050",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(side="left")
+                  font=(APP_FONT, 9, "bold"), padx=9, pady=3,
+                  cursor="hand2").pack(side="left", padx=(0,4))
         tk.Button(resume_actions, text="BROWSE", command=choose_worker_resume,
                   bg="#303030", fg="#FFFFFF", activebackground="#505050",
                   activeforeground="#FFFFFF", relief="flat", bd=0,
                   highlightthickness=1, highlightbackground="#626262",
-                  font=(APP_FONT, 9, "bold"), padx=12, pady=5,
-                  cursor="hand2").pack(side="right")
+                  font=(APP_FONT, 9, "bold"), padx=9, pady=3,
+                  cursor="hand2").pack(side="left")
 
         def save():
 
