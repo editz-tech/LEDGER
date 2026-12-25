@@ -2853,6 +2853,7 @@ class App(tk.Tk):
             nationality_code=("205" if label=="NATIONALITY" and str(value or "").strip().upper() in ("INDIA","INDIAN") else "")
             widgets["value"].configure(text=shown,fg=value_color)
             if label=="E-VISA EXPIRE DATE" and widgets.get("countdown") is not None:
+                # Countdown colours: green >=30 days, yellow 20-29, red below 20 or expired.
                 expiry=parse_flexible_date(value) if value and value!="—" else None
                 if expiry:
                     days_left=(expiry-date.today()).days
