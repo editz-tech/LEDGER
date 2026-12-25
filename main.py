@@ -1,4 +1,5 @@
 """V-CORE - offline-first Windows desktop application."""
+# Startup safety: UAE nationality lookup helpers are initialized before UI classes.
 from __future__ import annotations
 import os, sys, sqlite3, shutil, hashlib, hmac, secrets, calendar, csv, json, subprocess, platform, base64, io
 from pathlib import Path
