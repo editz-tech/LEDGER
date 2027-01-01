@@ -725,10 +725,7 @@ class App(tk.Tk):
         rows=[item for item in all_rows if has_identity(item)]
         incomplete=len(all_rows)-len(rows)
         win=tk.Toplevel(self);win.title(key+' | WORKER DETAILS');win.geometry('1120x700');win.minsize(820,500);win.configure(bg='#0B0F13');win.transient(self)
-        win.option_add('*Font',(APP_FONT,10))
         style=ttk.Style(win)
-        try:style.theme_use('clam')
-        except tk.TclError:pass
         style.configure('Dash.Treeview',background='#111820',foreground='#E6EDF3',fieldbackground='#111820',borderwidth=0,rowheight=34,font=(APP_FONT,10))
         style.configure('Dash.Treeview.Heading',background='#202A33',foreground='#DCE5EC',relief='flat',font=(APP_FONT,9,'bold'),padding=(10,11))
         style.map('Dash.Treeview',background=[('selected','#24594C')],foreground=[('selected','#FFFFFF')])
