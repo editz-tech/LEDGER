@@ -988,7 +988,7 @@ class App(tk.Tk):
             if field:
                 chosen=category_var.get()
                 if chosen==options[0]:
-                    active_filter_name.configure(text=filter_label)
+                    active_filter_name.configure(text=chosen)
                     active_filter_count.configure(text=f'{len(data):,} WORKERS')
                 else:
                     chosen_name=chosen.rsplit('  |  ',1)[0]
