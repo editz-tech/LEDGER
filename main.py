@@ -661,7 +661,12 @@ class App(tk.Tk):
             ring_action.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
             tk.Label(card,text=label,bg=card_bg,fg="#89939E",
                      font=(APP_FONT,8),anchor="w").pack(fill="x",padx=12,pady=(5,0))
-            number=tk.Label(card,text="0",bg=card_bg,fg="#F0F2F4",
+            count_color={
+                "ACTIVE":"#35D06A",
+                "RUNAWAY":"#FFD43B",
+                "REPLACED / REFUSE":"#FF4545",
+            }.get(key,"#F0F2F4")
+            number=tk.Label(card,text="0",bg=card_bg,fg=count_color,
                             font=(APP_FONT,20,"bold"),anchor="w")
             number.pack(fill="x",padx=12,pady=(0,2))
             tk.Frame(card,bg="#3A3A3A",height=1,bd=0).pack(fill="x",side="bottom",padx=12,pady=(0,4))
