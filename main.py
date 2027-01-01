@@ -641,26 +641,26 @@ class App(tk.Tk):
         for column in range(4):
             self._dashboard_cards_frame.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
         for row_index in range(4):
-            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=82,uniform="dashboard_count_rows")
+            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=96,uniform="dashboard_count_rows")
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
             card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
-                          highlightbackground="#353535",highlightthickness=1,height=82,bd=0)
+                          highlightbackground="#777777",highlightthickness=1,height=96,bd=0)
             card.grid(row=index//4,column=index%4,sticky="nsew",padx=5,pady=5)
             card.grid_propagate(False)
             top=tk.Frame(card,bg=card_bg,bd=0); top.pack(fill="x",padx=15,pady=(7,0))
             icon_tile=tk.Frame(top,bg=icon_bg,width=34,height=34,bd=0)
             icon_tile.pack(side="left"); icon_tile.pack_propagate(False)
-            tk.Label(icon_tile,text=glyph,bg=icon_bg,fg="#B8C2CC",
+            tk.Label(icon_tile,text=glyph,bg=icon_bg,fg="#FFFFFF",
                      font=(APP_FONT,13,"bold")).pack(expand=True)
             ring=tk.Frame(top,bg=card_bg,width=29,height=29,
-                          highlightbackground="#34443F",highlightthickness=1,bd=0)
+                          highlightbackground="#BDBDBD",highlightthickness=1,bd=0)
             ring.pack(side="right",pady=2); ring.pack_propagate(False)
-            ring_action=tk.Label(ring,text='•',bg=card_bg,fg=accent,font=(APP_FONT,12,'bold'),cursor='hand2')
+            ring_action=tk.Label(ring,text='➜',bg=card_bg,fg="#FFFFFF",font=(APP_FONT,11,'bold'),cursor='hand2')
             ring_action.pack(expand=True)
             ring.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
             ring_action.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
-            tk.Label(card,text=label,bg=card_bg,fg="#89939E",
-                     font=(APP_FONT,8),anchor="w").pack(fill="x",padx=12,pady=(5,0))
+            tk.Label(card,text=label,bg=card_bg,fg="#FFFFFF",
+                     font=(APP_FONT,9,"bold"),anchor="w").pack(fill="x",padx=12,pady=(5,0))
             count_color={
                 "TOTAL":"#20BCEB",
                 "ACTIVE":"#35D06A",
@@ -678,7 +678,7 @@ class App(tk.Tk):
         # Dedicated wide Payment Ledger tile: uses the user's supplied icon and
         # opens the existing password-protected payment details page.
         payment=tk.Frame(self._dashboard_cards_frame,bg="#000000",
-                         highlightbackground="#383838",highlightthickness=1,height=76,bd=0,cursor="hand2")
+                         highlightbackground="#777777",highlightthickness=1,height=90,bd=0,cursor="hand2")
         payment.grid(row=3,column=1,columnspan=3,sticky="nsew",padx=7,pady=5)
         payment.grid_propagate(False)
         try:
@@ -698,7 +698,7 @@ class App(tk.Tk):
                  font=(APP_FONT,11,"bold"),anchor="w").pack(anchor="w")
         tk.Label(copy,text="OPEN THE EXISTING PAYMENT DETAILS WORKSPACE",
                  bg="#000000",fg="#B0B0B0",font=(APP_FONT,7),anchor="w").pack(anchor="w",pady=(3,0))
-        action=tk.Label(payment,text="OPEN LEDGER  →",bg="#171717",fg="#FFFFFF",
+        action=tk.Label(payment,text="OPEN LEDGER  →",bg="#FFFFFF",fg="#000000",
                         font=(APP_FONT,8,"bold"),padx=13,pady=7,cursor="hand2")
         action.pack(side="right",padx=12)
         def open_ledger(_event=None):
