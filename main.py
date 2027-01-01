@@ -1267,28 +1267,107 @@ class App(tk.Tk):
 
     def build_payment_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="PAYMENT LEDGER"); self.pages["PAYMENT DETAILS"]=f
+        # PAID BY is an additive field: existing worker/payment data is preserved.
+        paid_by_field = self.c.execute("SELECT id FROM fields WHERE name='PAID BY' COLLATE NOCASE AND archived=0").fetchone()
+        if not paid_by_field:
+            next_position = self.c.execute("SELECT COALESCE(MAX(position),-1)+1 FROM fields").fetchone()[0]
+            self.c.execute("INSERT INTO fields(name,kind,position,standard,visible) VALUES('PAID BY','text',?,0,1)",(next_position,))
+            self.c.commit()
         header=tk.Frame(f,bg=self.colors["bg"]); header.pack(fill="x",pady=(0,8))
         ttk.Label(header,text="PAYMENT LEDGER",style="Title.TLabel").pack(side="left")
         ttk.Button(header,text="BACK TO DASHBOARD",command=lambda:self.show_page("DASHBOARD")).pack(side="right")
-        self.payment_tree=ttk.Treeview(f,columns=("name","badge","company","payment","comp"),show="headings")
-        for key,label,width in (("name","WORKER NAME",240),("badge","BADGE",140),("company","COMPANY",180),("payment","PAYMENT ($)",160),("comp","COMPENSATION ($)",180)):
-            self.payment_tree.heading(key,text=label); self.payment_tree.column(key,width=width,anchor="w")
-        self.payment_tree.pack(fill="both",expand=True,padx=4,pady=8)
+
+        controls=tk.Frame(f,bg=self.colors["bg"]); controls.pack(fill="x",padx=4,pady=(0,8))
+        tk.Label(controls,text="SEARCH",bg="#000000",fg="#FFFFFF",font=(APP_FONT,9,"bold")).pack(side="left",padx=(0,7))
+        self.payment_search_var=tk.StringVar()
+        search_entry=tk.Entry(controls,textvariable=self.payment_search_var,bg="#FFFFFF",fg="#000000",
+                              insertbackground="#000000",font=(APP_FONT,10),relief="solid",bd=1,width=34)
+        search_entry.pack(side="left",ipady=5)
+        self.payment_search_var.trace_add("write",lambda *_:self.refresh_payment_details())
+        ttk.Button(controls,text="REFRESH",command=self.refresh_payment_details).pack(side="left",padx=(8,14))
+
+        tk.Label(controls,text="ALIGNMENT",bg="#000000",fg="#FFFFFF",font=(APP_FONT,9,"bold")).pack(side="left",padx=(0,6))
+        self.payment_alignment_var=tk.StringVar(value="center")
+        for label,value in (("LEFT","w"),("CENTER","center"),("RIGHT","e")):
+            ttk.Radiobutton(controls,text=label,variable=self.payment_alignment_var,value=value).pack(side="left",padx=2)
+        ttk.Button(controls,text="APPLY TO SELECTED",command=self.apply_payment_alignment).pack(side="left",padx=(8,4))
+        ttk.Button(controls,text="APPLY TO ALL",command=lambda:self.apply_payment_alignment(all_rows=True)).pack(side="left",padx=4)
+
+        # Group labels form the two-level PAYMENT RECEIVED / PAID column header.
+        groupbar=tk.Frame(f,bg="#292929",highlightbackground="#555555",highlightthickness=1)
+        groupbar.pack(fill="x",padx=4)
+        for label,width,weight in (("SL",58,0),("BADGE",120,0),("NAME",220,0),("COMPANY",190,0),
+                                   ("PAYMENT RECEIVED",280,1),("PAID",280,1)):
+            cell=tk.Label(groupbar,text=label,bg="#292929",fg="#FFFFFF",font=(APP_FONT,9,"bold"),
+                          anchor="center",pady=7,relief="solid",bd=1)
+            cell.pack(side="left",fill="x",expand=bool(weight),ipadx=2)
+            cell.configure(width=max(8,int(width/8)))
+        columns=("sl","badge","name","company","paid_by","received_amount","agent_name","paid_amount")
+        self.payment_tree=ttk.Treeview(f,columns=columns,show="headings",selectmode="extended")
+        headings=(("sl","SL",58),("badge","BADGE",120),("name","NAME",220),("company","COMPANY",190),
+                  ("paid_by","PAID BY",140),("received_amount","AMOUNT",140),
+                  ("agent_name","AGENT NAME",170),("paid_amount","AMOUNT",140))
+        for key,label,width in headings:
+            self.payment_tree.heading(key,text=label)
+            self.payment_tree.column(key,width=width,minwidth=55,anchor="center",stretch=True)
+        self.payment_tree.pack(fill="both",expand=True,padx=4,pady=(0,8))
+        self.payment_tree.bind("<Configure>",lambda _event:self._autosize_payment_columns())
+        self._payment_column_keys=columns
+        self._payment_default_anchors={key:"center" for key in columns}
         self.refresh_payment_details()
+
+    def _autosize_payment_columns(self):
+        if not hasattr(self,"payment_tree") or not self.payment_tree.winfo_exists(): return
+        tree=self.payment_tree
+        try:
+            font=tkfont.Font(font=self.style.lookup("Treeview","font") or (APP_FONT,10))
+            heading_font=tkfont.Font(font=self.style.lookup("Treeview.Heading","font") or (APP_FONT,10))
+            for key in self._payment_column_keys:
+                values=[str(tree.set(item,key) or "") for item in tree.get_children("")]
+                sample=max([heading_font.measure(str(tree.heading(key,"text") or ""))]+[font.measure(v) for v in values]+[45])
+                tree.column(key,width=min(420,max(65,sample+34)))
+        except (tk.TclError,AttributeError):
+            pass
+
+    def apply_payment_alignment(self,all_rows=False):
+        if not hasattr(self,"payment_tree"): return
+        selected=self.payment_tree.get_children("") if all_rows else self.payment_tree.selection()
+        if not selected:
+            messagebox.showinfo("Select rows","Select one or more payment rows, or choose APPLY TO ALL.",parent=self)
+            return
+        anchor=self.payment_alignment_var.get()
+        for key in self._payment_column_keys:
+            self.payment_tree.column(key,anchor=anchor)
+        # Persist the chosen default for this ledger view.
+        self.c.execute("CREATE TABLE IF NOT EXISTS column_styles (view_name TEXT NOT NULL,column_key TEXT NOT NULL,anchor TEXT NOT NULL DEFAULT 'center',style_json TEXT NOT NULL DEFAULT '{}',PRIMARY KEY(view_name,column_key))")
+        for key in self._payment_column_keys:
+            self.c.execute("INSERT OR REPLACE INTO column_styles(view_name,column_key,anchor,style_json) VALUES('PAYMENT DETAILS',?,?, '{}')",(key,anchor))
+        self.c.commit()
 
     def refresh_payment_details(self):
         if not hasattr(self,"payment_tree"): return
         tree=self.payment_tree; tree.delete(*tree.get_children())
         fields=field_rows(self.c); by={f["name"]:f["id"] for f in fields}
-        for row in self.c.execute("SELECT id FROM workers WHERE archived=0 ORDER BY id"):
+        search=str(getattr(self,"payment_search_var",tk.StringVar()).get() or "").strip().casefold()
+        def dollars(value):
+            value=str(value or "").strip()
+            if not value:return "—"
+            return value if value.startswith("$") else "$"+value
+        rows=self.c.execute("SELECT id FROM workers WHERE archived=0 ORDER BY id").fetchall()
+        for serial,row in enumerate(rows,1):
             wid=row["id"]
-            name=getv(self.c,wid,by.get("NAME",-1)); badge=getv(self.c,wid,by.get("BADGE",-1))
+            badge=getv(self.c,wid,by.get("BADGE",-1))
+            name=getv(self.c,wid,by.get("NAME",-1))
             company=getv(self.c,wid,by.get("COMPANY",-1))
-            payment=getv(self.c,wid,by.get("PAYMENT",-1)).strip(); comp=getv(self.c,wid,by.get("COMP",-1)).strip()
-            def dollars(value):
-                if not value:return "—"
-                return value if value.startswith("$") else "$"+value
-            tree.insert("","end",iid=str(wid),values=(name,badge,company,dollars(payment),dollars(comp)))
+            paid_by=getv(self.c,wid,by.get("PAID BY",-1))
+            received=getv(self.c,wid,by.get("PAYMENT",-1))
+            agent=getv(self.c,wid,by.get("AGENT",-1))
+            paid=getv(self.c,wid,by.get("COMP",-1))
+            values=(str(serial),badge or "—",name or "—",company or "—",paid_by or "—",
+                    dollars(received),agent or "—",dollars(paid))
+            if search and search not in " ".join(values).casefold(): continue
+            tree.insert("","end",iid=str(wid),values=values)
+        self._autosize_payment_columns()
 
     def open_payment_details(self):
         # Password-free access enabled at the user's request.
