@@ -1416,13 +1416,6 @@ class App(tk.Tk):
             self.payment_sheet.align_columns(columns=[2,3,4,6],align="w",redraw=False)
             self.payment_sheet.refresh()
         except Exception:pass
-        self.after_payment_refresh()
-
-    def after_payment_refresh(self):
-        try:
-            self.payment_sheet.set_all_cell_sizes_to_text(redraw=False)
-        except Exception:pass
-
     def open_payment_details(self):
         self.refresh_payment_details()
         self.show_page("PAYMENT DETAILS")
