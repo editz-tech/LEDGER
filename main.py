@@ -11,8 +11,6 @@ from tkcalendar import Calendar as TkCalendar
 
 APP_NAME = "V-CORE"
 APP_FONT = "JetBrains Mono"
-# Bundled payment navigation icon (transparent PNG, derived from the user-provided artwork).
-PAYMENT_ICON_PNG_B64 = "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"
 
 
 def _resource_path(relative_path):
@@ -467,7 +465,7 @@ class App(tk.Tk):
         self.nav_buttons={}
 
         # All navigation controls use matching fixed-size slots.
-        slot_width=104
+        slot_width=112
         slot_height=42
         def make_slot():
             holder=tk.Frame(self.nav,bg="#000000",width=slot_width,height=slot_height)
@@ -490,15 +488,6 @@ class App(tk.Tk):
 
         nav_button("DASHBOARD","DASHBOARD")
         nav_button("CORE","CORE")
-
-        payment_holder=make_slot()
-        self.payment_nav_icon=tk.PhotoImage(data=PAYMENT_ICON_PNG_B64,format="png")
-        payment_widget=tk.Button(
-            payment_holder,text="PAYMENTS",image=self.payment_nav_icon,compound="left",
-            command=self.open_payment_details,**button_style())
-        payment_widget.configure(padx=5)
-        payment_widget.pack(fill="both",expand=True)
-        self.nav_buttons["PAYMENTS"]=payment_widget
 
         agents_holder=make_slot()
         agents=tk.Button(agents_holder,text="AGENTS  ▾",
@@ -523,7 +512,7 @@ class App(tk.Tk):
         active_key={
             "DASHBOARD":"DASHBOARD","CORE":"CORE","ALL":"CORE",
             "RESUME LIBRARY":"MORE","SIX-MONTH COUNTDOWN":"MORE",
-            "ADMIN SETTINGS":"ADMIN","PAYMENT DETAILS":"PAYMENTS",
+            "ADMIN SETTINGS":"ADMIN","PAYMENT DETAILS":"MORE",
         }.get(name)
         if active_key is None:
             active_key="AGENTS"
