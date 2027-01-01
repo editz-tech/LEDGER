@@ -1,6 +1,6 @@
 """V-CORE - offline-first Windows desktop application."""
 from __future__ import annotations
-import os, sys, sqlite3, shutil, hashlib, hmac, secrets, calendar, csv, json, subprocess, platform, base64, io
+import os, sys, sqlite3, shutil, hashlib, hmac, secrets, calendar, csv, json, subprocess, platform, base64, io, webbrowser
 from pathlib import Path
 from datetime import date, datetime
 import tkinter as tk
@@ -690,40 +690,61 @@ class App(tk.Tk):
                 fill="x",side="bottom",padx=10,pady=(0,1))
             self._dashboard_count_labels[key]=number
 
-        # Payment Ledger presentation follows the supplied reference:
-        # a tall bordered panel, glowing blue icon tile, title and blue rule.
+        # Three image-only shortcuts: Mail, Payment and Guest.
+        # Keep the existing narrow right-side panel; no captions or decorative text.
         payment=tk.Frame(content,bg="#000000",highlightbackground="#777777",
-                         highlightthickness=1,bd=0,cursor="hand2")
+                         highlightthickness=1,bd=0)
         payment.grid(row=0,column=1,sticky="nsew",padx=(0,1),pady=1)
-        icon_frame=tk.Frame(payment,bg="#000000",highlightbackground="#168BFF",
-                            highlightthickness=2,width=124,height=124,bd=0,cursor="hand2")
-        icon_frame.place(relx=0.5,rely=0.29,anchor="center")
-        icon_frame.pack_propagate(False)
-        payment_icon=tk.Label(icon_frame,text="▱",bg="#000000",fg="#FFFFFF",
-                              font=(APP_FONT,52,"bold"),cursor="hand2")
-        payment_icon.pack(expand=True,fill="both")
+        payment.grid_columnconfigure(0,weight=1)
+        for r in range(3):
+            payment.grid_rowconfigure(r,weight=1,uniform="dashboard_shortcuts")
+
         try:
-            from PIL import Image, ImageTk, ImageFilter, ImageDraw
+            from PIL import Image, ImageTk
             from payment_ledger_icon import PAYMENT_LEDGER_ICON_B64
-            icon=Image.open(io.BytesIO(base64.b64decode(PAYMENT_LEDGER_ICON_B64))).convert("RGBA")
-            icon.thumbnail((104,104),Image.Resampling.LANCZOS)
-            self.payment_dashboard_icon=ImageTk.PhotoImage(icon)
-            payment_icon.configure(image=self.payment_dashboard_icon,text="")
-        except Exception:
-            pass
-        title=tk.Label(payment,text="PAYMENT\\nLEDGER",bg="#000000",fg="#FFFFFF",
-                       font=(APP_FONT,15,"bold"),justify="center",cursor="hand2")
-        title.place(relx=0.5,rely=0.55,anchor="center")
-        rule=tk.Frame(payment,bg="#168BFF",height=3,bd=0)
-        rule.place(relx=0.14,relwidth=0.72,rely=0.68)
-        subtitle=tk.Label(payment,text="Manage Payment Details",bg="#000000",
-                          fg="#BDBDBD",font=(APP_FONT,8),cursor="hand2")
-        subtitle.place(relx=0.5,rely=0.75,anchor="center")
-        def open_ledger(_event=None):
-            self.open_payment_details()
-        for widget in (payment,icon_frame,payment_icon,title,rule,subtitle):
-            widget.bind("<Button-1>",open_ledger)
+            from mail_icon import MAIL_ICON_B64
+            from guest_icon import GUEST_ICON_B64
+
+            shortcut_specs = (
+                ("MAIL", MAIL_ICON_B64, self.open_mail_compose),
+                ("PAYMENT", PAYMENT_LEDGER_ICON_B64, self.open_payment_details),
+                ("GUEST", GUEST_ICON_B64, self.open_guest_records_placeholder),
+            )
+            self.dashboard_shortcut_images = []
+            self.dashboard_shortcut_tiles = []
+            for row, (name, encoded, command) in enumerate(shortcut_specs):
+                tile=tk.Frame(payment,bg="#000000",highlightbackground="#168BFF",
+                              highlightthickness=2,width=104,height=104,bd=0,cursor="hand2")
+                tile.grid(row=row,column=0,padx=8,pady=7,sticky="n")
+                tile.grid_propagate(False)
+                icon=Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGBA")
+                icon.thumbnail((88,88),Image.Resampling.LANCZOS)
+                photo=ImageTk.PhotoImage(icon)
+                self.dashboard_shortcut_images.append(photo)
+                image_label=tk.Label(tile,image=photo,bg="#000000",bd=0,cursor="hand2")
+                image_label.pack(expand=True,fill="both",padx=5,pady=5)
+                for widget in (tile,image_label):
+                    widget.bind("<Button-1>",lambda event,action=command:action())
+                self.dashboard_shortcut_tiles.append(tile)
+        except Exception as exc:
+            # Keep the dashboard usable if an optional bundled image cannot load.
+            fallback_specs = (
+                ("✉", self.open_mail_compose),
+                ("$", self.open_payment_details),
+                ("●", self.open_guest_records_placeholder),
+            )
+            for row,(glyph,command) in enumerate(fallback_specs):
+                tile=tk.Frame(payment,bg="#000000",highlightbackground="#168BFF",
+                              highlightthickness=2,width=104,height=104,bd=0,cursor="hand2")
+                tile.grid(row=row,column=0,padx=8,pady=7,sticky="n")
+                tile.grid_propagate(False)
+                label=tk.Label(tile,text=glyph,bg="#000000",fg="#FFFFFF",
+                               font=(APP_FONT,38,"bold"),cursor="hand2")
+                label.pack(expand=True,fill="both")
+                for widget in (tile,label):
+                    widget.bind("<Button-1>",lambda event,action=command:action())
         self.refresh_dashboard()
+
 
     def _dashboard_worker_data(self):
         fields=field_rows(self.c)
@@ -1223,6 +1244,27 @@ class App(tk.Tk):
             if sheet is not None:
                 sheet.refresh()
         self.show_page("CORE")
+
+    def open_mail_compose(self):
+        """Open the user's default mail application with a blank message."""
+        try:
+            webbrowser.open("mailto:")
+        except Exception as exc:
+            messagebox.showerror("Mail", f"Unable to open the default mail application.\\n{exc}")
+
+    def open_guest_records_placeholder(self):
+        """Guest records are intentionally left unconfigured until the user supplies fields."""
+        window=tk.Toplevel(self.root)
+        window.title("GUEST RECORDS")
+        window.configure(bg="#000000")
+        window.geometry("520x240")
+        window.transient(self.root)
+        window.grab_set()
+        tk.Label(window,text="GUEST RECORDS",bg="#000000",fg="#FFFFFF",
+                 font=(APP_FONT,16,"bold")).pack(pady=(38,12))
+        tk.Label(window,text="Guest record fields will be configured when provided.",
+                 bg="#000000",fg="#BDBDBD",font=(APP_FONT,9)).pack(pady=8)
+        ttk.Button(window,text="CLOSE",command=window.destroy).pack(pady=18)
 
     def build_payment_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="PAYMENT LEDGER"); self.pages["PAYMENT DETAILS"]=f
