@@ -1,4 +1,5 @@
 name: Build Windows Portable App
+# Personal-use distribution: build unsigned portable Windows ZIP; no certificate required.
 
 on:
   workflow_dispatch:
