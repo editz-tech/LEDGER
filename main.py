@@ -398,13 +398,27 @@ class App(tk.Tk):
             if item is None:
                 tk.Frame(panel, bg="#454545", height=1).pack(fill="x", padx=8, pady=5)
                 continue
-            label, command = item
-            row = tk.Label(panel, text=label, anchor="w", justify="left",
-                           bg="#202020", fg="#F4F4F4", padx=14, pady=7,
-                           font=font, cursor="hand2", bd=0)
+            label, command = item[0], item[1]
+            detail = item[2] if len(item) > 2 else ""
+            row = tk.Frame(panel, bg="#202020", cursor="hand2")
             row.pack(fill="x")
-            row.bind("<Enter>", lambda e, w=row: w.configure(bg="#3A3A3A"))
-            row.bind("<Leave>", lambda e, w=row: w.configure(bg="#202020"))
+            name_label = tk.Label(row, text=label, anchor="w", justify="left",
+                                  bg="#202020", fg="#F4F4F4", padx=12, pady=7,
+                                  font=font, cursor="hand2", bd=0)
+            name_label.pack(side="left", fill="x", expand=True)
+            if detail:
+                tk.Label(row, text=detail, anchor="e", bg="#202020", fg="#A9DCCB",
+                         padx=12, pady=7, font=("Segoe UI", 9, "bold"),
+                         cursor="hand2", bd=0).pack(side="right")
+            def hover(color, target=row):
+                target.configure(bg=color)
+                for child in target.winfo_children():
+                    child.configure(bg=color)
+            row.bind("<Enter>", lambda e, w=row: hover("#343434", w))
+            row.bind("<Leave>", lambda e, w=row: hover("#202020", w))
+            for child in row.winfo_children():
+                child.bind("<Enter>", lambda e, w=row: hover("#343434", w))
+                child.bind("<Leave>", lambda e, w=row: hover("#202020", w))
             def invoke(callback=command):
                 try:
                     popup.grab_release()
@@ -416,6 +430,8 @@ class App(tk.Tk):
                     pass
                 callback()
             row.bind("<ButtonRelease-1>", lambda e, fn=invoke: fn())
+            for child in row.winfo_children():
+                child.bind("<ButtonRelease-1>", lambda e, fn=invoke: fn())
         popup.bind("<Escape>", lambda e: popup.destroy())
         popup.bind("<Button-1>", lambda e: popup.destroy()
                    if e.widget is popup or e.widget is outer or e.widget is panel else None, add="+")
@@ -754,8 +770,26 @@ class App(tk.Tk):
             options=['ALL CATEGORIES' if key=='CATEGORY' else ('ALL NATIONALITIES' if key=='NATIONALITY' else 'ALL COMPANIES')]
             options += [f'{value}  |  {number} WORKERS' for value,number in sorted(counts_by.items(),key=lambda pair:pair[0].casefold())]
             category_var.set(options[0])
-            chooser=ttk.Combobox(toolsbar,textvariable=category_var,state='readonly',width=34,values=options,style='Dash.TCombobox')
-            chooser.pack(side='right',padx=(8,14),pady=7)
+            chooser=tk.Button(toolsbar,text=options[0],anchor='w',command=lambda:None,
+                              bg='#101010',fg='#F5F7FA',activebackground='#202020',
+                              activeforeground='#FFFFFF',relief='solid',bd=1,
+                              highlightthickness=1,highlightbackground='#3B4248',
+                              font=(APP_FONT,9,'bold'),padx=10,pady=6,cursor='hand2')
+            chooser.pack(side='right',padx=(8,14),pady=7,fill='x')
+            def open_category_options():
+                menu_items=[]
+                for option in options:
+                    if option==options[0]:
+                        menu_items.append((option,lambda value=option:select_category(value),""))
+                    else:
+                        name,number=option.rsplit('  |  ',1)
+                        menu_items.append((name,lambda value=option:select_category(value),number))
+                self.show_popup_menu(menu_items,chooser.winfo_rootx(),chooser.winfo_rooty()+chooser.winfo_height()+3)
+            def select_category(value):
+                category_var.set(value)
+                chooser.configure(text=value.rsplit('  |  ',1)[0])
+                populate()
+            chooser.configure(command=open_category_options)
             tk.Label(toolsbar,text='CATEGORY FILTER' if key=='CATEGORY' else 'FILTER',bg='#080808',fg='#E4E8EC',font=(APP_FONT,8,'bold')).pack(side='right')
         else:field=None;counts_by={};chooser=None
         content=tk.Frame(outer,bg='#000000',highlightbackground='#3A3A3A',highlightthickness=1);content.pack(fill='both',expand=True)
