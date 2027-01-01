@@ -701,6 +701,7 @@ class App(tk.Tk):
 
         try:
             from PIL import Image, ImageTk
+            # Matching icon artwork is generated locally; only these three shortcuts use it.
             from dashboard_icon_art import (
                 PAYMENT_LEDGER_ICON_B64, MAIL_ICON_B64, GUEST_ICON_B64
             )
