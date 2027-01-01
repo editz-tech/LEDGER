@@ -621,10 +621,12 @@ class App(tk.Tk):
             icon=Image.open(io.BytesIO(base64.b64decode(PAYMENT_LEDGER_ICON_B64))).convert("RGB")
             icon.thumbnail((82,82),Image.Resampling.LANCZOS)
             self.payment_dashboard_icon=ImageTk.PhotoImage(icon)
-            tk.Label(payment,image=self.payment_dashboard_icon,bg="#111820",bd=0).pack(side="left",padx=(15,18),pady=8)
+            payment_icon=tk.Label(payment,image=self.payment_dashboard_icon,bg="#111820",bd=0,cursor="hand2")
+            payment_icon.pack(side="left",padx=(15,18),pady=8)
         except Exception:
-            tk.Label(payment,text="↔ $",bg="#111820",fg="#D7E2EA",
-                     font=(APP_FONT,22,"bold")).pack(side="left",padx=22)
+            payment_icon=tk.Label(payment,text="↔ $",bg="#111820",fg="#D7E2EA",
+                                  font=(APP_FONT,22,"bold"),cursor="hand2")
+            payment_icon.pack(side="left",padx=22)
         copy=tk.Frame(payment,bg="#111820"); copy.pack(side="left",fill="both",expand=True,pady=15)
         tk.Label(copy,text="PAYMENT LEDGER",bg="#111820",fg="#F0F2F4",
                  font=(APP_FONT,12,"bold"),anchor="w").pack(anchor="w")
@@ -635,7 +637,7 @@ class App(tk.Tk):
         action.pack(side="right",padx=18)
         def open_ledger(_event=None):
             self.open_payment_details()
-        for widget in (payment,copy,action):
+        for widget in (payment,payment_icon,copy,action):
             widget.bind("<Button-1>",open_ledger)
         for widget in copy.winfo_children():
             widget.bind("<Button-1>",open_ledger)
