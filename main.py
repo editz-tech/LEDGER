@@ -835,7 +835,7 @@ class App(tk.Tk):
             field={'CATEGORY':'CATEGORY','NATIONALITY':'NATIONALITY','COMPANY DETAILS':'COMPANY NAME'}[key]
             counts_by={}
             for item in rows:
-                value=str(item['values'].get(field,'') or '').strip()
+                value=str(item['values'].get(field,'') or '').strip().upper()
                 if is_countable_value(value):counts_by[value]=counts_by.get(value,0)+1
             options=['ALL CATEGORIES' if key=='CATEGORY' else ('ALL NATIONALITIES' if key=='NATIONALITY' else 'ALL COMPANIES')]
             options += [f'{value}  |  {number} WORKERS' for value,number in sorted(counts_by.items(),key=lambda pair:pair[0].casefold())]
@@ -1066,7 +1066,7 @@ class App(tk.Tk):
             if field:
                 counts_by={}
                 for item in rows:
-                    value=str(item['values'].get(field,'') or '').strip()
+                    value=str(item['values'].get(field,'') or '').strip().upper()
                     if is_countable_value(value):counts_by[value]=counts_by.get(value,0)+1
                 options[:]=[
                     'ALL CATEGORIES' if key=='CATEGORY' else
