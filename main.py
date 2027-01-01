@@ -630,7 +630,7 @@ class App(tk.Tk):
         copy=tk.Frame(payment,bg="#111820"); copy.pack(side="left",fill="both",expand=True,pady=15)
         tk.Label(copy,text="PAYMENT LEDGER",bg="#111820",fg="#F0F2F4",
                  font=(APP_FONT,12,"bold"),anchor="w").pack(anchor="w")
-        tk.Label(copy,text="RECEIVED  •  PAID  •  PENDING  •  PAYMENT HISTORY",
+        tk.Label(copy,text="OPEN THE EXISTING PAYMENT DETAILS WORKSPACE",
                  bg="#111820",fg="#91A0AD",font=(APP_FONT,8),anchor="w").pack(anchor="w",pady=(7,0))
         action=tk.Label(payment,text="OPEN LEDGER  →",bg="#1B252D",fg="#DCE6ED",
                         font=(APP_FONT,9,"bold"),padx=16,pady=10,cursor="hand2")
