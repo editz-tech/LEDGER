@@ -626,7 +626,7 @@ class App(tk.Tk):
         f.configure(padding=(10,10))
         # Twelve worker KPI cards remain separate from the dedicated Payment Ledger.
         self._dashboard_cards_frame=tk.Frame(f,bg="#000000")
-        self._dashboard_cards_frame.pack(fill="both",expand=True,anchor="n")
+        self._dashboard_cards_frame.pack(fill="x",expand=False,anchor="n")
         self._dashboard_count_labels={}
         self._dashboard_card_specs=(
             ("TOTAL","TOTAL","Σ"),("ACTIVE","ACTIVE","✓"),
@@ -641,8 +641,7 @@ class App(tk.Tk):
         for column in range(4):
             self._dashboard_cards_frame.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
         for row_index in range(4):
-            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=88,uniform="dashboard_count_rows")
-        self._dashboard_cards_frame.grid_rowconfigure(4,weight=0,minsize=70)
+            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=82,uniform="dashboard_count_rows")
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
             card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
                           highlightbackground="#353535",highlightthickness=1,height=82,bd=0)
@@ -673,8 +672,8 @@ class App(tk.Tk):
         # Dedicated wide Payment Ledger tile: uses the user's supplied icon and
         # opens the existing password-protected payment details page.
         payment=tk.Frame(self._dashboard_cards_frame,bg="#000000",
-                         highlightbackground="#383838",highlightthickness=1,height=68,bd=0,cursor="hand2")
-        payment.grid(row=4,column=0,columnspan=4,sticky="nsew",padx=7,pady=(5,7))
+                         highlightbackground="#383838",highlightthickness=1,height=76,bd=0,cursor="hand2")
+        payment.grid(row=3,column=1,columnspan=3,sticky="nsew",padx=7,pady=5)
         payment.grid_propagate(False)
         try:
             from PIL import Image, ImageTk
@@ -866,6 +865,7 @@ class App(tk.Tk):
         content=tk.Frame(outer,bg='#000000',highlightbackground='#3A3A3A',highlightthickness=1);content.pack(fill='both',expand=True)
         columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         if key=='CATEGORY':columns=('sl','badge','name','nationality','category');titles=('SL','BADGE','NAME','NATIONALITY','CATEGORY')
+        elif key=='NATIONALITY':columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
         elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
         elif key in ('NATIONALITY','COMPANY DETAILS'):columns=('sl','badge','name');titles=('SL','BADGE','NAME')
@@ -876,7 +876,7 @@ class App(tk.Tk):
         # Use the full available table width instead of leaving unused space on the right.
         # Column proportions keep identifiers compact and give worker names the most room.
         column_weights={
-            'sl':0.08,'badge':0.20,'name':0.42,'nationality':0.30,
+            'sl':0.08,'badge':0.20,'name':0.38,'nationality':0.30,
             'passport':0.30,'arrival_date':0.16,'arrival_time':0.15,
             'airport':0.22,'terminal':0.13,'milestone':0.20,'category':0.22,
         }
@@ -1021,15 +1021,17 @@ class App(tk.Tk):
                 elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):data.append([index,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY','')])
                 elif key=='6 MONTH PERIOD':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')])
                 elif key=='CATEGORY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('CATEGORY','')])
-                elif key=='NATIONALITY':data.append([index,v.get('BADGE',''),v.get('NAME','')])
+                elif key=='NATIONALITY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
                 elif key=='COMPANY DETAILS':data.append([index,v.get('BADGE',''),v.get('NAME','')])
                 else:data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
             current_data=data
+            xxx_row_indices=[r for r,item in enumerate(selected) if self._dashboard_is_replaced_refuse(item)]
             vertical_modes.clear()
             vertical_modes.update({(r,c):'middle' for r in range(len(data)) for c in range(len(columns))})
             header_vertical_modes.clear();header_vertical_modes.update({c:'middle' for c in range(len(columns))})
             # Filtering must preserve the full-width column geometry; only row positions/data change.
             sheet.set_sheet_data(data,redraw=True,reset_row_positions=True,reset_col_positions=False)
+            if xxx_row_indices:sheet.highlight_rows(xxx_row_indices,bg="#000000",fg="#FFD84D",redraw=False)
             resize_worker_table()
             try:
                 sheet.align_columns(columns=[c for c,col in enumerate(columns) if col!='name'],align='center',redraw=False)
@@ -3634,7 +3636,7 @@ class App(tk.Tk):
                 if value:
                     key_counts[key_name][value]=key_counts[key_name].get(value,0)+1
                     key_ids.setdefault(candidate,set()).add((key_name,value))
-        data=[]; row_ids=[]
+        data=[]; row_ids=[]; xxx_row_indices=[]
         for wid in all_ids:
             values_by_name={field["name"]:getv(self.c,wid,field["id"]) for field in fields}
             # Skip rows only when every saved field is empty. Do not remove
@@ -3648,6 +3650,8 @@ class App(tk.Tk):
             for key,label,field_name,width in columns[1:]:
                 vals.append(str(values_by_name.get(field_name,"") or "") if field_name else "")
             data.append(vals);row_ids.append(wid)
+            if any(str(value or "").strip().casefold()=="xxx" for value in values_by_name.values()):
+                xxx_row_indices.append(len(data)-1)
         self.ledger_row_ids[name]=row_ids
         saved_headers=self.c.execute("SELECT value FROM settings WHERE key=?",
                                       ("column_headers:"+str(name),)).fetchone()
@@ -3702,6 +3706,8 @@ class App(tk.Tk):
                                       bg=style.get("fill"),fg=style.get("foreground"),redraw=False)
             if style.get("align"):
                 sheet.align_cells(cells=[(row_ids.index(wid),key_to_idx[col])],align=style["align"],redraw=False)
+        for ridx in xxx_row_indices:
+            sheet.highlight_rows([ridx],bg="#000000",fg="#FFD84D",redraw=False)
         self._apply_header_fonts(name)
         self._draw_header_workspace(name)
         sheet.refresh()
