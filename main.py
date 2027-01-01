@@ -630,22 +630,22 @@ class App(tk.Tk):
         self._dashboard_count_labels={}
         self._dashboard_card_specs=(
             ("TOTAL","TOTAL","Σ"),("ACTIVE","ACTIVE","✓"),
-            ("RUNAWAY","RUNAWAY","!"),("CANCELLED","CANCELLED","×"),
+            ("RUNAWAY","RUNAWAY","!"),("REPLACED / REFUSE","REPLACED / REFUSE","R"),
             ("TICKET NOTIFICATION","TICKET NOTIFICATION","✉"),("CATEGORY","CATEGORY","▦"),
             ("NATIONALITY","NATIONALITY","◎"),("COMPANY DETAILS","COMPANY DETAILS","▤"),
             ("WAITING FOR MOL","WAITING FOR MOL","M"),("WAITING FOR E-VISA","WAITING FOR E-VISA","V"),
             ("IMMIGRATION PENDING","IMMIGRATION PENDING","I"),("6 MONTH PERIOD","6 MONTH PERIOD","6"),
-            ("REPLACED / REFUSE","REPLACED / REFUSE","R"),
+            ("CANCELLED","CANCELLED","×"),
         )
         card_bg="#000000"; icon_bg="#151515"; accent="#58B99A"
         for column in range(4):
             self._dashboard_cards_frame.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
         for row_index in range(4):
-            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=104,uniform="dashboard_count_rows")
-        self._dashboard_cards_frame.grid_rowconfigure(4,weight=0,minsize=82)
+            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=88,uniform="dashboard_count_rows")
+        self._dashboard_cards_frame.grid_rowconfigure(4,weight=0,minsize=70)
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
             card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
-                          highlightbackground="#353535",highlightthickness=1,height=98,bd=0)
+                          highlightbackground="#353535",highlightthickness=1,height=82,bd=0)
             card.grid(row=index//4,column=index%4,sticky="nsew",padx=5,pady=5)
             card.grid_propagate(False)
             top=tk.Frame(card,bg=card_bg,bd=0); top.pack(fill="x",padx=15,pady=(7,0))
@@ -673,28 +673,28 @@ class App(tk.Tk):
         # Dedicated wide Payment Ledger tile: uses the user's supplied icon and
         # opens the existing password-protected payment details page.
         payment=tk.Frame(self._dashboard_cards_frame,bg="#000000",
-                         highlightbackground="#383838",highlightthickness=1,height=78,bd=0,cursor="hand2")
+                         highlightbackground="#383838",highlightthickness=1,height=68,bd=0,cursor="hand2")
         payment.grid(row=4,column=0,columnspan=4,sticky="nsew",padx=7,pady=(5,7))
         payment.grid_propagate(False)
         try:
             from PIL import Image, ImageTk
             from payment_ledger_icon import PAYMENT_LEDGER_ICON_B64
             icon=Image.open(io.BytesIO(base64.b64decode(PAYMENT_LEDGER_ICON_B64))).convert("RGB")
-            icon.thumbnail((62,62),Image.Resampling.LANCZOS)
+            icon.thumbnail((50,50),Image.Resampling.LANCZOS)
             self.payment_dashboard_icon=ImageTk.PhotoImage(icon)
             payment_icon=tk.Label(payment,image=self.payment_dashboard_icon,bg="#000000",bd=0,cursor="hand2")
-            payment_icon.pack(side="left",padx=(12,14),pady=5)
+            payment_icon.pack(side="left",padx=(12,14),pady=3)
         except Exception:
             payment_icon=tk.Label(payment,text="↔ $",bg="#111820",fg="#D7E2EA",
                                   font=(APP_FONT,22,"bold"),cursor="hand2")
             payment_icon.pack(side="left",padx=22)
         copy=tk.Frame(payment,bg="#000000"); copy.pack(side="left",fill="both",expand=True,pady=8)
         tk.Label(copy,text="PAYMENT LEDGER",bg="#000000",fg="#F0F2F4",
-                 font=(APP_FONT,12,"bold"),anchor="w").pack(anchor="w")
+                 font=(APP_FONT,11,"bold"),anchor="w").pack(anchor="w")
         tk.Label(copy,text="OPEN THE EXISTING PAYMENT DETAILS WORKSPACE",
-                 bg="#000000",fg="#B0B0B0",font=(APP_FONT,8),anchor="w").pack(anchor="w",pady=(7,0))
+                 bg="#000000",fg="#B0B0B0",font=(APP_FONT,7),anchor="w").pack(anchor="w",pady=(3,0))
         action=tk.Label(payment,text="OPEN LEDGER  →",bg="#171717",fg="#FFFFFF",
-                        font=(APP_FONT,9,"bold"),padx=16,pady=10,cursor="hand2")
+                        font=(APP_FONT,8,"bold"),padx=13,pady=7,cursor="hand2")
         action.pack(side="right",padx=12)
         def open_ledger(_event=None):
             self.open_payment_details()
