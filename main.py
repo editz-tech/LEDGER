@@ -598,7 +598,10 @@ class App(tk.Tk):
             ring=tk.Frame(top,bg=card_bg,width=29,height=29,
                           highlightbackground="#34443F",highlightthickness=1,bd=0)
             ring.pack(side="right",pady=2); ring.pack_propagate(False)
-            tk.Label(ring,text="•",bg=card_bg,fg=accent,font=(APP_FONT,12,"bold")).pack(expand=True)
+            ring_action=tk.Label(ring,text='•',bg=card_bg,fg=accent,font=(APP_FONT,12,'bold'),cursor='hand2')
+            ring_action.pack(expand=True)
+            ring.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
+            ring_action.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
             tk.Label(card,text=label,bg=card_bg,fg="#89939E",
                      font=(APP_FONT,8),anchor="w").pack(fill="x",padx=12,pady=(5,0))
             number=tk.Label(card,text="0",bg=card_bg,fg="#F0F2F4",
@@ -681,6 +684,91 @@ class App(tk.Tk):
             result.append({"id":wid,"values":values,"all_values":all_values})
         return result
 
+    def _dashboard_ticket_arrival(self,item):
+        values={str(k).strip().upper():str(v or '').strip() for k,v in item.get('all_values',{}).items()}
+        raw_date=values.get('TICKET DATE') or values.get('ARRIVAL DATE') or values.get('FLIGHT DATE')
+        raw_time=values.get('TICKET TIME') or values.get('ARRIVAL TIME') or values.get('FLIGHT TIME') or ''
+        if not raw_date:return None
+        parsed=None
+        for fmt in ('%Y-%m-%d','%d/%m/%Y','%d-%m-%Y','%d.%m.%Y','%d %b %Y','%d-%b-%Y','%d %B %Y'):
+            try:parsed=datetime.strptime(raw_date,fmt).date();break
+            except ValueError:pass
+        if parsed is None:
+            try:parsed=datetime.fromisoformat(raw_date).date()
+            except (ValueError,TypeError):return None
+        clock=None
+        for fmt in ('%H:%M','%H:%M:%S','%I:%M %p','%I:%M%p','%I %p'):
+            try:clock=datetime.strptime(raw_time,fmt).time();break
+            except ValueError:pass
+        return datetime.combine(parsed,clock or datetime.min.time())
+
+    def _dashboard_card_rows(self,key,rows):
+        norm=lambda v:str(v or '').strip().casefold()
+        status=lambda x:norm(x['values'].get('WORKER STATUS'))
+        if key=='TOTAL':return list(rows)
+        if key=='ACTIVE':return [x for x in rows if status(x)=='active']
+        if key=='RUNAWAY':return [x for x in rows if 'runaway' in status(x)]
+        if key=='CANCELLED':return [x for x in rows if 'cancelled' in status(x) or 'canceled' in status(x)]
+        if key=='TICKET NOTIFICATION':return [x for x in rows if self._dashboard_ticket_arrival(x)]
+        if key=='WAITING FOR MOL':return [x for x in rows if any(t in norm(x['values'].get('MOL SIGNED DATE')) for t in ('wait','pending')) or ('wait' in status(x) and 'mol' in status(x))]
+        if key=='WAITING FOR E-VISA':return [x for x in rows if any(t in norm(x['values'].get('E-VISA STATUS')) for t in ('wait','pending','process')) or ('wait' in status(x) and 'visa' in status(x))]
+        if key=='IMMIGRATION PENDING':return [x for x in rows if any(t in norm(x['values'].get('IMMIGRATION STATUS')) for t in ('pending','wait','process'))]
+        if key=='6 MONTH PERIOD':return [x for x in rows if x['values'].get('6 MONTH MILE STONE')]
+        return list(rows)
+
+    def open_dashboard_card(self,key):
+        rows=self._dashboard_card_rows(key,self._dashboard_worker_data())
+        win=tk.Toplevel(self);win.title(key+' DETAILS');win.geometry('1040x620');win.minsize(760,420);win.configure(bg='#0B0D10');win.transient(self)
+        head=tk.Frame(win,bg='#111820',padx=18,pady=13);head.pack(fill='x')
+        tk.Label(head,text=key,bg='#111820',fg='#F0F2F4',font=(APP_FONT,13,'bold')).pack(side='left')
+        count=tk.Label(head,text=f'{len(rows):,} WORKERS',bg='#111820',fg='#58B99A',font=(APP_FONT,10,'bold'));count.pack(side='right')
+        body=tk.Frame(win,bg='#0B0D10',padx=12,pady=12);body.pack(fill='both',expand=True)
+        columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
+        if key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
+        elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
+        elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
+        holder=tk.Frame(body,bg='#0B0D10');holder.pack(fill='both',expand=True)
+        tree=ttk.Treeview(holder,columns=columns,show='headings')
+        widths={'sl':55,'badge':120,'name':220,'nationality':150,'passport':160,'arrival_date':130,'arrival_time':120,'airport':180,'terminal':120,'milestone':150}
+        for col,title in zip(columns,titles):tree.heading(col,text=title);tree.column(col,width=widths.get(col,140),minwidth=55,anchor='w')
+        y=ttk.Scrollbar(holder,orient='vertical',command=tree.yview);x=ttk.Scrollbar(holder,orient='horizontal',command=tree.xview);tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
+        tree.grid(row=0,column=0,sticky='nsew');y.grid(row=0,column=1,sticky='ns');x.grid(row=1,column=0,sticky='ew');holder.grid_rowconfigure(0,weight=1);holder.grid_columnconfigure(0,weight=1)
+        tree.tag_configure('green',foreground='#55D6A4');tree.tag_configure('red',foreground='#FF626C');tree.tag_configure('urgent',foreground='#FFFFFF',background='#7B252D')
+        def raw(item,*keys):
+            d={str(k).strip().upper():str(v or '').strip() for k,v in item.get('all_values',{}).items()}
+            for k in keys:
+                if d.get(k.upper()):return d[k.upper()]
+            return ''
+        def populate(selected):
+            tree.delete(*tree.get_children())
+            for sl,item in enumerate(selected,1):
+                v=item['values']
+                if key=='TICKET NOTIFICATION':
+                    arrival=self._dashboard_ticket_arrival(item)
+                    if not arrival:continue
+                    hours=(arrival-datetime.now()).total_seconds()/3600
+                    tag='green' if hours>48 else ('red' if hours>24 else 'urgent')
+                    vals=(sl,v.get('NAME',''),arrival.strftime('%d-%m-%Y'),raw(item,'TICKET TIME','ARRIVAL TIME'),raw(item,'AIRPORT'),raw(item,'TERMINAL'))
+                    tree.insert('','end',values=vals,tags=(tag,))
+                elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):tree.insert('','end',values=(sl,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY','')))
+                elif key=='6 MONTH PERIOD':tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')))
+                else:tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')))
+            count.configure(text=f'{len(selected):,} WORKERS')
+        if key in ('CATEGORY','NATIONALITY','COMPANY DETAILS'):
+            field={'CATEGORY':'CATEGORY','NATIONALITY':'NATIONALITY','COMPANY DETAILS':'COMPANY NAME'}[key];opts={}
+            for item in rows:
+                name=item['values'].get(field,'').strip()
+                if name:opts[name]=opts.get(name,0)+1
+            bar=tk.Frame(body,bg='#111820',padx=10,pady=8);bar.pack(fill='x',pady=(0,10))
+            tk.Label(bar,text='SELECT '+field,bg='#111820',fg='#AAB6C1',font=(APP_FONT,8,'bold')).pack(side='left',padx=(0,12))
+            var=tk.StringVar(value='ALL');combo=ttk.Combobox(bar,textvariable=var,state='readonly',width=34,values=['ALL']+[f'{n}  ({c})' for n,c in sorted(opts.items(),key=lambda z:z[0].casefold())]);combo.pack(side='left')
+            tk.Label(bar,text=f'{len(opts)} OPTIONS',bg='#111820',fg='#58B99A',font=(APP_FONT,8,'bold')).pack(side='left',padx=14)
+            def choose(_event=None):
+                chosen=var.get();name=chosen.rsplit('  (',1)[0]
+                populate(rows if chosen=='ALL' else [item for item in rows if item['values'].get(field,'').strip()==name])
+            combo.bind('<<ComboboxSelected>>',choose)
+        populate(rows);ttk.Button(win,text='CLOSE',command=win.destroy).pack(anchor='e',padx=14,pady=(0,12))
+
     def refresh_dashboard(self):
         if not hasattr(self,"_dashboard_count_labels"):return
         rows=self._dashboard_worker_data()
@@ -694,7 +782,7 @@ class App(tk.Tk):
             "ACTIVE":sum(1 for item in rows if norm(item["values"].get("WORKER STATUS"))=="active"),
             "RUNAWAY":sum(1 for item in rows if has_status(item,"runaway")),
             "CANCELLED":sum(1 for item in rows if has_status(item,"cancelled","canceled")),
-            "TICKET NOTIFICATION":sum(1 for item in rows if present(item,"TICKET DETAILS")),
+            "TICKET NOTIFICATION":sum(1 for item in rows if self._dashboard_ticket_arrival(item) is not None),
             "CATEGORY":sum(1 for item in rows if present(item,"CATEGORY")),
             "NATIONALITY":sum(1 for item in rows if present(item,"NATIONALITY")),
             "COMPANY DETAILS":sum(1 for item in rows if present(item,"COMPANY NAME")),
