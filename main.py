@@ -673,7 +673,7 @@ class App(tk.Tk):
                      font=(APP_FONT,8,"bold"),anchor="w").pack(fill="x",padx=10,pady=(4,0))
             count_color={
                 "TOTAL":"#20BCEB","ACTIVE":"#35D06A",
-                "RUNAWAY":"#FFD43B","REPLACED / REFUSE":"#FF4545",
+                "RUNAWAY":"#FFD43B","REPLACED / CANCELLED / REJECTED / REFUSE":"#FF4545",
             }.get(key,"#F0F2F4")
             number=tk.Label(card,text="0",bg=card_bg,fg=count_color,
                             font=(APP_FONT,18,"bold"),anchor="w")
