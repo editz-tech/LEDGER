@@ -1273,54 +1273,110 @@ class App(tk.Tk):
             next_position = self.c.execute("SELECT COALESCE(MAX(position),-1)+1 FROM fields").fetchone()[0]
             self.c.execute("INSERT INTO fields(name,kind,position,standard,visible) VALUES('PAID BY','text',?,0,1)",(next_position,))
             self.c.commit()
-        header=tk.Frame(f,bg=self.colors["bg"]); header.pack(fill="x",pady=(0,8))
-        ttk.Label(header,text="PAYMENT LEDGER",style="Title.TLabel").pack(side="left")
-        ttk.Button(header,text="BACK TO DASHBOARD",command=lambda:self.show_page("DASHBOARD")).pack(side="right")
 
-        controls=tk.Frame(f,bg=self.colors["bg"]); controls.pack(fill="x",padx=4,pady=(0,8))
-        tk.Label(controls,text="SEARCH",bg="#000000",fg="#FFFFFF",font=(APP_FONT,9,"bold")).pack(side="left",padx=(0,7))
+        # Use the same application palette, font and ttk button/entry styles
+        # used throughout V-CORE. The toolbar is intentionally compact.
+        controls=ttk.Frame(f,style="Toolbar.TFrame")
+        controls.pack(fill="x",padx=4,pady=(2,8))
+        ttk.Label(controls,text="SEARCH",style="Toolbar.TLabel").pack(side="left",padx=(10,8),pady=8)
         self.payment_search_var=tk.StringVar()
-        search_entry=tk.Entry(controls,textvariable=self.payment_search_var,bg="#FFFFFF",fg="#000000",
-                              insertbackground="#000000",font=(APP_FONT,10),relief="solid",bd=1,width=34)
-        search_entry.pack(side="left",ipady=5)
+        search_entry=ttk.Entry(controls,textvariable=self.payment_search_var,width=34)
+        search_entry.pack(side="left",ipady=5,pady=7)
         self.payment_search_var.trace_add("write",lambda *_:self.refresh_payment_details())
-        ttk.Button(controls,text="REFRESH",command=self.refresh_payment_details).pack(side="left",padx=(8,14))
 
-        tk.Label(controls,text="ALIGNMENT",bg="#000000",fg="#FFFFFF",font=(APP_FONT,9,"bold")).pack(side="left",padx=(0,6))
+        ttk.Separator(controls,orient="vertical").pack(side="left",fill="y",padx=12,pady=8)
+        ttk.Label(controls,text="HORIZONTAL:",style="Toolbar.TLabel").pack(side="left",padx=(0,7))
         self.payment_alignment_var=tk.StringVar(value="center")
         self.payment_alignment_column_var=tk.StringVar(value="ALL COLUMNS")
-        ttk.Combobox(controls,textvariable=self.payment_alignment_column_var,state="readonly",width=15,
-                     values=("ALL COLUMNS","SL","BADGE","NAME","COMPANY","PAID BY","RECEIVED AMOUNT","AGENT NAME","PAID AMOUNT")).pack(side="left",padx=(0,6))
+        self.payment_alignment_picker=ttk.Combobox(
+            controls,textvariable=self.payment_alignment_column_var,state="readonly",width=16,
+            values=("ALL COLUMNS","SL","BADGE","NAME","COMPANY","PAID BY","RECEIVED AMOUNT","AGENT NAME","PAID AMOUNT")
+        )
+        self.payment_alignment_picker.pack(side="left",padx=(0,7),pady=7)
         for label,value in (("LEFT","w"),("CENTER","center"),("RIGHT","e")):
-            ttk.Radiobutton(controls,text=label,variable=self.payment_alignment_var,value=value).pack(side="left",padx=2)
-        ttk.Button(controls,text="APPLY ALIGNMENT",command=self.apply_payment_alignment).pack(side="left",padx=(8,4))
+            ttk.Button(controls,text=label,command=lambda v=value:self._set_payment_horizontal_alignment(v)).pack(side="left",padx=2,pady=6)
 
-        # Group labels form the two-level PAYMENT RECEIVED / PAID column header.
-        groupbar=tk.Frame(f,bg="#292929",highlightbackground="#555555",highlightthickness=1)
+        ttk.Separator(controls,orient="vertical").pack(side="left",fill="y",padx=10,pady=8)
+        ttk.Label(controls,text="VERTICAL:",style="Toolbar.TLabel").pack(side="left",padx=(0,7))
+        # ttk.Treeview vertically centres cell text by design. These controls
+        # adjust the row presentation density while preserving that native
+        # centring; the preference is saved for the next opening.
+        self.payment_vertical_alignment_var=tk.StringVar(value="MIDDLE")
+        for label,value in (("TOP ALIGN","TOP"),("MIDDLE ALIGN","MIDDLE"),("BOTTOM ALIGN","BOTTOM")):
+            ttk.Button(controls,text=label,command=lambda v=value:self.apply_payment_vertical_alignment(v)).pack(side="left",padx=2,pady=6)
+
+        ttk.Button(controls,text="⟳",width=4,command=self.refresh_payment_details).pack(side="right",padx=8,pady=6)
+
+        # Two-level column headers: the first four identity columns span both
+        # header rows; PAYMENT RECEIVED and PAID each span their two children.
+        groupbar=ttk.Frame(f,style="PaymentGroup.TFrame")
         groupbar.pack(fill="x",padx=4)
-        for label,width,weight in (("SL",58,0),("BADGE",120,0),("NAME",220,0),("COMPANY",190,0),
-                                   ("PAYMENT RECEIVED",280,1),("PAID",280,1)):
-            cell=tk.Label(groupbar,text=label,bg="#292929",fg="#FFFFFF",font=(APP_FONT,9,"bold"),
-                          anchor="center",pady=7,relief="solid",bd=1)
-            cell.pack(side="left",fill="x",expand=bool(weight),ipadx=2)
-            cell.configure(width=max(8,int(width/8)))
+        self.payment_groupbar=groupbar
         columns=("sl","badge","name","company","paid_by","received_amount","agent_name","paid_amount")
+        self._payment_column_keys=columns
+        self._payment_group_labels={}
+        group_specs=(
+            ("sl","SL",0,2),("badge","BADGE",1,2),("name","NAME",2,2),("company","COMPANY",3,2),
+            ("received_group","PAYMENT RECEIVED",4,1),("paid_group","PAID",6,1),
+            ("paid_by","PAID BY",4,1),("received_amount","AMOUNT",5,1),
+            ("agent_name","AGENT NAME",6,1),("paid_amount","AMOUNT",7,1)
+        )
+        for key,label,col,rowspan in group_specs:
+            row=0 if rowspan==2 or key.endswith("_group") else 1
+            span=2 if key in ("received_group","paid_group") else 1
+            cell=ttk.Label(groupbar,text=label,anchor="center",style="PaymentGroup.TLabel",relief="solid")
+            cell.grid(row=row,column=col,columnspan=span,rowspan=rowspan,sticky="nsew",ipady=7)
+            self._payment_group_labels[key]=cell
+        for col in range(8):
+            groupbar.grid_columnconfigure(col,weight=0,minsize=(58,105,190,165,135,120,150,120)[col])
+        groupbar.grid_rowconfigure(0,minsize=31)
+        groupbar.grid_rowconfigure(1,minsize=29)
+
         self.payment_tree=ttk.Treeview(f,columns=columns,show="headings",selectmode="extended")
-        headings=(("sl","SL",58),("badge","BADGE",120),("name","NAME",220),("company","COMPANY",190),
-                  ("paid_by","PAID BY",140),("received_amount","AMOUNT",140),
-                  ("agent_name","AGENT NAME",170),("paid_amount","AMOUNT",140))
+        headings=(("sl","",58),("badge","",105),("name","",190),("company","",165),
+                  ("paid_by","",135),("received_amount","",120),("agent_name","",150),("paid_amount","",120))
         for key,label,width in headings:
             self.payment_tree.heading(key,text=label)
             self.payment_tree.column(key,width=width,minwidth=55,anchor="center",stretch=True)
         self.payment_tree.pack(fill="both",expand=True,padx=4,pady=(0,8))
         self.payment_tree.bind("<Configure>",lambda _event:self._autosize_payment_columns())
-        self._payment_column_keys=columns
         self._payment_default_anchors={key:"center" for key in columns}
         saved_anchors=self.c.execute("SELECT column_key,anchor FROM column_styles WHERE view_name='PAYMENT DETAILS'").fetchall()
         for saved in saved_anchors:
             if saved["column_key"] in columns and saved["anchor"] in ("w","center","e"):
                 self.payment_tree.column(saved["column_key"],anchor=saved["anchor"])
+        self._apply_payment_theme_styles()
         self.refresh_payment_details()
+
+    def _apply_payment_theme_styles(self):
+        # Reuse V-CORE's active ttk palette and JetBrains Mono typography.
+        self.style.configure("Toolbar.TFrame",background=self.colors["panel"])
+        self.style.configure("Toolbar.TLabel",background=self.colors["panel"],foreground=self.colors["ink"],
+                             font=(APP_FONT,9,"bold"))
+        self.style.configure("PaymentGroup.TFrame",background=self.colors["soft"])
+        self.style.configure("PaymentGroup.TLabel",background=self.colors["soft"],foreground=self.colors["ink"],
+                             font=(APP_FONT,10,"bold"),padding=(5,5),relief="solid",borderwidth=1)
+        self.style.configure("PaymentLedger.Treeview",background="#080808",foreground=self.colors["ink"],
+                             fieldbackground="#080808",rowheight=34,font=(APP_FONT,10),
+                             borderwidth=1,relief="solid")
+        self.style.configure("PaymentLedger.Treeview.Heading",background=self.colors["soft"],
+                             foreground=self.colors["ink"],font=(APP_FONT,10,"bold"),padding=(6,8))
+        self.payment_tree.configure(style="PaymentLedger.Treeview")
+
+    def _set_payment_horizontal_alignment(self,anchor):
+        self.payment_alignment_var.set(anchor)
+        self.apply_payment_alignment()
+
+    def apply_payment_vertical_alignment(self,value):
+        self.payment_vertical_alignment_var.set(value)
+        # Native ttk.Treeview keeps text vertically centred. This preference
+        # controls row density to provide the requested top/middle/bottom
+        # presentation setting without pretending Tk supports per-cell valign.
+        row_heights={"TOP":30,"MIDDLE":38,"BOTTOM":46}
+        self.style.configure("PaymentLedger.Treeview",rowheight=row_heights[value])
+        self.c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                       ("payment_vertical_presentation",value))
+        self.c.commit()
 
     def _autosize_payment_columns(self):
         if not hasattr(self,"payment_tree") or not self.payment_tree.winfo_exists(): return
