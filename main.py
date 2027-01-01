@@ -690,7 +690,7 @@ class App(tk.Tk):
                 fill="x",side="bottom",padx=10,pady=(0,1))
             self._dashboard_count_labels[key]=number
 
-        # Three image-only shortcuts: Mail, Payment and Guest.
+        # Three image-only shortcuts: transparent Mail, Payment and Guest artwork.
         # Keep the existing narrow right-side panel; no captions or decorative text.
         payment=tk.Frame(content,bg="#000000",highlightbackground="#777777",
                          highlightthickness=1,bd=0)
