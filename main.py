@@ -770,6 +770,88 @@ class App(tk.Tk):
         widths={'sl':58,'badge':130,'name':270,'nationality':165,'passport':175,'arrival_date':145,'arrival_time':135,'airport':190,'terminal':130,'milestone':155}
         try:sheet.set_column_widths([widths.get(col,160) for col in columns])
         except Exception:pass
+        alignbar=tk.Frame(outer,bg='#080808',highlightbackground='#303030',highlightthickness=1);alignbar.pack(fill='x',pady=(0,10))
+        hgroup=tk.Frame(alignbar,bg='#080808');hgroup.pack(side='left',padx=(10,5),pady=5)
+        tk.Label(hgroup,text='HORIZONTAL:',bg='#080808',fg='#D0D0D0',font=(APP_FONT,8,'bold')).pack(side='left',padx=(0,6))
+        vgroup=tk.Frame(alignbar,bg='#080808');vgroup.pack(side='left',padx=8,pady=5)
+        tk.Label(vgroup,text='VERTICAL:',bg='#080808',fg='#D0D0D0',font=(APP_FONT,8,'bold')).pack(side='left',padx=(0,6))
+        alignment_status=tk.Label(alignbar,text='Select cells, rows or columns',bg='#080808',fg='#A5A5A5',font=(APP_FONT,8))
+        alignment_status.pack(side='right',padx=12)
+        vertical_modes={}
+        def selected_targets():
+            targets=set()
+            try:targets.update((int(r),int(c)) for r,c in sheet.get_selected_cells())
+            except Exception:pass
+            try:
+                for r in sheet.get_selected_rows():
+                    targets.update((int(r),c) for c in range(len(columns)))
+            except Exception:pass
+            try:
+                for c in sheet.get_selected_columns():
+                    targets.update((r,int(c)) for r in range(len(current_data)))
+            except Exception:pass
+            if not targets:
+                try:
+                    current=sheet.get_currently_selected()
+                    if current is not None and getattr(current,'row',None) is not None and getattr(current,'column',None) is not None:
+                        targets.add((int(current.row),int(current.column)))
+                except Exception:pass
+            return {(r,c) for r,c in targets if 0<=r<len(current_data) and 0<=c<len(columns)}
+        def apply_horizontal(anchor):
+            targets=selected_targets()
+            if not targets:
+                alignment_status.configure(text='Select cells, rows or columns first',fg='#E3B66D');return
+            try:
+                sheet.align_cells(cells=sorted(targets),align=anchor,redraw=True)
+                alignment_status.configure(text='Horizontal alignment applied',fg='#70D9B4')
+            except Exception as exc:
+                alignment_status.configure(text='Alignment failed: '+str(exc)[:70],fg='#FF8585')
+        def apply_vertical(mode):
+            targets=selected_targets()
+            if not targets:
+                alignment_status.configure(text='Select cells, rows or columns first',fg='#E3B66D');return
+            for cell in targets:vertical_modes[cell]=mode
+            try:
+                sheet.refresh()
+                alignment_status.configure(text='Vertical alignment applied',fg='#70D9B4')
+            except Exception as exc:
+                alignment_status.configure(text='Alignment failed: '+str(exc)[:70],fg='#FF8585')
+        for label,anchor in (('LEFT','w'),('CENTER','center'),('RIGHT','e')):
+            tk.Button(hgroup,text=label,command=lambda a=anchor:apply_horizontal(a),bg='#292929',fg='#FFFFFF',activebackground='#444444',activeforeground='#FFFFFF',relief='solid',bd=1,font=(APP_FONT,9,'bold'),padx=11,pady=5).pack(side='left',padx=3)
+        for label,mode in (('TOP ALIGN','top'),('MIDDLE ALIGN','middle'),('BOTTOM ALIGN','bottom')):
+            tk.Button(vgroup,text=label,command=lambda m=mode:apply_vertical(m),bg='#292929',fg='#FFFFFF',activebackground='#444444',activeforeground='#FFFFFF',relief='solid',bd=1,font=(APP_FONT,9,'bold'),padx=10,pady=5).pack(side='left',padx=3)
+        current_data=[]
+        def draw_vertical_alignment(*args,**kwargs):
+            result=original_redraw(*args,**kwargs)
+            try:
+                cell_items={}
+                for iid in list(getattr(sheet.MT,'disp_text',{}).keys()):
+                    for tag in sheet.MT.gettags(iid):
+                        if '_' in tag:
+                            left,right=tag.split('_',1)
+                            if left.isdigit() and right.isdigit():
+                                cell=(int(left),int(right))
+                                if cell in vertical_modes:cell_items.setdefault(cell,[]).append(iid)
+                                break
+                for (r,c),mode in vertical_modes.items():
+                    if r+1>=len(sheet.MT.row_positions):continue
+                    items=cell_items.get((r,c),[])
+                    boxes=[sheet.MT.bbox(iid) for iid in items]
+                    boxes=[box for box in boxes if box]
+                    if not boxes:continue
+                    top=float(sheet.MT.row_positions[r]);bottom=float(sheet.MT.row_positions[r+1])
+                    text_top=min(box[1] for box in boxes);text_bottom=max(box[3] for box in boxes)
+                    text_height=text_bottom-text_top;cell_height=bottom-top
+                    target=top+3 if mode=='top' else (bottom-3-text_height if mode=='bottom' else top+(cell_height-text_height)/2)
+                    delta=target-text_top
+                    if abs(delta)>0.5:
+                        for iid in items:
+                            coords=sheet.MT.coords(iid)
+                            if len(coords)>=2:sheet.MT.coords(iid,coords[0],coords[1]+delta)
+            except Exception:pass
+            return result
+        original_redraw=sheet.MT.main_table_redraw_grid_and_text
+        sheet.MT.main_table_redraw_grid_and_text=draw_vertical_alignment
         def raw(item,*keys):
             d={str(k).strip().upper():str(v or '').strip() for k,v in item.get('all_values',{}).items()}
             for k in keys:
@@ -783,6 +865,7 @@ class App(tk.Tk):
             if query:selected=[item for item in selected if query in ' '.join([str(v or '') for v in item['values'].values()]+list(item.get('all_values',{}).values())).casefold()]
             return selected
         def populate(*_):
+            nonlocal current_data
             selected=visible_rows();data=[]
             for index,item in enumerate(selected,1):
                 v=item['values']
@@ -795,6 +878,8 @@ class App(tk.Tk):
                 elif key=='NATIONALITY':data.append([index,v.get('BADGE',''),v.get('NAME','')])
                 elif key=='COMPANY DETAILS':data.append([index,v.get('BADGE',''),v.get('NAME','')])
                 else:data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
+            current_data=data
+            vertical_modes.clear()
             sheet.set_sheet_data(data,redraw=True,reset_row_positions=True)
             count.configure(text=f'{len(data):,} RECORDS')
         searchvar.trace_add('write',populate)
