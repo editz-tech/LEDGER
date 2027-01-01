@@ -633,7 +633,7 @@ class App(tk.Tk):
             ("RUNAWAY","RUNAWAY","!"),("REPLACED / REFUSE","REPLACED / REFUSE","R"),
             ("TICKET NOTIFICATION","TICKET NOTIFICATION","✉"),("CATEGORY","CATEGORY","▦"),
             ("NATIONALITY","NATIONALITY","◎"),("COMPANY DETAILS","COMPANY DETAILS","▤"),
-            ("WAITING FOR MOL","WAITING FOR MOL","M"),("WAITING FOR E-VISA","WAITING FOR E-VISA","V"),
+            ("WAITING FOR LC","WAITING FOR LC","M"),("WAITING FOR E-VISA","WAITING FOR E-VISA","V"),
             ("IMMIGRATION PENDING","IMMIGRATION PENDING","I"),("6 MONTH PERIOD","6 MONTH PERIOD","6"),
             ("CANCELLED","CANCELLED","×"),
         )
@@ -775,7 +775,7 @@ class App(tk.Tk):
         if key=='RUNAWAY':return [x for x in rows if 'runaway' in status(x)]
         if key=='CANCELLED':return [x for x in rows if 'cancelled' in status(x) or 'canceled' in status(x)]
         if key=='TICKET NOTIFICATION':return [x for x in rows if self._dashboard_ticket_arrival(x)]
-        if key=='WAITING FOR MOL':return [x for x in rows if any(t in norm(x['values'].get('MOL SIGNED DATE')) for t in ('wait','pending')) or ('wait' in status(x) and 'mol' in status(x))]
+        if key=='WAITING FOR LC':return [x for x in rows if any(t in norm(x['values'].get('MOL SIGNED DATE')) for t in ('wait','pending')) or ('wait' in status(x) and 'mol' in status(x))]
         if key=='WAITING FOR E-VISA':return [x for x in rows if any(t in norm(x['values'].get('E-VISA STATUS')) for t in ('wait','pending','process')) or ('wait' in status(x) and 'visa' in status(x))]
         if key=='IMMIGRATION PENDING':return [x for x in rows if any(t in norm(x['values'].get('IMMIGRATION STATUS')) for t in ('pending','wait','process'))]
         if key=='6 MONTH PERIOD':return [x for x in rows if x['values'].get('6 MONTH MILE STONE')]
@@ -866,7 +866,7 @@ class App(tk.Tk):
         columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         if key=='CATEGORY':columns=('sl','badge','name','nationality','category');titles=('SL','BADGE','NAME','NATIONALITY','CATEGORY')
         elif key=='NATIONALITY':columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
-        elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
+        elif key in ('WAITING FOR LC','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
         elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
         elif key=='COMPANY DETAILS':columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
@@ -1018,7 +1018,7 @@ class App(tk.Tk):
                     arrival=self._dashboard_ticket_arrival(item)
                     if arrival is None:continue
                     data.append([index,v.get('NAME',''),arrival.strftime('%d-%m-%Y'),raw(item,'TICKET TIME','ARRIVAL TIME'),raw(item,'AIRPORT'),raw(item,'TERMINAL')])
-                elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):data.append([index,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY','')])
+                elif key in ('WAITING FOR LC','WAITING FOR E-VISA'):data.append([index,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY','')])
                 elif key=='6 MONTH PERIOD':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')])
                 elif key=='CATEGORY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('CATEGORY','')])
                 elif key=='NATIONALITY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
@@ -1118,7 +1118,7 @@ class App(tk.Tk):
             "CATEGORY":len({norm(item["values"].get("CATEGORY")) for item in active_rows if present(item,"CATEGORY")}),
             "NATIONALITY":len({norm(item["values"].get("NATIONALITY")) for item in active_rows if present(item,"NATIONALITY")}),
             "COMPANY DETAILS":len({norm(item["values"].get("COMPANY NAME")) for item in active_rows if present(item,"COMPANY NAME")}),
-            "WAITING FOR MOL":sum(1 for item in active_rows if (
+            "WAITING FOR LC":sum(1 for item in active_rows if (
                 "wait" in norm(item["values"].get("MOL SIGNED DATE")) or
                 "pending" in norm(item["values"].get("MOL SIGNED DATE")) or
                 "wait" in norm(item["values"].get("WORKER STATUS")) and "mol" in norm(item["values"].get("WORKER STATUS"))
