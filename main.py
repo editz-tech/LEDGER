@@ -921,7 +921,9 @@ class App(tk.Tk):
             vertical_modes.clear()
             vertical_modes.update({(r,c):'middle' for r in range(len(data)) for c in range(len(columns))})
             header_vertical_modes.clear();header_vertical_modes.update({c:'middle' for c in range(len(columns))})
-            sheet.set_sheet_data(data,redraw=True,reset_row_positions=True)
+            # Filtering must preserve the full-width column geometry; only row positions/data change.
+            sheet.set_sheet_data(data,redraw=True,reset_row_positions=True,reset_col_positions=False)
+            resize_worker_table()
             try:
                 sheet.align_columns(columns=[c for c,col in enumerate(columns) if col!='name'],align='center',redraw=False)
                 if 'name' in columns:sheet.align_columns(columns=[columns.index('name')],align='w',redraw=False)
