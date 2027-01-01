@@ -795,7 +795,16 @@ class App(tk.Tk):
                                      font=(APP_FONT,9,'bold'))
         active_filter_count.pack(anchor='center',pady=(4,0))
         metric=tk.Frame(top,bg='#080808');metric.pack(side='right',padx=18,pady=11)
-        count=tk.Label(metric,text=f'{len(rows):,} RECORDS',bg='#101010',fg='#70D9B4',font=(APP_FONT,10,'bold'),padx=12,pady=7,highlightbackground='#343434',highlightthickness=1);count.pack(anchor='e')
+        metric_units={'CATEGORY':'CATEGORIES','NATIONALITY':'NATIONALITIES','COMPANY DETAILS':'COMPANIES'}
+        if key in metric_units:
+            initial_values={str(item['values'].get(field_name,'') or '').strip().casefold()
+                            for item in rows
+                            for field_name in [{'CATEGORY':'CATEGORY','NATIONALITY':'NATIONALITY','COMPANY DETAILS':'COMPANY NAME'}[key]]
+                            if str(item['values'].get(field_name,'') or '').strip()}
+            initial_metric=f'{len(initial_values):,} {metric_units[key]}'
+        else:
+            initial_metric=f'{len(rows):,} RECORDS'
+        count=tk.Label(metric,text=initial_metric,bg='#101010',fg='#70D9B4',font=(APP_FONT,10,'bold'),padx=12,pady=7,highlightbackground='#343434',highlightthickness=1);count.pack(anchor='e')
         if incomplete:tk.Label(metric,text=f'{incomplete} incomplete record(s) not shown',bg='#080808',fg='#E2B96F',font=(APP_FONT,8)).pack(anchor='e',pady=(5,0))
         toolsbar=tk.Frame(outer,bg='#080808',highlightbackground='#303030',highlightthickness=1);toolsbar.pack(fill='x',pady=(12,10))
         searchvar=tk.StringVar()
@@ -1007,7 +1016,14 @@ class App(tk.Tk):
                 if 'name' in columns:sheet.align_columns(columns=[columns.index('name')],align='w',redraw=False)
                 sheet.align_header(columns=list(range(len(columns))),align='center',redraw=False)
             except Exception:pass
-            count.configure(text=f'{len(data):,} RECORDS')
+            if field:
+                unique_values={str(item['values'].get(field,'') or '').strip().casefold()
+                               for item in rows
+                               if str(item['values'].get(field,'') or '').strip()}
+                unit={'CATEGORY':'CATEGORIES','NATIONALITY':'NATIONALITIES','COMPANY DETAILS':'COMPANIES'}[key]
+                count.configure(text=f'{len(unique_values):,} {unit}')
+            else:
+                count.configure(text=f'{len(data):,} RECORDS')
             if field:
                 chosen=category_var.get()
                 if chosen==options[0]:
@@ -1024,7 +1040,7 @@ class App(tk.Tk):
             nonlocal rows, options, counts_by
             self.refresh_everything()
             fresh=self._dashboard_card_rows(key,self._dashboard_worker_data())
-            rows[:]=[item for item in fresh if has_identity(item)]
+            rows[:]=[item for item in fresh if has_assigned_data(item)]
             if field:
                 counts_by={}
                 for item in rows:
@@ -1074,9 +1090,9 @@ class App(tk.Tk):
             "RUNAWAY":sum(1 for item in rows if has_status(item,"runaway")),
             "CANCELLED":sum(1 for item in rows if has_status(item,"cancelled","canceled")),
             "TICKET NOTIFICATION":sum(1 for item in rows if self._dashboard_ticket_arrival(item) is not None),
-            "CATEGORY":sum(1 for item in rows if present(item,"CATEGORY")),
-            "NATIONALITY":sum(1 for item in rows if present(item,"NATIONALITY")),
-            "COMPANY DETAILS":sum(1 for item in rows if present(item,"COMPANY NAME")),
+            "CATEGORY":len({norm(item["values"].get("CATEGORY")) for item in rows if present(item,"CATEGORY")}),
+            "NATIONALITY":len({norm(item["values"].get("NATIONALITY")) for item in rows if present(item,"NATIONALITY")}),
+            "COMPANY DETAILS":len({norm(item["values"].get("COMPANY NAME")) for item in rows if present(item,"COMPANY NAME")}),
             "WAITING FOR MOL":sum(1 for item in rows if (
                 "wait" in norm(item["values"].get("MOL SIGNED DATE")) or
                 "pending" in norm(item["values"].get("MOL SIGNED DATE")) or
