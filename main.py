@@ -5379,6 +5379,14 @@ class App(tk.Tk):
         toolbar = tk.Frame(titlebar, bg="#000000", highlightthickness=1,
                            highlightbackground="#555555")
         toolbar.pack(side="right", padx=(12, 0), pady=2)
+        refresh_agent_button=tk.Button(
+            toolbar,text="↻",command=self.refresh_everything,
+            bg="#292929",fg="#FFFFFF",activebackground="#505050",
+            activeforeground="#FFFFFF",relief="raised",bd=2,
+            highlightbackground="#858585",highlightthickness=1,
+            font=("Segoe UI Symbol",15,"bold"),width=3,pady=2,cursor="hand2"
+        )
+        refresh_agent_button.pack(side="left",padx=5,pady=4)
         table_box = tk.LabelFrame(outer, text=" AGENT DETAILS ", bg="#000000", fg="#FFFFFF",
                                   font=(APP_FONT, 10, "bold"), bd=1, relief="solid",
                                   labelanchor="nw")
