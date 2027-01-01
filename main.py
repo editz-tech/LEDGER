@@ -583,14 +583,14 @@ class App(tk.Tk):
         for column in range(4):
             self._dashboard_cards_frame.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
         for row_index in range(3):
-            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=158,uniform="dashboard_count_rows")
-        self._dashboard_cards_frame.grid_rowconfigure(3,weight=0,minsize=112)
+            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=104,uniform="dashboard_count_rows")
+        self._dashboard_cards_frame.grid_rowconfigure(3,weight=0,minsize=82)
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
             card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
-                          highlightbackground="#252B32",highlightthickness=1,height=150,bd=0)
-            card.grid(row=index//4,column=index%4,sticky="nsew",padx=7,pady=7)
+                          highlightbackground="#252B32",highlightthickness=1,height=98,bd=0)
+            card.grid(row=index//4,column=index%4,sticky="nsew",padx=5,pady=5)
             card.grid_propagate(False)
-            top=tk.Frame(card,bg=card_bg,bd=0); top.pack(fill="x",padx=15,pady=(13,0))
+            top=tk.Frame(card,bg=card_bg,bd=0); top.pack(fill="x",padx=15,pady=(7,0))
             icon_tile=tk.Frame(top,bg=icon_bg,width=34,height=34,bd=0)
             icon_tile.pack(side="left"); icon_tile.pack_propagate(False)
             tk.Label(icon_tile,text=glyph,bg=icon_bg,fg="#B8C2CC",
@@ -600,41 +600,41 @@ class App(tk.Tk):
             ring.pack(side="right",pady=2); ring.pack_propagate(False)
             tk.Label(ring,text="•",bg=card_bg,fg=accent,font=(APP_FONT,12,"bold")).pack(expand=True)
             tk.Label(card,text=label,bg=card_bg,fg="#89939E",
-                     font=(APP_FONT,8),anchor="w").pack(fill="x",padx=16,pady=(10,1))
+                     font=(APP_FONT,8),anchor="w").pack(fill="x",padx=12,pady=(5,0))
             number=tk.Label(card,text="0",bg=card_bg,fg="#F0F2F4",
-                            font=(APP_FONT,23,"bold"),anchor="w")
-            number.pack(fill="x",padx=15,pady=(0,5))
-            tk.Frame(card,bg="#252B32",height=1,bd=0).pack(fill="x",side="bottom",padx=15,pady=(0,8))
+                            font=(APP_FONT,20,"bold"),anchor="w")
+            number.pack(fill="x",padx=12,pady=(0,2))
+            tk.Frame(card,bg="#252B32",height=1,bd=0).pack(fill="x",side="bottom",padx=12,pady=(0,4))
             tk.Label(card,text="LIVE WORKER COUNT",bg=card_bg,fg="#66717D",
-                     font=(APP_FONT,7),anchor="w").pack(fill="x",side="bottom",padx=16,pady=(0,4))
+                     font=(APP_FONT,7),anchor="w").pack(fill="x",side="bottom",padx=12,pady=(0,2))
             self._dashboard_count_labels[key]=number
 
         # Dedicated wide Payment Ledger tile: uses the user's supplied icon and
         # opens the existing password-protected payment details page.
         payment=tk.Frame(self._dashboard_cards_frame,bg="#111820",
-                         highlightbackground="#34434C",highlightthickness=1,height=104,bd=0,cursor="hand2")
+                         highlightbackground="#34434C",highlightthickness=1,height=78,bd=0,cursor="hand2")
         payment.grid(row=3,column=0,columnspan=4,sticky="nsew",padx=7,pady=(5,7))
         payment.grid_propagate(False)
         try:
             from PIL import Image, ImageTk
             from payment_ledger_icon import PAYMENT_LEDGER_ICON_B64
             icon=Image.open(io.BytesIO(base64.b64decode(PAYMENT_LEDGER_ICON_B64))).convert("RGB")
-            icon.thumbnail((82,82),Image.Resampling.LANCZOS)
+            icon.thumbnail((62,62),Image.Resampling.LANCZOS)
             self.payment_dashboard_icon=ImageTk.PhotoImage(icon)
             payment_icon=tk.Label(payment,image=self.payment_dashboard_icon,bg="#111820",bd=0,cursor="hand2")
-            payment_icon.pack(side="left",padx=(15,18),pady=8)
+            payment_icon.pack(side="left",padx=(12,14),pady=5)
         except Exception:
             payment_icon=tk.Label(payment,text="↔ $",bg="#111820",fg="#D7E2EA",
                                   font=(APP_FONT,22,"bold"),cursor="hand2")
             payment_icon.pack(side="left",padx=22)
-        copy=tk.Frame(payment,bg="#111820"); copy.pack(side="left",fill="both",expand=True,pady=15)
+        copy=tk.Frame(payment,bg="#111820"); copy.pack(side="left",fill="both",expand=True,pady=8)
         tk.Label(copy,text="PAYMENT LEDGER",bg="#111820",fg="#F0F2F4",
                  font=(APP_FONT,12,"bold"),anchor="w").pack(anchor="w")
         tk.Label(copy,text="OPEN THE EXISTING PAYMENT DETAILS WORKSPACE",
                  bg="#111820",fg="#91A0AD",font=(APP_FONT,8),anchor="w").pack(anchor="w",pady=(7,0))
         action=tk.Label(payment,text="OPEN LEDGER  →",bg="#1B252D",fg="#DCE6ED",
                         font=(APP_FONT,9,"bold"),padx=16,pady=10,cursor="hand2")
-        action.pack(side="right",padx=18)
+        action.pack(side="right",padx=12)
         def open_ledger(_event=None):
             self.open_payment_details()
         for widget in (payment,payment_icon,copy,action):
@@ -766,15 +766,9 @@ class App(tk.Tk):
             tree.insert("","end",iid=str(wid),values=(name,badge,company,dollars(payment),dollars(comp)))
 
     def open_payment_details(self):
-        row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
-        if not row:
-            messagebox.showwarning("Password required","Set an administrator password in ADMIN before opening Payment Details.",parent=self)
-            self.admin_login(); return
-        pw=simpledialog.askstring("Payment Details","Enter administrator password to view payment details:",show="*",parent=self)
-        if pw is None:return
-        if not verify_password(pw,row["value"]):
-            messagebox.showerror("Access denied","Incorrect password. Payment details remain locked.",parent=self); return
-        self.refresh_payment_details(); self.show_page("PAYMENT DETAILS")
+        # Password-free access enabled at the user's request.
+        self.refresh_payment_details()
+        self.show_page("PAYMENT DETAILS")
 
     def build_ledger_page(self,name):
         from tksheet import Sheet
@@ -4897,24 +4891,13 @@ class App(tk.Tk):
     def build_admin_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="ADMIN SETTINGS"); self.pages["ADMIN SETTINGS"]=f
         self.admin_frame=f
-        ttk.Label(f,text="Administrator sign-in is required to customize the ledger.",font=(APP_FONT,12)).pack(anchor="w",padx=12,pady=12)
-        self.admin_status=ttk.Label(f,text="Locked"); self.admin_status.pack(anchor="w",padx=12)
+        ttk.Label(f,text="Administrator settings",font=(APP_FONT,12)).pack(anchor="w",padx=12,pady=12)
+        self.admin_status=ttk.Label(f,text="Password-free access enabled"); self.admin_status.pack(anchor="w",padx=12)
         self.admin_controls=ttk.Frame(f); self.admin_controls.pack(fill="both",expand=True,padx=12,pady=12)
     def admin_login(self):
-        row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
-        if not row:
-            messagebox.showinfo("First-time setup","Create the administrator password now.")
-            pw=simpledialog.askstring("Create admin password","New administrator password (minimum 12 characters):",show="*",parent=self)
-            if not pw:return
-            if len(pw)<12: messagebox.showerror("Weak password","Use at least 12 characters."); return
-            self.c.execute("INSERT INTO settings(key,value) VALUES('admin_hash',?)",(password_hash(pw),)); self.c.commit()
-            self.admin=True
-        else:
-            pw=simpledialog.askstring("Admin sign in","Administrator password:",show="*",parent=self)
-            if pw is None:return
-            if not verify_password(pw,row["value"]): messagebox.showerror("Sign in failed","Incorrect password."); return
-            self.admin=True
-        self.admin_status.configure(text="Administrator signed in")
+        # Password prompt intentionally disabled at the user's request.
+        self.admin=True
+        self.admin_status.configure(text="Administrator access enabled — no password")
         self.show_admin_controls()
         self.show_page("ADMIN SETTINGS")
     def show_admin_controls(self):
@@ -4926,7 +4909,6 @@ class App(tk.Tk):
         ttk.Button(top,text="MOVE UP",command=lambda:self.move_field(-1)).pack(side="left",padx=3)
         ttk.Button(top,text="MOVE DOWN",command=lambda:self.move_field(1)).pack(side="left",padx=3)
         ttk.Button(top,text="ARCHIVE FIELD",command=self.archive_field).pack(side="left",padx=3)
-        ttk.Button(top,text="CHANGE ADMIN PASSWORD",command=self.change_password).pack(side="left",padx=3)
         ttk.Button(top,text="OPEN PAYMENT DETAILS",command=self.open_payment_details).pack(side="left",padx=3)
         self.field_tree=ttk.Treeview(self.admin_controls,columns=("id","name","kind","visible","standard","choices"),show="headings")
         for k,v in [("id","ID"),("name","FIELD NAME"),("kind","TYPE"),("visible","VISIBLE"),("standard","STANDARD"),("choices","DROPDOWN CHOICES (| separated)")]:
