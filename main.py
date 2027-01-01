@@ -1028,9 +1028,10 @@ class App(tk.Tk):
         refresh_button.pack(side='right',padx=(4,10),pady=5)
         searchvar.trace_add('write',populate)
         # The category selector is now the FILTER button; do not bind the removed chooser.
-        # Populate immediately so records appear as soon as the window opens.
-        populate()
+        # Populate after the Toplevel and tksheet complete their first
+        # geometry pass. A delayed second redraw prevents a blank body on open.
         win.after_idle(populate)
+        win.after(120,populate)
         footer=tk.Frame(outer,bg='#000000');footer.pack(fill='x',pady=(10,0))
         tk.Label(footer,text='BLACK WORKSPACE  •  CLEAR ROW AND COLUMN GRID LINES',bg='#000000',fg='#858585',font=(APP_FONT,8)).pack(side='left')
         ttk.Button(footer,text='CLOSE',command=win.destroy).pack(side='right')
