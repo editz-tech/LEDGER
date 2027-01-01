@@ -568,7 +568,7 @@ class App(tk.Tk):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
         f.configure(padding=(10,10))
         # Twelve worker KPI cards remain separate from the dedicated Payment Ledger.
-        self._dashboard_cards_frame=tk.Frame(f,bg="#0B0D10")
+        self._dashboard_cards_frame=tk.Frame(f,bg="#000000")
         self._dashboard_cards_frame.pack(fill="both",expand=True,anchor="n")
         self._dashboard_count_labels={}
         self._dashboard_card_specs=(
@@ -579,7 +579,7 @@ class App(tk.Tk):
             ("WAITING FOR MOL","WAITING FOR MOL","M"),("WAITING FOR E-VISA","WAITING FOR E-VISA","V"),
             ("IMMIGRATION PENDING","IMMIGRATION PENDING","I"),("6 MONTH PERIOD","6 MONTH PERIOD","6"),
         )
-        card_bg="#111418"; icon_bg="#1B2026"; accent="#58B99A"
+        card_bg="#000000"; icon_bg="#151515"; accent="#58B99A"
         for column in range(4):
             self._dashboard_cards_frame.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
         for row_index in range(3):
@@ -587,7 +587,7 @@ class App(tk.Tk):
         self._dashboard_cards_frame.grid_rowconfigure(3,weight=0,minsize=82)
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
             card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
-                          highlightbackground="#252B32",highlightthickness=1,height=98,bd=0)
+                          highlightbackground="#353535",highlightthickness=1,height=98,bd=0)
             card.grid(row=index//4,column=index%4,sticky="nsew",padx=5,pady=5)
             card.grid_propagate(False)
             top=tk.Frame(card,bg=card_bg,bd=0); top.pack(fill="x",padx=15,pady=(7,0))
@@ -607,15 +607,15 @@ class App(tk.Tk):
             number=tk.Label(card,text="0",bg=card_bg,fg="#F0F2F4",
                             font=(APP_FONT,20,"bold"),anchor="w")
             number.pack(fill="x",padx=12,pady=(0,2))
-            tk.Frame(card,bg="#252B32",height=1,bd=0).pack(fill="x",side="bottom",padx=12,pady=(0,4))
+            tk.Frame(card,bg="#3A3A3A",height=1,bd=0).pack(fill="x",side="bottom",padx=12,pady=(0,4))
             tk.Label(card,text="LIVE WORKER COUNT",bg=card_bg,fg="#66717D",
                      font=(APP_FONT,7),anchor="w").pack(fill="x",side="bottom",padx=12,pady=(0,2))
             self._dashboard_count_labels[key]=number
 
         # Dedicated wide Payment Ledger tile: uses the user's supplied icon and
         # opens the existing password-protected payment details page.
-        payment=tk.Frame(self._dashboard_cards_frame,bg="#111820",
-                         highlightbackground="#34434C",highlightthickness=1,height=78,bd=0,cursor="hand2")
+        payment=tk.Frame(self._dashboard_cards_frame,bg="#000000",
+                         highlightbackground="#383838",highlightthickness=1,height=78,bd=0,cursor="hand2")
         payment.grid(row=3,column=0,columnspan=4,sticky="nsew",padx=7,pady=(5,7))
         payment.grid_propagate(False)
         try:
@@ -624,18 +624,18 @@ class App(tk.Tk):
             icon=Image.open(io.BytesIO(base64.b64decode(PAYMENT_LEDGER_ICON_B64))).convert("RGB")
             icon.thumbnail((62,62),Image.Resampling.LANCZOS)
             self.payment_dashboard_icon=ImageTk.PhotoImage(icon)
-            payment_icon=tk.Label(payment,image=self.payment_dashboard_icon,bg="#111820",bd=0,cursor="hand2")
+            payment_icon=tk.Label(payment,image=self.payment_dashboard_icon,bg="#000000",bd=0,cursor="hand2")
             payment_icon.pack(side="left",padx=(12,14),pady=5)
         except Exception:
             payment_icon=tk.Label(payment,text="↔ $",bg="#111820",fg="#D7E2EA",
                                   font=(APP_FONT,22,"bold"),cursor="hand2")
             payment_icon.pack(side="left",padx=22)
-        copy=tk.Frame(payment,bg="#111820"); copy.pack(side="left",fill="both",expand=True,pady=8)
-        tk.Label(copy,text="PAYMENT LEDGER",bg="#111820",fg="#F0F2F4",
+        copy=tk.Frame(payment,bg="#000000"); copy.pack(side="left",fill="both",expand=True,pady=8)
+        tk.Label(copy,text="PAYMENT LEDGER",bg="#000000",fg="#F0F2F4",
                  font=(APP_FONT,12,"bold"),anchor="w").pack(anchor="w")
         tk.Label(copy,text="OPEN THE EXISTING PAYMENT DETAILS WORKSPACE",
-                 bg="#111820",fg="#91A0AD",font=(APP_FONT,8),anchor="w").pack(anchor="w",pady=(7,0))
-        action=tk.Label(payment,text="OPEN LEDGER  →",bg="#1B252D",fg="#DCE6ED",
+                 bg="#000000",fg="#B0B0B0",font=(APP_FONT,8),anchor="w").pack(anchor="w",pady=(7,0))
+        action=tk.Label(payment,text="OPEN LEDGER  →",bg="#171717",fg="#FFFFFF",
                         font=(APP_FONT,9,"bold"),padx=16,pady=10,cursor="hand2")
         action.pack(side="right",padx=12)
         def open_ledger(_event=None):
@@ -717,34 +717,33 @@ class App(tk.Tk):
         return list(rows)
 
     def open_dashboard_card(self,key):
+        from tksheet import Sheet
         all_rows=self._dashboard_card_rows(key,self._dashboard_worker_data())
-        # Keep incomplete placeholder rows visible in the audit count, not mixed into worker results.
         def has_identity(item):
             v=item['values']
             return bool(str(v.get('NAME','') or '').strip() or str(v.get('BADGE','') or '').strip() or str(v.get('PASSPORT NUMBER','') or '').strip())
         rows=[item for item in all_rows if has_identity(item)]
         incomplete=len(all_rows)-len(rows)
-        win=tk.Toplevel(self);win.title(key+' | WORKER DETAILS');win.geometry('1120x700');win.minsize(820,500);win.configure(bg='#0B0F13');win.transient(self)
+        win=tk.Toplevel(self);win.title(key+' | WORKER DETAILS');win.geometry('1180x720');win.minsize(850,520);win.configure(bg='#000000');win.transient(self)
         style=ttk.Style(win)
-        style.configure('Dash.Treeview',background='#111820',foreground='#E6EDF3',fieldbackground='#111820',borderwidth=0,rowheight=34,font=(APP_FONT,10))
-        style.configure('Dash.Treeview.Heading',background='#202A33',foreground='#DCE5EC',relief='flat',font=(APP_FONT,9,'bold'),padding=(10,11))
-        style.map('Dash.Treeview',background=[('selected','#24594C')],foreground=[('selected','#FFFFFF')])
-        style.map('Dash.Treeview.Heading',background=[('active','#2A3944')])
-        outer=tk.Frame(win,bg='#0B0F13');outer.pack(fill='both',expand=True,padx=18,pady=16)
-        top=tk.Frame(outer,bg='#111820',highlightbackground='#26323B',highlightthickness=1);top.pack(fill='x')
-        titlebox=tk.Frame(top,bg='#111820');titlebox.pack(side='left',fill='x',expand=True,padx=18,pady=14)
-        tk.Label(titlebox,text=key,bg='#111820',fg='#F1F5F9',font=(APP_FONT,15,'bold')).pack(anchor='w')
-        tk.Label(titlebox,text='WORKER RECORDS  /  LIVE DATABASE VIEW',bg='#111820',fg='#8493A0',font=(APP_FONT,8,'bold')).pack(anchor='w',pady=(4,0))
-        metric=tk.Frame(top,bg='#111820');metric.pack(side='right',padx=18,pady=12)
-        count=tk.Label(metric,text=f'{len(rows):,} RECORDS',bg='#16382F',fg='#70D9B4',font=(APP_FONT,10,'bold'),padx=12,pady=7);count.pack(anchor='e')
-        if incomplete:
-            tk.Label(metric,text=f'{incomplete} incomplete record(s) not shown',bg='#111820',fg='#D6A85C',font=(APP_FONT,8)).pack(anchor='e',pady=(5,0))
-        toolsbar=tk.Frame(outer,bg='#111820',highlightbackground='#26323B',highlightthickness=1);toolsbar.pack(fill='x',pady=(12,10))
+        try:style.theme_use('clam')
+        except tk.TclError:pass
+        style.configure('Dash.TCombobox',fieldbackground='#101010',background='#171717',foreground='#F5F7FA',arrowcolor='#D8E0E7',bordercolor='#3B4248',lightcolor='#3B4248',darkcolor='#3B4248',padding=6)
+        style.map('Dash.TCombobox',fieldbackground=[('readonly','#101010'),('!disabled','#101010')],foreground=[('readonly','#F5F7FA'),('!disabled','#F5F7FA')],selectbackground=[('readonly','#24594C')],selectforeground=[('readonly','#FFFFFF')],background=[('active','#202020')])
+        style.configure('Dash.TEntry',fieldbackground='#101010',foreground='#FFFFFF',insertcolor='#FFFFFF',bordercolor='#3B4248',padding=7)
+        outer=tk.Frame(win,bg='#000000');outer.pack(fill='both',expand=True,padx=18,pady=16)
+        top=tk.Frame(outer,bg='#080808',highlightbackground='#303030',highlightthickness=1);top.pack(fill='x')
+        titlebox=tk.Frame(top,bg='#080808');titlebox.pack(side='left',fill='x',expand=True,padx=18,pady=13)
+        tk.Label(titlebox,text=key,bg='#080808',fg='#FFFFFF',font=(APP_FONT,15,'bold')).pack(anchor='w')
+        tk.Label(titlebox,text='WORKER RECORDS  /  LIVE DATABASE VIEW',bg='#080808',fg='#A6A6A6',font=(APP_FONT,8,'bold')).pack(anchor='w',pady=(4,0))
+        metric=tk.Frame(top,bg='#080808');metric.pack(side='right',padx=18,pady=11)
+        count=tk.Label(metric,text=f'{len(rows):,} RECORDS',bg='#101010',fg='#70D9B4',font=(APP_FONT,10,'bold'),padx=12,pady=7,highlightbackground='#343434',highlightthickness=1);count.pack(anchor='e')
+        if incomplete:tk.Label(metric,text=f'{incomplete} incomplete record(s) not shown',bg='#080808',fg='#E2B96F',font=(APP_FONT,8)).pack(anchor='e',pady=(5,0))
+        toolsbar=tk.Frame(outer,bg='#080808',highlightbackground='#303030',highlightthickness=1);toolsbar.pack(fill='x',pady=(12,10))
         searchvar=tk.StringVar()
-        tk.Label(toolsbar,text='SEARCH',bg='#111820',fg='#91A0AD',font=(APP_FONT,8,'bold')).pack(side='left',padx=(14,8),pady=10)
-        search=ttk.Entry(toolsbar,textvariable=searchvar,width=34);search.pack(side='left',pady=9)
-        search.insert(0,'')
-        tk.Label(toolsbar,text='Filter by name, badge, passport or nationality',bg='#111820',fg='#71808D',font=(APP_FONT,8)).pack(side='left',padx=12)
+        tk.Label(toolsbar,text='SEARCH',bg='#080808',fg='#E4E8EC',font=(APP_FONT,8,'bold')).pack(side='left',padx=(14,8),pady=10)
+        search=ttk.Entry(toolsbar,textvariable=searchvar,width=34,style='Dash.TEntry');search.pack(side='left',pady=8)
+        tk.Label(toolsbar,text='Name  •  Badge  •  Passport  •  Nationality',bg='#080808',fg='#A9B1B8',font=(APP_FONT,8)).pack(side='left',padx=12)
         category_var=tk.StringVar(value='ALL')
         if key in ('CATEGORY','NATIONALITY','COMPANY DETAILS'):
             field={'CATEGORY':'CATEGORY','NATIONALITY':'NATIONALITY','COMPANY DETAILS':'COMPANY NAME'}[key]
@@ -752,69 +751,60 @@ class App(tk.Tk):
             for item in rows:
                 value=str(item['values'].get(field,'') or '').strip()
                 if value:counts_by[value]=counts_by.get(value,0)+1
-            chooser=ttk.Combobox(toolsbar,textvariable=category_var,state='readonly',width=28,values=['ALL']+[f'{v} ({n})' for v,n in sorted(counts_by.items(),key=lambda pair:pair[0].casefold())])
-            chooser.pack(side='right',padx=(8,14),pady=8)
-            tk.Label(toolsbar,text='FILTER',bg='#111820',fg='#91A0AD',font=(APP_FONT,8,'bold')).pack(side='right')
-        else:field=None;counts_by={}
-        content=tk.Frame(outer,bg='#0B0F13',highlightbackground='#26323B',highlightthickness=1);content.pack(fill='both',expand=True)
+            options=['ALL CATEGORIES' if key=='CATEGORY' else ('ALL NATIONALITIES' if key=='NATIONALITY' else 'ALL COMPANIES')]
+            options += [f'{value}  |  {number} WORKERS' for value,number in sorted(counts_by.items(),key=lambda pair:pair[0].casefold())]
+            category_var.set(options[0])
+            chooser=ttk.Combobox(toolsbar,textvariable=category_var,state='readonly',width=34,values=options,style='Dash.TCombobox')
+            chooser.pack(side='right',padx=(8,14),pady=7)
+            tk.Label(toolsbar,text='CATEGORY FILTER' if key=='CATEGORY' else 'FILTER',bg='#080808',fg='#E4E8EC',font=(APP_FONT,8,'bold')).pack(side='right')
+        else:field=None;counts_by={};chooser=None
+        content=tk.Frame(outer,bg='#000000',highlightbackground='#3A3A3A',highlightthickness=1);content.pack(fill='both',expand=True)
         columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         if key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
         elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
         elif key in ('NATIONALITY','COMPANY DETAILS'):columns=('sl','badge','name');titles=('SL','BADGE','NAME')
         elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
-        holder=tk.Frame(content,bg='#0B0F13');holder.pack(fill='both',expand=True,padx=1,pady=1)
-        tree=ttk.Treeview(holder,columns=columns,show='headings',style='Dash.Treeview',selectmode='extended')
+        sheet=Sheet(content,headers=list(titles),show_row_index=False,theme='dark',font=(APP_FONT,10,'normal'),header_font=(APP_FONT,9,'bold'),default_column_width=160,show_vertical_grid=True,show_horizontal_grid=True,table_bg='#000000',table_fg='#F2F2F2',table_grid_fg='#383838',header_bg='#171717',header_fg='#FFFFFF',header_grid_fg='#555555',header_align='w',table_align='left',default_row_height=34,default_header_height=42,frame_bg='#000000')
+        sheet.pack(fill='both',expand=True,padx=1,pady=1)
+        sheet.enable_bindings('single_select','drag_select','row_select','column_select','ctrl_select','copy')
         widths={'sl':58,'badge':130,'name':270,'nationality':165,'passport':175,'arrival_date':145,'arrival_time':135,'airport':190,'terminal':130,'milestone':155}
-        for col,label in zip(columns,titles):
-            tree.heading(col,text=label,anchor='w')
-            tree.column(col,width=widths.get(col,150),minwidth=70,anchor='w',stretch=True)
-        ybar=ttk.Scrollbar(holder,orient='vertical',command=tree.yview);xbar=ttk.Scrollbar(holder,orient='horizontal',command=tree.xview)
-        tree.configure(yscrollcommand=ybar.set,xscrollcommand=xbar.set)
-        tree.grid(row=0,column=0,sticky='nsew');ybar.grid(row=0,column=1,sticky='ns');xbar.grid(row=1,column=0,sticky='ew')
-        holder.grid_rowconfigure(0,weight=1);holder.grid_columnconfigure(0,weight=1)
-        tree.tag_configure('odd',background='#111820',foreground='#E6EDF3')
-        tree.tag_configure('even',background='#151F27',foreground='#E6EDF3')
-        tree.tag_configure('arrival_green',background='#10251F',foreground='#65D6A8')
-        tree.tag_configure('arrival_red',background='#321C20',foreground='#FF858B')
-        tree.tag_configure('arrival_urgent',background='#702A32',foreground='#FFFFFF')
+        try:sheet.set_column_widths([widths.get(col,160) for col in columns])
+        except Exception:pass
         def raw(item,*keys):
             d={str(k).strip().upper():str(v or '').strip() for k,v in item.get('all_values',{}).items()}
             for k in keys:
                 if d.get(k.upper()):return d[k.upper()]
             return ''
         def visible_rows():
-            query=searchvar.get().strip().casefold()
-            selected=rows
-            if field and category_var.get()!='ALL':
-                wanted=category_var.get().rsplit(' (',1)[0]
+            query=searchvar.get().strip().casefold();selected=rows
+            if field and category_var.get()!=options[0]:
+                wanted=category_var.get().rsplit('  |  ',1)[0]
                 selected=[item for item in selected if str(item['values'].get(field,'') or '').strip()==wanted]
-            if query:
-                selected=[item for item in selected if query in ' '.join([str(v or '') for v in item['values'].values()]+list(item.get('all_values',{}).values())).casefold()]
+            if query:selected=[item for item in selected if query in ' '.join([str(v or '') for v in item['values'].values()]+list(item.get('all_values',{}).values())).casefold()]
             return selected
         def populate(*_):
-            selected=visible_rows();tree.delete(*tree.get_children())
+            selected=visible_rows();data=[]
             for index,item in enumerate(selected,1):
-                v=item['values'];tag='even' if index%2==0 else 'odd'
+                v=item['values']
                 if key=='TICKET NOTIFICATION':
                     arrival=self._dashboard_ticket_arrival(item)
                     if arrival is None:continue
-                    hours=(arrival-datetime.now()).total_seconds()/3600
-                    tag='arrival_green' if hours>48 else ('arrival_red' if hours>24 else 'arrival_urgent')
-                    values=(index,v.get('NAME',''),arrival.strftime('%d-%m-%Y'),raw(item,'TICKET TIME','ARRIVAL TIME'),raw(item,'AIRPORT'),raw(item,'TERMINAL'))
-                elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):values=(index,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY',''))
-                elif key=='6 MONTH PERIOD':values=(index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE',''))
-                elif key=='NATIONALITY':values=(index,v.get('BADGE',''),v.get('NAME',''))
-                elif key=='COMPANY DETAILS':values=(index,v.get('BADGE',''),v.get('NAME',''))
-                else:values=(index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''))
-                tree.insert('','end',values=values,tags=(tag,))
-            count.configure(text=f'{len(selected):,} RECORDS')
+                    data.append([index,v.get('NAME',''),arrival.strftime('%d-%m-%Y'),raw(item,'TICKET TIME','ARRIVAL TIME'),raw(item,'AIRPORT'),raw(item,'TERMINAL')])
+                elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):data.append([index,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY','')])
+                elif key=='6 MONTH PERIOD':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')])
+                elif key=='NATIONALITY':data.append([index,v.get('BADGE',''),v.get('NAME','')])
+                elif key=='COMPANY DETAILS':data.append([index,v.get('BADGE',''),v.get('NAME','')])
+                else:data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
+            sheet.set_sheet_data(data,redraw=True,reset_row_positions=True)
+            count.configure(text=f'{len(data):,} RECORDS')
         searchvar.trace_add('write',populate)
-        if field:chooser.bind('<<ComboboxSelected>>',populate)
+        if chooser:chooser.bind('<<ComboboxSelected>>',populate)
         populate()
-        footer=tk.Frame(outer,bg='#0B0F13');footer.pack(fill='x',pady=(10,0))
-        tk.Label(footer,text='Double-check incomplete records in the worker register; no database records were changed.',bg='#0B0F13',fg='#71808D',font=(APP_FONT,8)).pack(side='left')
+        footer=tk.Frame(outer,bg='#000000');footer.pack(fill='x',pady=(10,0))
+        tk.Label(footer,text='BLACK WORKSPACE  •  CLEAR ROW AND COLUMN GRID LINES',bg='#000000',fg='#858585',font=(APP_FONT,8)).pack(side='left')
         ttk.Button(footer,text='CLOSE',command=win.destroy).pack(side='right')
         search.focus_set()
+
     def refresh_dashboard(self):
         if not hasattr(self,"_dashboard_count_labels"):return
         rows=self._dashboard_worker_data()
