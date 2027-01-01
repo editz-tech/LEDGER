@@ -638,14 +638,15 @@ class App(tk.Tk):
         for column in range(4):
             cards_area.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
         self._dashboard_count_labels={}
+        self._dashboard_status_summary_labels={}
         self._dashboard_card_specs=(
             ("TOTAL","TOTAL","Σ"),("ACTIVE","ACTIVE","✓"),
-            ("RUNAWAY","RUNAWAY","!"),("REPLACED / REFUSE","REPLACED / REFUSE","R"),
+            ("RUNAWAY","RUNAWAY","!"),
+            ("REPLACED / CANCELLED / REJECTED / REFUSE","REPLACED / CANCELLED / REJECTED / REFUSE","R"),
             ("TICKET NOTIFICATION","TICKET NOTIFICATION","✉"),("CATEGORY","CATEGORY","▦"),
             ("NATIONALITY","NATIONALITY","◎"),("COMPANY DETAILS","COMPANY DETAILS","▤"),
             ("WAITING FOR LC","WAITING FOR LC","M"),("WAITING FOR E-VISA","WAITING FOR E-VISA","V"),
             ("IMMIGRATION PENDING","IMMIGRATION PENDING","I"),("6 MONTH PERIOD","6 MONTH PERIOD","6"),
-            ("CANCELLED","CANCELLED","×"),
         )
         card_bg="#000000"; icon_bg="#151515"
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
@@ -677,6 +678,11 @@ class App(tk.Tk):
             number=tk.Label(card,text="0",bg=card_bg,fg=count_color,
                             font=(APP_FONT,18,"bold"),anchor="w")
             number.pack(fill="x",padx=10,pady=(0,1))
+            if key=="REPLACED / CANCELLED / REJECTED / REFUSE":
+                summary=tk.Label(card,text="REPLACED 0  •  CANCELLED 0  •  REJECTED 0  •  REFUSE 0",
+                                 bg=card_bg,fg="#C8C8C8",font=(APP_FONT,6,"bold"),anchor="w")
+                summary.pack(fill="x",padx=10,pady=(0,1))
+                self._dashboard_status_summary_labels[key]=summary
             tk.Frame(card,bg="#3A3A3A",height=1,bd=0).pack(
                 fill="x",side="bottom",padx=9,pady=(0,3))
             tk.Label(card,text="LIVE WORKER COUNT",bg=card_bg,fg="#66717D",
@@ -775,11 +781,26 @@ class App(tk.Tk):
             except ValueError:pass
         return datetime.combine(parsed,clock or datetime.min.time())
 
+    def _dashboard_exception_status(self,item):
+        # The worker status is the reason/category shown in the combined
+        # exception card. Accept common spelling variants.
+        raw=str(item.get('values',{}).get('WORKER STATUS','') or '').strip()
+        normalized=' '.join(raw.casefold().replace('_',' ').replace('-',' ').split())
+        for status in ('replaced','cancelled','canceled','rejected','refuse','refused'):
+            if normalized==status or normalized.startswith(status+' '):
+                return 'CANCELLED' if status=='canceled' else ('REFUSE' if status=='refused' else status.upper())
+        # Preserve legacy XXX-marked records and show their saved reason if
+        # one is present; otherwise classify them as REPLACED.
+        all_values=item.get('all_values',{})
+        if any(str(value or '').strip().casefold()=='xxx' for value in all_values.values()):
+            for field,value in all_values.items():
+                if str(field).strip().casefold() in ('reason','status reason','replacement reason','remarks') and str(value or '').strip():
+                    return str(value).strip().upper()
+            return 'REPLACED'
+        return ''
+
     def _dashboard_is_replaced_refuse(self,item):
-        # Any saved field containing the standalone XXX marker routes the
-        # complete worker record to Replaced / Refuse.
-        return any(str(value or '').strip().casefold()=='xxx'
-                   for value in item.get('all_values',{}).values())
+        return bool(self._dashboard_exception_status(item))
 
     def _dashboard_waiting_for_lc(self,item):
         # Read LC-specific fields from the worker's actual saved custom fields.
@@ -806,11 +827,10 @@ class App(tk.Tk):
         norm=lambda v:str(v or '').strip().casefold()
         status=lambda x:norm(x['values'].get('WORKER STATUS'))
         if key=='TOTAL':return list(rows)
-        if key=='REPLACED / REFUSE':return [x for x in rows if self._dashboard_is_replaced_refuse(x)]
+        if key=='REPLACED / CANCELLED / REJECTED / REFUSE':return [x for x in rows if self._dashboard_is_replaced_refuse(x)]
         rows=[x for x in rows if not self._dashboard_is_replaced_refuse(x)]
         if key=='ACTIVE':return [x for x in rows if status(x)=='active']
         if key=='RUNAWAY':return [x for x in rows if 'runaway' in status(x)]
-        if key=='CANCELLED':return [x for x in rows if 'cancelled' in status(x) or 'canceled' in status(x)]
         if key=='TICKET NOTIFICATION':return [x for x in rows if self._dashboard_ticket_arrival(x)]
         if key=='WAITING FOR LC':return [x for x in rows if self._dashboard_waiting_for_lc(x)]
         if key=='WAITING FOR E-VISA':return [x for x in rows if any(t in norm(x['values'].get('E-VISA STATUS')) for t in ('wait','pending','process')) or ('wait' in status(x) and 'visa' in status(x))]
@@ -901,6 +921,9 @@ class App(tk.Tk):
         else:field=None;counts_by={};chooser=None
         content=tk.Frame(outer,bg='#000000',highlightbackground='#3A3A3A',highlightthickness=1);content.pack(fill='both',expand=True)
         columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
+        if key=='REPLACED / CANCELLED / REJECTED / REFUSE':
+            columns=('sl','badge','name','nationality','status')
+            titles=('SL','BADGE','NAME','NATIONALITY','STATUS')
         if key=='CATEGORY':columns=('sl','badge','name','nationality','category');titles=('SL','BADGE','NAME','NATIONALITY','CATEGORY')
         elif key=='NATIONALITY':columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         elif key in ('WAITING FOR LC','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
@@ -915,7 +938,7 @@ class App(tk.Tk):
         column_weights={
             'sl':0.08,'badge':0.20,'name':0.38,'nationality':0.30,
             'passport':0.30,'arrival_date':0.16,'arrival_time':0.15,
-            'airport':0.22,'terminal':0.13,'milestone':0.20,'category':0.22,
+            'airport':0.22,'terminal':0.13,'milestone':0.20,'category':0.22,'status':0.28,
         }
         def resize_worker_table(_event=None):
             try:
@@ -1059,6 +1082,8 @@ class App(tk.Tk):
                 elif key=='6 MONTH PERIOD':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')])
                 elif key=='CATEGORY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('CATEGORY','')])
                 elif key=='NATIONALITY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
+                elif key=='REPLACED / CANCELLED / REJECTED / REFUSE':
+                    data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),self._dashboard_exception_status(item)])
                 elif key=='COMPANY DETAILS':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
                 else:data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
             current_data=data
@@ -1147,10 +1172,10 @@ class App(tk.Tk):
         def present(item,key):return is_countable_value(item["values"].get(key,""))
         counts={
             "TOTAL":len(rows),
-            "REPLACED / REFUSE":len(replaced_rows),
+            "REPLACED / CANCELLED / REJECTED / REFUSE":len(replaced_rows),
             "ACTIVE":sum(1 for item in active_rows if norm(item["values"].get("WORKER STATUS"))=="active"),
             "RUNAWAY":sum(1 for item in active_rows if has_status(item,"runaway")),
-            "CANCELLED":sum(1 for item in active_rows if has_status(item,"cancelled","canceled")),
+
             "TICKET NOTIFICATION":sum(1 for item in active_rows if self._dashboard_ticket_arrival(item) is not None),
             "CATEGORY":len({norm(item["values"].get("CATEGORY")) for item in active_rows if present(item,"CATEGORY")}),
             "NATIONALITY":len({norm(item["values"].get("NATIONALITY")) for item in active_rows if present(item,"NATIONALITY")}),
@@ -1167,6 +1192,12 @@ class App(tk.Tk):
         }
         for key,label in self._dashboard_count_labels.items():
             label.configure(text=f"{counts.get(key,0):,}")
+        summary=self._dashboard_status_summary_labels.get("REPLACED / CANCELLED / REJECTED / REFUSE")
+        if summary is not None:
+            buckets={name:sum(1 for item in replaced_rows
+                              if self._dashboard_exception_status(item)==name)
+                     for name in ("REPLACED","CANCELLED","REJECTED","REFUSE")}
+            summary.configure(text="  •  ".join(f"{name} {buckets[name]}" for name in buckets))
 
     def run_global_search(self):
         # The toolbar entry is intentionally blank until the user types.
