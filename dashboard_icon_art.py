@@ -11,35 +11,8 @@ def _rounded_icon(kind):
     size = 128
     im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
 
-    # Soft shadow and a single glossy blue app tile.
-    shadow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    sd.rounded_rectangle((9, 12, 119, 122), radius=29, fill=(0, 25, 100, 155))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(7))
-    im.alpha_composite(shadow)
-    mask = Image.new("L", (size, size), 0)
-    md = ImageDraw.Draw(mask)
-    md.rounded_rectangle((8, 6, 120, 118), radius=29, fill=255)
-    tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    px = tile.load()
-    for y in range(size):
-        t = max(0.0, min(1.0, y / 118))
-        top = (0, 224, 255)
-        bottom = (0, 49, 224)
-        c = tuple(int(top[k] * (1-t) + bottom[k] * t) for k in range(3))
-        for x in range(size):
-            px[x, y] = (*c, 255)
-    tile.putalpha(mask)
-    im.alpha_composite(tile)
-
-    # Inner rim and restrained top gloss.
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((8, 6, 120, 118), radius=29, outline=(65, 224, 255, 245), width=2)
-    gloss = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(gloss)
-    gd.rounded_rectangle((15, 12, 113, 66), radius=24, fill=(255, 255, 255, 32))
-    gloss.putalpha(ImageChops_multiply(gloss.getchannel("A"), mask))
-    im.alpha_composite(gloss)
+    # Transparent canvas: no blue app tile, square, frame or background.
+    # Each foreground illustration is drawn directly onto the dashboard colour.
 
     d = ImageDraw.Draw(im)
     if kind == "mail":
