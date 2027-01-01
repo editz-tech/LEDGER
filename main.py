@@ -635,13 +635,14 @@ class App(tk.Tk):
             ("NATIONALITY","NATIONALITY","◎"),("COMPANY DETAILS","COMPANY DETAILS","▤"),
             ("WAITING FOR MOL","WAITING FOR MOL","M"),("WAITING FOR E-VISA","WAITING FOR E-VISA","V"),
             ("IMMIGRATION PENDING","IMMIGRATION PENDING","I"),("6 MONTH PERIOD","6 MONTH PERIOD","6"),
+            ("REPLACED / REFUSE","REPLACED / REFUSE","R"),
         )
         card_bg="#000000"; icon_bg="#151515"; accent="#58B99A"
         for column in range(4):
             self._dashboard_cards_frame.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
-        for row_index in range(3):
+        for row_index in range(4):
             self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=104,uniform="dashboard_count_rows")
-        self._dashboard_cards_frame.grid_rowconfigure(3,weight=0,minsize=82)
+        self._dashboard_cards_frame.grid_rowconfigure(4,weight=0,minsize=82)
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
             card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
                           highlightbackground="#353535",highlightthickness=1,height=98,bd=0)
@@ -673,7 +674,7 @@ class App(tk.Tk):
         # opens the existing password-protected payment details page.
         payment=tk.Frame(self._dashboard_cards_frame,bg="#000000",
                          highlightbackground="#383838",highlightthickness=1,height=78,bd=0,cursor="hand2")
-        payment.grid(row=3,column=0,columnspan=4,sticky="nsew",padx=7,pady=(5,7))
+        payment.grid(row=4,column=0,columnspan=4,sticky="nsew",padx=7,pady=(5,7))
         payment.grid_propagate(False)
         try:
             from PIL import Image, ImageTk
@@ -759,10 +760,18 @@ class App(tk.Tk):
             except ValueError:pass
         return datetime.combine(parsed,clock or datetime.min.time())
 
+    def _dashboard_is_replaced_refuse(self,item):
+        # Any saved field containing the standalone XXX marker routes the
+        # complete worker record to Replaced / Refuse.
+        return any(str(value or '').strip().casefold()=='xxx'
+                   for value in item.get('all_values',{}).values())
+
     def _dashboard_card_rows(self,key,rows):
         norm=lambda v:str(v or '').strip().casefold()
         status=lambda x:norm(x['values'].get('WORKER STATUS'))
         if key=='TOTAL':return list(rows)
+        if key=='REPLACED / REFUSE':return [x for x in rows if self._dashboard_is_replaced_refuse(x)]
+        rows=[x for x in rows if not self._dashboard_is_replaced_refuse(x)]
         if key=='ACTIVE':return [x for x in rows if status(x)=='active']
         if key=='RUNAWAY':return [x for x in rows if 'runaway' in status(x)]
         if key=='CANCELLED':return [x for x in rows if 'cancelled' in status(x) or 'canceled' in status(x)]
@@ -1090,6 +1099,8 @@ class App(tk.Tk):
     def refresh_dashboard(self):
         if not hasattr(self,"_dashboard_count_labels"):return
         rows=self._dashboard_worker_data()
+        replaced_rows=[item for item in rows if self._dashboard_is_replaced_refuse(item)]
+        active_rows=[item for item in rows if not self._dashboard_is_replaced_refuse(item)]
         def norm(value):return normalized_count_value(value)
         def has_status(item,*terms):
             value=norm(item["values"].get("WORKER STATUS",""))
@@ -1097,26 +1108,27 @@ class App(tk.Tk):
         def present(item,key):return is_countable_value(item["values"].get(key,""))
         counts={
             "TOTAL":len(rows),
-            "ACTIVE":sum(1 for item in rows if norm(item["values"].get("WORKER STATUS"))=="active"),
-            "RUNAWAY":sum(1 for item in rows if has_status(item,"runaway")),
-            "CANCELLED":sum(1 for item in rows if has_status(item,"cancelled","canceled")),
-            "TICKET NOTIFICATION":sum(1 for item in rows if self._dashboard_ticket_arrival(item) is not None),
-            "CATEGORY":len({norm(item["values"].get("CATEGORY")) for item in rows if present(item,"CATEGORY")}),
-            "NATIONALITY":len({norm(item["values"].get("NATIONALITY")) for item in rows if present(item,"NATIONALITY")}),
-            "COMPANY DETAILS":len({norm(item["values"].get("COMPANY NAME")) for item in rows if present(item,"COMPANY NAME")}),
-            "WAITING FOR MOL":sum(1 for item in rows if (
+            "REPLACED / REFUSE":len(replaced_rows),
+            "ACTIVE":sum(1 for item in active_rows if norm(item["values"].get("WORKER STATUS"))=="active"),
+            "RUNAWAY":sum(1 for item in active_rows if has_status(item,"runaway")),
+            "CANCELLED":sum(1 for item in active_rows if has_status(item,"cancelled","canceled")),
+            "TICKET NOTIFICATION":sum(1 for item in active_rows if self._dashboard_ticket_arrival(item) is not None),
+            "CATEGORY":len({norm(item["values"].get("CATEGORY")) for item in active_rows if present(item,"CATEGORY")}),
+            "NATIONALITY":len({norm(item["values"].get("NATIONALITY")) for item in active_rows if present(item,"NATIONALITY")}),
+            "COMPANY DETAILS":len({norm(item["values"].get("COMPANY NAME")) for item in active_rows if present(item,"COMPANY NAME")}),
+            "WAITING FOR MOL":sum(1 for item in active_rows if (
                 "wait" in norm(item["values"].get("MOL SIGNED DATE")) or
                 "pending" in norm(item["values"].get("MOL SIGNED DATE")) or
                 "wait" in norm(item["values"].get("WORKER STATUS")) and "mol" in norm(item["values"].get("WORKER STATUS"))
             )),
-            "WAITING FOR E-VISA":sum(1 for item in rows if (
+            "WAITING FOR E-VISA":sum(1 for item in active_rows if (
                 any(term in norm(item["values"].get("E-VISA STATUS")) for term in ("wait","pending","process")) or
                 ("wait" in norm(item["values"].get("WORKER STATUS")) and "visa" in norm(item["values"].get("WORKER STATUS")))
             )),
-            "IMMIGRATION PENDING":sum(1 for item in rows if (
+            "IMMIGRATION PENDING":sum(1 for item in active_rows if (
                 any(term in norm(item["values"].get("IMMIGRATION STATUS")) for term in ("pending","wait","process"))
             )),
-            "6 MONTH PERIOD":sum(1 for item in rows if bool(item["values"].get("6 MONTH MILE STONE"))),
+            "6 MONTH PERIOD":sum(1 for item in active_rows if bool(item["values"].get("6 MONTH MILE STONE"))),
         }
         for key,label in self._dashboard_count_labels.items():
             label.configure(text=f"{counts.get(key,0):,}")
