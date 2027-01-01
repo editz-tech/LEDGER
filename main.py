@@ -566,37 +566,45 @@ class App(tk.Tk):
 
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
-        f.configure(padding=(12,12))
-        # Minimal V-CORE dashboard: exactly the 12 requested count cards.
-        self._dashboard_cards_frame=tk.Frame(f,bg="#080808")
-        self._dashboard_cards_frame.pack(fill="both",expand=True)
+        f.configure(padding=(10,10))
+        # Premium, restrained V-CORE dashboard: retain the exact 12 requested
+        # count cards while reducing their height, visual noise and colour count.
+        self._dashboard_cards_frame=tk.Frame(f,bg="#101317")
+        self._dashboard_cards_frame.pack(fill="both",expand=True,anchor="n")
         self._dashboard_count_labels={}
         self._dashboard_card_specs=(
-            ("TOTAL","TOTAL","#FF7A32"),
-            ("ACTIVE","ACTIVE","#35C759"),
-            ("RUNAWAY","RUNAWAY","#FF6B6B"),
-            ("CANCELLED","CANCELLED","#A0A0A0"),
-            ("TICKET NOTIFICATION","TICKET NOTIFICATION","#2D8CFF"),
-            ("CATEGORY","CATEGORY","#B279E8"),
-            ("NATIONALITY","NATIONALITY","#29B6A6"),
-            ("COMPANY DETAILS","COMPANY DETAILS","#FFB020"),
-            ("WAITING FOR MOL","WAITING FOR MOL","#D69E36"),
-            ("WAITING FOR E-VISA","WAITING FOR E-VISA","#4EA5D9"),
-            ("IMMIGRATION PENDING","IMMIGRATION PENDING","#A78BFA"),
-            ("6 MONTH PERIOD","6 MONTH PERIOD","#E879A8"),
+            ("TOTAL","TOTAL","#C9874A"),
+            ("ACTIVE","ACTIVE","#C9874A"),
+            ("RUNAWAY","RUNAWAY","#C9874A"),
+            ("CANCELLED","CANCELLED","#C9874A"),
+            ("TICKET NOTIFICATION","TICKET NOTIFICATION","#C9874A"),
+            ("CATEGORY","CATEGORY","#C9874A"),
+            ("NATIONALITY","NATIONALITY","#C9874A"),
+            ("COMPANY DETAILS","COMPANY DETAILS","#C9874A"),
+            ("WAITING FOR MOL","WAITING FOR MOL","#C9874A"),
+            ("WAITING FOR E-VISA","WAITING FOR E-VISA","#C9874A"),
+            ("IMMIGRATION PENDING","IMMIGRATION PENDING","#C9874A"),
+            ("6 MONTH PERIOD","6 MONTH PERIOD","#C9874A"),
         )
+        for column in range(4):
+            self._dashboard_cards_frame.grid_columnconfigure(
+                column,weight=1,uniform="dashboard_count_cards")
+        for row_index in range(3):
+            self._dashboard_cards_frame.grid_rowconfigure(
+                row_index,weight=0,minsize=148,uniform="dashboard_count_rows")
         for index,(key,label,accent) in enumerate(self._dashboard_card_specs):
-            card=tk.Frame(self._dashboard_cards_frame,bg="#151515",
-                          highlightbackground="#4A4A4A",highlightthickness=1)
-            card.grid(row=index//4,column=index%4,sticky="nsew",padx=5,pady=5)
-            self._dashboard_cards_frame.grid_columnconfigure(index%4,weight=1,uniform="dashboard_count_cards")
-            self._dashboard_cards_frame.grid_rowconfigure(index//4,weight=1,uniform="dashboard_count_rows")
-            tk.Frame(card,bg=accent,height=4).pack(fill="x")
-            tk.Label(card,text=label,bg="#151515",fg="#D5D5D5",
-                     font=(APP_FONT,9,"bold"),anchor="center").pack(fill="x",padx=8,pady=(13,4))
-            number=tk.Label(card,text="0",bg="#151515",fg=accent,
-                            font=(APP_FONT,25,"bold"),anchor="center")
-            number.pack(fill="both",expand=True,padx=8,pady=(0,12))
+            card=tk.Frame(self._dashboard_cards_frame,bg="#1C2025",
+                          highlightbackground="#343B43",highlightthickness=1,
+                          height=140,bd=0)
+            card.grid(row=index//4,column=index%4,sticky="nsew",padx=6,pady=6)
+            card.grid_propagate(False)
+            tk.Frame(card,bg=accent,height=2,bd=0).pack(fill="x",side="top")
+            tk.Label(card,text=label,bg="#1C2025",fg="#AEB7C2",
+                     font=(APP_FONT,8,"bold"),anchor="center").pack(
+                         fill="x",padx=10,pady=(13,5))
+            number=tk.Label(card,text="0",bg="#1C2025",fg="#E4E8ED",
+                            font=(APP_FONT,23,"bold"),anchor="center")
+            number.pack(fill="both",expand=True,padx=10,pady=(0,10))
             self._dashboard_count_labels[key]=number
         self.refresh_dashboard()
 
