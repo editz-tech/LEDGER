@@ -567,44 +567,66 @@ class App(tk.Tk):
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
         f.configure(padding=(10,10))
-        # Premium, restrained V-CORE dashboard: retain the exact 12 requested
-        # count cards while reducing their height, visual noise and colour count.
-        self._dashboard_cards_frame=tk.Frame(f,bg="#101317")
+        # Premium KPI-style cards inspired by the supplied reference. Keep the
+        # exact 12 live worker counts; do not invent trend percentages.
+        self._dashboard_cards_frame=tk.Frame(f,bg="#0B0D10")
         self._dashboard_cards_frame.pack(fill="both",expand=True,anchor="n")
         self._dashboard_count_labels={}
         self._dashboard_card_specs=(
-            ("TOTAL","TOTAL","#C9874A"),
-            ("ACTIVE","ACTIVE","#C9874A"),
-            ("RUNAWAY","RUNAWAY","#C9874A"),
-            ("CANCELLED","CANCELLED","#C9874A"),
-            ("TICKET NOTIFICATION","TICKET NOTIFICATION","#C9874A"),
-            ("CATEGORY","CATEGORY","#C9874A"),
-            ("NATIONALITY","NATIONALITY","#C9874A"),
-            ("COMPANY DETAILS","COMPANY DETAILS","#C9874A"),
-            ("WAITING FOR MOL","WAITING FOR MOL","#C9874A"),
-            ("WAITING FOR E-VISA","WAITING FOR E-VISA","#C9874A"),
-            ("IMMIGRATION PENDING","IMMIGRATION PENDING","#C9874A"),
-            ("6 MONTH PERIOD","6 MONTH PERIOD","#C9874A"),
+            ("TOTAL","TOTAL","Σ"),
+            ("ACTIVE","ACTIVE","✓"),
+            ("RUNAWAY","RUNAWAY","!"),
+            ("CANCELLED","CANCELLED","×"),
+            ("TICKET NOTIFICATION","TICKET NOTIFICATION","✉"),
+            ("CATEGORY","CATEGORY","▦"),
+            ("NATIONALITY","NATIONALITY","◎"),
+            ("COMPANY DETAILS","COMPANY DETAILS","▤"),
+            ("WAITING FOR MOL","WAITING FOR MOL","M"),
+            ("WAITING FOR E-VISA","WAITING FOR E-VISA","V"),
+            ("IMMIGRATION PENDING","IMMIGRATION PENDING","I"),
+            ("6 MONTH PERIOD","6 MONTH PERIOD","6"),
         )
+        card_bg="#111418"
+        icon_bg="#1B2026"
+        accent="#58B99A"
         for column in range(4):
             self._dashboard_cards_frame.grid_columnconfigure(
                 column,weight=1,uniform="dashboard_count_cards")
         for row_index in range(3):
             self._dashboard_cards_frame.grid_rowconfigure(
-                row_index,weight=0,minsize=148,uniform="dashboard_count_rows")
-        for index,(key,label,accent) in enumerate(self._dashboard_card_specs):
-            card=tk.Frame(self._dashboard_cards_frame,bg="#1C2025",
-                          highlightbackground="#343B43",highlightthickness=1,
-                          height=140,bd=0)
-            card.grid(row=index//4,column=index%4,sticky="nsew",padx=6,pady=6)
+                row_index,weight=0,minsize=158,uniform="dashboard_count_rows")
+        for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
+            card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
+                          highlightbackground="#252B32",highlightthickness=1,
+                          height=150,bd=0)
+            card.grid(row=index//4,column=index%4,sticky="nsew",padx=7,pady=7)
             card.grid_propagate(False)
-            tk.Frame(card,bg=accent,height=2,bd=0).pack(fill="x",side="top")
-            tk.Label(card,text=label,bg="#1C2025",fg="#AEB7C2",
-                     font=(APP_FONT,8,"bold"),anchor="center").pack(
-                         fill="x",padx=10,pady=(13,5))
-            number=tk.Label(card,text="0",bg="#1C2025",fg="#E4E8ED",
-                            font=(APP_FONT,23,"bold"),anchor="center")
-            number.pack(fill="both",expand=True,padx=10,pady=(0,10))
+            top=tk.Frame(card,bg=card_bg,bd=0)
+            top.pack(fill="x",padx=15,pady=(13,0))
+            icon_tile=tk.Frame(top,bg=icon_bg,width=34,height=34,bd=0)
+            icon_tile.pack(side="left")
+            icon_tile.pack_propagate(False)
+            tk.Label(icon_tile,text=glyph,bg=icon_bg,fg="#B8C2CC",
+                     font=(APP_FONT,13,"bold")).pack(expand=True)
+            # A restrained ring detail echoes the reference without implying
+            # a fabricated up/down trend or percentage.
+            ring=tk.Frame(top,bg=card_bg,width=29,height=29,
+                          highlightbackground="#34443F",highlightthickness=1,bd=0)
+            ring.pack(side="right",pady=2)
+            ring.pack_propagate(False)
+            tk.Label(ring,text="•",bg=card_bg,fg=accent,
+                     font=(APP_FONT,12,"bold")).pack(expand=True)
+            tk.Label(card,text=label,bg=card_bg,fg="#89939E",
+                     font=(APP_FONT,8),anchor="w").pack(
+                         fill="x",padx=16,pady=(10,1))
+            number=tk.Label(card,text="0",bg=card_bg,fg="#F0F2F4",
+                            font=(APP_FONT,23,"bold"),anchor="w")
+            number.pack(fill="x",padx=15,pady=(0,5))
+            tk.Frame(card,bg="#252B32",height=1,bd=0).pack(
+                fill="x",side="bottom",padx=15,pady=(0,8))
+            tk.Label(card,text="LIVE WORKER COUNT",bg=card_bg,fg="#66717D",
+                     font=(APP_FONT,7),anchor="w").pack(
+                         fill="x",side="bottom",padx=16,pady=(0,4))
             self._dashboard_count_labels[key]=number
         self.refresh_dashboard()
 
