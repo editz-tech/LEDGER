@@ -1332,7 +1332,7 @@ class App(tk.Tk):
         groupbar.grid_rowconfigure(0,minsize=31)
         groupbar.grid_rowconfigure(1,minsize=29)
 
-        self.payment_tree=ttk.Treeview(f,columns=columns,show="headings",selectmode="extended")
+        self.payment_tree=ttk.Treeview(f,columns=columns,show="",selectmode="extended")
         headings=(("sl","",58),("badge","",105),("name","",190),("company","",165),
                   ("paid_by","",135),("received_amount","",120),("agent_name","",150),("paid_amount","",120))
         for key,label,width in headings:
@@ -1362,6 +1362,11 @@ class App(tk.Tk):
         self.style.configure("PaymentLedger.Treeview.Heading",background=self.colors["soft"],
                              foreground=self.colors["ink"],font=(APP_FONT,10,"bold"),padding=(6,8))
         self.payment_tree.configure(style="PaymentLedger.Treeview")
+        saved_vertical=self.c.execute(
+            "SELECT value FROM settings WHERE key='payment_vertical_presentation'"
+        ).fetchone()
+        vertical_value=saved_vertical["value"] if saved_vertical and saved_vertical["value"] in ("TOP","MIDDLE","BOTTOM") else "MIDDLE"
+        self.apply_payment_vertical_alignment(vertical_value)
 
     def _set_payment_horizontal_alignment(self,anchor):
         self.payment_alignment_var.set(anchor)
