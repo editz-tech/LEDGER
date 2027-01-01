@@ -662,6 +662,7 @@ class App(tk.Tk):
             tk.Label(card,text=label,bg=card_bg,fg="#89939E",
                      font=(APP_FONT,8),anchor="w").pack(fill="x",padx=12,pady=(5,0))
             count_color={
+                "TOTAL":"#20BCEB",
                 "ACTIVE":"#35D06A",
                 "RUNAWAY":"#FFD43B",
                 "REPLACED / REFUSE":"#FF4545",
