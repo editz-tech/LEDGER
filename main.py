@@ -631,12 +631,17 @@ class App(tk.Tk):
         content.pack(fill="both",expand=True)
         content.grid_columnconfigure(0,weight=1)
         content.grid_columnconfigure(1,weight=0,minsize=184)
+        # Keep a deliberate blank band at the top and let the existing
+        # three rows of statistics occupy the lower dashboard area.
         content.grid_rowconfigure(0,weight=1)
+        content.grid_rowconfigure(1,weight=4)
 
         cards_area=tk.Frame(content,bg="#000000")
-        cards_area.grid(row=0,column=0,sticky="nsew",padx=(0,10))
+        cards_area.grid(row=1,column=0,sticky="nsew",padx=(0,10))
         for column in range(4):
             cards_area.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
+        for row in range(3):
+            cards_area.grid_rowconfigure(row,weight=1,uniform="dashboard_count_rows")
         self._dashboard_count_labels={}
         self._dashboard_status_summary_labels={}
         self._dashboard_card_specs=(
@@ -694,7 +699,7 @@ class App(tk.Tk):
         # Keep the existing narrow right-side panel; no captions or decorative text.
         payment=tk.Frame(content,bg="#000000",highlightbackground="#777777",
                          highlightthickness=1,bd=0)
-        payment.grid(row=0,column=1,sticky="nsew",padx=(0,1),pady=1)
+        payment.grid(row=1,column=1,sticky="nsew",padx=(0,1),pady=1)
         payment.grid_columnconfigure(0,weight=1)
         for r in range(3):
             payment.grid_rowconfigure(r,weight=1,uniform="dashboard_shortcuts")
