@@ -3901,22 +3901,19 @@ class App(tk.Tk):
                 f"Permanently delete {len(ids)} selected worker record(s), including their saved resumes, photos, tickets and worker details?\n\nThis cannot be undone.",
                 icon="warning",parent=self):return
         try:
+            managed_files=[]
             for wid in ids:
-                for table in ("resumes","worker_tickets","photos"):
-                    if table=="resumes":
-                        paths=[row["stored_path"] for row in self.c.execute(
-                            "SELECT stored_path FROM resumes WHERE worker_id=?",(wid,)).fetchall()]
-                        for path in paths:
-                            self._remove_managed_worker_file(path,RESUMES)
-                    elif table=="worker_tickets":
-                        row=self.c.execute("SELECT stored_path FROM worker_tickets WHERE worker_id=?",(wid,)).fetchone()
-                        if row:self._remove_managed_worker_file(row["stored_path"],TICKETS)
-                    else:
-                        row=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(wid,)).fetchone()
-                        if row:self._remove_managed_worker_file(row["path"],PHOTOS)
+                managed_files.extend((row["stored_path"],RESUMES) for row in self.c.execute(
+                    "SELECT stored_path FROM resumes WHERE worker_id=?",(wid,)).fetchall())
+                ticket=self.c.execute("SELECT stored_path FROM worker_tickets WHERE worker_id=?",(wid,)).fetchone()
+                if ticket:managed_files.append((ticket["stored_path"],TICKETS))
+                photo=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(wid,)).fetchone()
+                if photo:managed_files.append((photo["path"],PHOTOS))
                 self.c.execute("DELETE FROM resumes WHERE worker_id=?",(wid,))
                 self.c.execute("DELETE FROM workers WHERE id=?",(wid,))
             self.c.commit()
+            for path,directory in managed_files:
+                self._remove_managed_worker_file(path,directory)
             self.selected_id=None
             self.undo_stack=[action for action in self.undo_stack
                              if not (action.get("type")=="delete" and
@@ -4908,14 +4905,17 @@ class App(tk.Tk):
                 "Permanently delete this worker and all linked resumes, photos, tickets and saved details? This cannot be undone.",
                 icon="warning",parent=self):return
         try:
+            managed_files=[]
             for table,directory,column in (("resumes",RESUMES,"stored_path"),
                                            ("worker_tickets",TICKETS,"stored_path"),
                                            ("photos",PHOTOS,"path")):
-                for row in self.c.execute(f"SELECT {column} AS path FROM {table} WHERE worker_id=?",(wid,)).fetchall():
-                    self._remove_managed_worker_file(row["path"],directory)
+                managed_files.extend((row["path"],directory) for row in self.c.execute(
+                    f"SELECT {column} AS path FROM {table} WHERE worker_id=?",(wid,)).fetchall())
             self.c.execute("DELETE FROM resumes WHERE worker_id=?",(wid,))
             self.c.execute("DELETE FROM workers WHERE id=?",(wid,))
-            self.c.commit();self.selected_id=None;self.refresh_all()
+            self.c.commit()
+            for path,directory in managed_files:self._remove_managed_worker_file(path,directory)
+            self.selected_id=None;self.refresh_all()
         except Exception as exc:
             self.c.rollback();messagebox.showerror("Delete failed",str(exc),parent=self)
     def copy_details(self,excel):
