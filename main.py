@@ -1316,6 +1316,10 @@ class App(tk.Tk):
         self.payment_tree.bind("<Configure>",lambda _event:self._autosize_payment_columns())
         self._payment_column_keys=columns
         self._payment_default_anchors={key:"center" for key in columns}
+        saved_anchors=self.c.execute("SELECT column_key,anchor FROM column_styles WHERE view_name='PAYMENT DETAILS'").fetchall()
+        for saved in saved_anchors:
+            if saved["column_key"] in columns and saved["anchor"] in ("w","center","e"):
+                self.payment_tree.column(saved["column_key"],anchor=saved["anchor"])
         self.refresh_payment_details()
 
     def _autosize_payment_columns(self):
