@@ -640,7 +640,7 @@ class App(tk.Tk):
         card_bg="#000000"; icon_bg="#151515"
         # Monochrome dashboard pictograms: one icon per section, rendered twice
         # (compact tile + large decorative mark) without changing count colours.
-        from PIL import Image, ImageDraw
+        from PIL import Image, ImageDraw, ImageTk
         def dashboard_icon(kind, size):
             image=Image.new("RGBA",(size,size),(0,0,0,0))
             draw=ImageDraw.Draw(image)
