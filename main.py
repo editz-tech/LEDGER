@@ -765,6 +765,27 @@ class App(tk.Tk):
         return any(str(value or '').strip().casefold()=='xxx'
                    for value in item.get('all_values',{}).values())
 
+    def _dashboard_waiting_for_lc(self,item):
+        # Read LC-specific fields from the worker's actual saved custom fields.
+        # The dashboard label was changed from MOL to LC, so never use the
+        # unrelated MOL SIGNED DATE field for this card.
+        values={str(k).strip().casefold():str(v or '').strip().casefold()
+                for k,v in item.get('all_values',{}).items()}
+        waiting_terms=('wait','pending','process')
+        for field,value in values.items():
+            compact=' '.join(field.replace('_',' ').replace('-',' ').split())
+            is_lc_field=(
+                compact in ('lc','lc status','labour card','labour card status',
+                            'labor card','labor card status','lc application status')
+                or 'labour card' in compact or 'labor card' in compact
+            )
+            if is_lc_field and any(term in value for term in waiting_terms):
+                return True
+        worker_status=str(item.get('values',{}).get('WORKER STATUS','')).strip().casefold()
+        return ('lc' in worker_status or 'labour card' in worker_status or 'labor card' in worker_status) and any(
+            term in worker_status for term in waiting_terms
+        )
+
     def _dashboard_card_rows(self,key,rows):
         norm=lambda v:str(v or '').strip().casefold()
         status=lambda x:norm(x['values'].get('WORKER STATUS'))
@@ -775,7 +796,7 @@ class App(tk.Tk):
         if key=='RUNAWAY':return [x for x in rows if 'runaway' in status(x)]
         if key=='CANCELLED':return [x for x in rows if 'cancelled' in status(x) or 'canceled' in status(x)]
         if key=='TICKET NOTIFICATION':return [x for x in rows if self._dashboard_ticket_arrival(x)]
-        if key=='WAITING FOR LC':return [x for x in rows if any(t in norm(x['values'].get('MOL SIGNED DATE')) for t in ('wait','pending')) or ('wait' in status(x) and 'mol' in status(x))]
+        if key=='WAITING FOR LC':return [x for x in rows if self._dashboard_waiting_for_lc(x)]
         if key=='WAITING FOR E-VISA':return [x for x in rows if any(t in norm(x['values'].get('E-VISA STATUS')) for t in ('wait','pending','process')) or ('wait' in status(x) and 'visa' in status(x))]
         if key=='IMMIGRATION PENDING':return [x for x in rows if any(t in norm(x['values'].get('IMMIGRATION STATUS')) for t in ('pending','wait','process'))]
         if key=='6 MONTH PERIOD':return [x for x in rows if x['values'].get('6 MONTH MILE STONE')]
@@ -1118,11 +1139,7 @@ class App(tk.Tk):
             "CATEGORY":len({norm(item["values"].get("CATEGORY")) for item in active_rows if present(item,"CATEGORY")}),
             "NATIONALITY":len({norm(item["values"].get("NATIONALITY")) for item in active_rows if present(item,"NATIONALITY")}),
             "COMPANY DETAILS":len({norm(item["values"].get("COMPANY NAME")) for item in active_rows if present(item,"COMPANY NAME")}),
-            "WAITING FOR LC":sum(1 for item in active_rows if (
-                "wait" in norm(item["values"].get("MOL SIGNED DATE")) or
-                "pending" in norm(item["values"].get("MOL SIGNED DATE")) or
-                "wait" in norm(item["values"].get("WORKER STATUS")) and "mol" in norm(item["values"].get("WORKER STATUS"))
-            )),
+            "WAITING FOR LC":sum(1 for item in active_rows if self._dashboard_waiting_for_lc(item)),
             "WAITING FOR E-VISA":sum(1 for item in active_rows if (
                 any(term in norm(item["values"].get("E-VISA STATUS")) for term in ("wait","pending","process")) or
                 ("wait" in norm(item["values"].get("WORKER STATUS")) and "visa" in norm(item["values"].get("WORKER STATUS")))
