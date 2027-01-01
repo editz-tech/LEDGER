@@ -745,12 +745,11 @@ class App(tk.Tk):
 
     def open_dashboard_card(self,key):
         from tksheet import Sheet
-        all_rows=self._dashboard_card_rows(key,self._dashboard_worker_data())
-        def has_identity(item):
-            v=item['values']
-            return bool(str(v.get('NAME','') or '').strip() or str(v.get('BADGE','') or '').strip() or str(v.get('PASSPORT NUMBER','') or '').strip())
-        rows=[item for item in all_rows if has_identity(item)]
-        incomplete=len(all_rows)-len(rows)
+        # Keep every non-archived worker record in its applicable section.
+        # A missing badge, name or passport is a blank cell, never a reason
+        # to hide the worker when other assigned fields contain information.
+        rows=self._dashboard_card_rows(key,self._dashboard_worker_data())
+        incomplete=0
         win=tk.Toplevel(self);win.title(key+' | WORKER DETAILS');win.geometry('1180x720');win.minsize(850,520);win.configure(bg='#000000');win.transient(self)
         style=ttk.Style(win)
         try:style.theme_use('clam')
