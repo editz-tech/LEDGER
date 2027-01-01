@@ -717,62 +717,107 @@ class App(tk.Tk):
         return list(rows)
 
     def open_dashboard_card(self,key):
-        rows=self._dashboard_card_rows(key,self._dashboard_worker_data())
-        win=tk.Toplevel(self);win.title(key+' DETAILS');win.geometry('1040x620');win.minsize(760,420);win.configure(bg='#0B0D10');win.transient(self)
-        head=tk.Frame(win,bg='#111820',padx=18,pady=13);head.pack(fill='x')
-        tk.Label(head,text=key,bg='#111820',fg='#F0F2F4',font=(APP_FONT,13,'bold')).pack(side='left')
-        count=tk.Label(head,text=f'{len(rows):,} WORKERS',bg='#111820',fg='#58B99A',font=(APP_FONT,10,'bold'));count.pack(side='right')
-        body=tk.Frame(win,bg='#0B0D10',padx=12,pady=12);body.pack(fill='both',expand=True)
+        all_rows=self._dashboard_card_rows(key,self._dashboard_worker_data())
+        # Keep incomplete placeholder rows visible in the audit count, not mixed into worker results.
+        def has_identity(item):
+            v=item['values']
+            return bool(str(v.get('NAME','') or '').strip() or str(v.get('BADGE','') or '').strip() or str(v.get('PASSPORT NUMBER','') or '').strip())
+        rows=[item for item in all_rows if has_identity(item)]
+        incomplete=len(all_rows)-len(rows)
+        win=tk.Toplevel(self);win.title(key+' | WORKER DETAILS');win.geometry('1120x700');win.minsize(820,500);win.configure(bg='#0B0F13');win.transient(self)
+        win.option_add('*Font',(APP_FONT,10))
+        style=ttk.Style(win)
+        try:style.theme_use('clam')
+        except tk.TclError:pass
+        style.configure('Dash.Treeview',background='#111820',foreground='#E6EDF3',fieldbackground='#111820',borderwidth=0,rowheight=34,font=(APP_FONT,10))
+        style.configure('Dash.Treeview.Heading',background='#202A33',foreground='#DCE5EC',relief='flat',font=(APP_FONT,9,'bold'),padding=(10,11))
+        style.map('Dash.Treeview',background=[('selected','#24594C')],foreground=[('selected','#FFFFFF')])
+        style.map('Dash.Treeview.Heading',background=[('active','#2A3944')])
+        outer=tk.Frame(win,bg='#0B0F13');outer.pack(fill='both',expand=True,padx=18,pady=16)
+        top=tk.Frame(outer,bg='#111820',highlightbackground='#26323B',highlightthickness=1);top.pack(fill='x')
+        titlebox=tk.Frame(top,bg='#111820');titlebox.pack(side='left',fill='x',expand=True,padx=18,pady=14)
+        tk.Label(titlebox,text=key,bg='#111820',fg='#F1F5F9',font=(APP_FONT,15,'bold')).pack(anchor='w')
+        tk.Label(titlebox,text='WORKER RECORDS  /  LIVE DATABASE VIEW',bg='#111820',fg='#8493A0',font=(APP_FONT,8,'bold')).pack(anchor='w',pady=(4,0))
+        metric=tk.Frame(top,bg='#111820');metric.pack(side='right',padx=18,pady=12)
+        count=tk.Label(metric,text=f'{len(rows):,} RECORDS',bg='#16382F',fg='#70D9B4',font=(APP_FONT,10,'bold'),padx=12,pady=7);count.pack(anchor='e')
+        if incomplete:
+            tk.Label(metric,text=f'{incomplete} incomplete record(s) not shown',bg='#111820',fg='#D6A85C',font=(APP_FONT,8)).pack(anchor='e',pady=(5,0))
+        toolsbar=tk.Frame(outer,bg='#111820',highlightbackground='#26323B',highlightthickness=1);toolsbar.pack(fill='x',pady=(12,10))
+        searchvar=tk.StringVar()
+        tk.Label(toolsbar,text='SEARCH',bg='#111820',fg='#91A0AD',font=(APP_FONT,8,'bold')).pack(side='left',padx=(14,8),pady=10)
+        search=ttk.Entry(toolsbar,textvariable=searchvar,width=34);search.pack(side='left',pady=9)
+        search.insert(0,'')
+        tk.Label(toolsbar,text='Filter by name, badge, passport or nationality',bg='#111820',fg='#71808D',font=(APP_FONT,8)).pack(side='left',padx=12)
+        category_var=tk.StringVar(value='ALL')
+        if key in ('CATEGORY','NATIONALITY','COMPANY DETAILS'):
+            field={'CATEGORY':'CATEGORY','NATIONALITY':'NATIONALITY','COMPANY DETAILS':'COMPANY NAME'}[key]
+            counts_by={}
+            for item in rows:
+                value=str(item['values'].get(field,'') or '').strip()
+                if value:counts_by[value]=counts_by.get(value,0)+1
+            chooser=ttk.Combobox(toolsbar,textvariable=category_var,state='readonly',width=28,values=['ALL']+[f'{v} ({n})' for v,n in sorted(counts_by.items(),key=lambda pair:pair[0].casefold())])
+            chooser.pack(side='right',padx=(8,14),pady=8)
+            tk.Label(toolsbar,text='FILTER',bg='#111820',fg='#91A0AD',font=(APP_FONT,8,'bold')).pack(side='right')
+        else:field=None;counts_by={}
+        content=tk.Frame(outer,bg='#0B0F13',highlightbackground='#26323B',highlightthickness=1);content.pack(fill='both',expand=True)
         columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         if key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
         elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
-        elif key=='NATIONALITY':columns=('sl','badge','name');titles=('SL','BADGE','NAME')
-        elif key=='COMPANY DETAILS':columns=('sl','badge','name');titles=('SL','BADGE','NAME')
+        elif key in ('NATIONALITY','COMPANY DETAILS'):columns=('sl','badge','name');titles=('SL','BADGE','NAME')
         elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
-        holder=tk.Frame(body,bg='#0B0D10');holder.pack(fill='both',expand=True)
-        tree=ttk.Treeview(holder,columns=columns,show='headings')
-        widths={'sl':55,'badge':120,'name':220,'nationality':150,'passport':160,'arrival_date':130,'arrival_time':120,'airport':180,'terminal':120,'milestone':150}
-        for col,title in zip(columns,titles):tree.heading(col,text=title);tree.column(col,width=widths.get(col,140),minwidth=55,anchor='w')
-        y=ttk.Scrollbar(holder,orient='vertical',command=tree.yview);x=ttk.Scrollbar(holder,orient='horizontal',command=tree.xview);tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
-        tree.grid(row=0,column=0,sticky='nsew');y.grid(row=0,column=1,sticky='ns');x.grid(row=1,column=0,sticky='ew');holder.grid_rowconfigure(0,weight=1);holder.grid_columnconfigure(0,weight=1)
-        tree.tag_configure('green',foreground='#55D6A4');tree.tag_configure('red',foreground='#FF626C');tree.tag_configure('urgent',foreground='#FFFFFF',background='#7B252D')
+        holder=tk.Frame(content,bg='#0B0F13');holder.pack(fill='both',expand=True,padx=1,pady=1)
+        tree=ttk.Treeview(holder,columns=columns,show='headings',style='Dash.Treeview',selectmode='extended')
+        widths={'sl':58,'badge':130,'name':270,'nationality':165,'passport':175,'arrival_date':145,'arrival_time':135,'airport':190,'terminal':130,'milestone':155}
+        for col,label in zip(columns,titles):
+            tree.heading(col,text=label,anchor='w')
+            tree.column(col,width=widths.get(col,150),minwidth=70,anchor='w',stretch=True)
+        ybar=ttk.Scrollbar(holder,orient='vertical',command=tree.yview);xbar=ttk.Scrollbar(holder,orient='horizontal',command=tree.xview)
+        tree.configure(yscrollcommand=ybar.set,xscrollcommand=xbar.set)
+        tree.grid(row=0,column=0,sticky='nsew');ybar.grid(row=0,column=1,sticky='ns');xbar.grid(row=1,column=0,sticky='ew')
+        holder.grid_rowconfigure(0,weight=1);holder.grid_columnconfigure(0,weight=1)
+        tree.tag_configure('odd',background='#111820',foreground='#E6EDF3')
+        tree.tag_configure('even',background='#151F27',foreground='#E6EDF3')
+        tree.tag_configure('arrival_green',background='#10251F',foreground='#65D6A8')
+        tree.tag_configure('arrival_red',background='#321C20',foreground='#FF858B')
+        tree.tag_configure('arrival_urgent',background='#702A32',foreground='#FFFFFF')
         def raw(item,*keys):
             d={str(k).strip().upper():str(v or '').strip() for k,v in item.get('all_values',{}).items()}
             for k in keys:
                 if d.get(k.upper()):return d[k.upper()]
             return ''
-        def populate(selected):
-            tree.delete(*tree.get_children())
-            for sl,item in enumerate(selected,1):
-                v=item['values']
+        def visible_rows():
+            query=searchvar.get().strip().casefold()
+            selected=rows
+            if field and category_var.get()!='ALL':
+                wanted=category_var.get().rsplit(' (',1)[0]
+                selected=[item for item in selected if str(item['values'].get(field,'') or '').strip()==wanted]
+            if query:
+                selected=[item for item in selected if query in ' '.join([str(v or '') for v in item['values'].values()]+list(item.get('all_values',{}).values())).casefold()]
+            return selected
+        def populate(*_):
+            selected=visible_rows();tree.delete(*tree.get_children())
+            for index,item in enumerate(selected,1):
+                v=item['values'];tag='even' if index%2==0 else 'odd'
                 if key=='TICKET NOTIFICATION':
                     arrival=self._dashboard_ticket_arrival(item)
-                    if not arrival:continue
+                    if arrival is None:continue
                     hours=(arrival-datetime.now()).total_seconds()/3600
-                    tag='green' if hours>48 else ('red' if hours>24 else 'urgent')
-                    vals=(sl,v.get('NAME',''),arrival.strftime('%d-%m-%Y'),raw(item,'TICKET TIME','ARRIVAL TIME'),raw(item,'AIRPORT'),raw(item,'TERMINAL'))
-                    tree.insert('','end',values=vals,tags=(tag,))
-                elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):tree.insert('','end',values=(sl,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY','')))
-                elif key=='6 MONTH PERIOD':tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')))
-                elif key=='NATIONALITY':tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME','')))
-                elif key=='COMPANY DETAILS':tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME','')))
-                else:tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')))
-            count.configure(text=f'{len(selected):,} WORKERS')
-        if key in ('CATEGORY','NATIONALITY','COMPANY DETAILS'):
-            field={'CATEGORY':'CATEGORY','NATIONALITY':'NATIONALITY','COMPANY DETAILS':'COMPANY NAME'}[key];opts={}
-            for item in rows:
-                name=item['values'].get(field,'').strip()
-                if name:opts[name]=opts.get(name,0)+1
-            bar=tk.Frame(body,bg='#111820',padx=10,pady=8);bar.pack(fill='x',pady=(0,10))
-            tk.Label(bar,text='SELECT '+field,bg='#111820',fg='#AAB6C1',font=(APP_FONT,8,'bold')).pack(side='left',padx=(0,12))
-            var=tk.StringVar(value='ALL');combo=ttk.Combobox(bar,textvariable=var,state='readonly',width=34,values=['ALL']+[f'{n}  ({c})' for n,c in sorted(opts.items(),key=lambda z:z[0].casefold())]);combo.pack(side='left')
-            tk.Label(bar,text=f'{len(opts)} OPTIONS',bg='#111820',fg='#58B99A',font=(APP_FONT,8,'bold')).pack(side='left',padx=14)
-            def choose(_event=None):
-                chosen=var.get();name=chosen.rsplit('  (',1)[0]
-                populate(rows if chosen=='ALL' else [item for item in rows if item['values'].get(field,'').strip()==name])
-            combo.bind('<<ComboboxSelected>>',choose)
-        populate(rows);ttk.Button(win,text='CLOSE',command=win.destroy).pack(anchor='e',padx=14,pady=(0,12))
-
+                    tag='arrival_green' if hours>48 else ('arrival_red' if hours>24 else 'arrival_urgent')
+                    values=(index,v.get('NAME',''),arrival.strftime('%d-%m-%Y'),raw(item,'TICKET TIME','ARRIVAL TIME'),raw(item,'AIRPORT'),raw(item,'TERMINAL'))
+                elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):values=(index,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY',''))
+                elif key=='6 MONTH PERIOD':values=(index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE',''))
+                elif key=='NATIONALITY':values=(index,v.get('BADGE',''),v.get('NAME',''))
+                elif key=='COMPANY DETAILS':values=(index,v.get('BADGE',''),v.get('NAME',''))
+                else:values=(index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''))
+                tree.insert('','end',values=values,tags=(tag,))
+            count.configure(text=f'{len(selected):,} RECORDS')
+        searchvar.trace_add('write',populate)
+        if field:chooser.bind('<<ComboboxSelected>>',populate)
+        populate()
+        footer=tk.Frame(outer,bg='#0B0F13');footer.pack(fill='x',pady=(10,0))
+        tk.Label(footer,text='Double-check incomplete records in the worker register; no database records were changed.',bg='#0B0F13',fg='#71808D',font=(APP_FONT,8)).pack(side='left')
+        ttk.Button(footer,text='CLOSE',command=win.destroy).pack(side='right')
+        search.focus_set()
     def refresh_dashboard(self):
         if not hasattr(self,"_dashboard_count_labels"):return
         rows=self._dashboard_worker_data()
