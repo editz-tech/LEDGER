@@ -868,7 +868,7 @@ class App(tk.Tk):
         elif key=='NATIONALITY':columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
         elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
-        elif key in ('NATIONALITY','COMPANY DETAILS'):columns=('sl','badge','name');titles=('SL','BADGE','NAME')
+        elif key=='COMPANY DETAILS':columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
         sheet=Sheet(content,headers=list(titles),show_row_index=False,theme='dark',font=(APP_FONT,10,'normal'),header_font=(APP_FONT,9,'bold'),default_column_width=160,show_vertical_grid=True,show_horizontal_grid=True,table_bg='#000000',table_fg='#F2F2F2',table_grid_fg='#383838',header_bg='#171717',header_fg='#FFFFFF',header_grid_fg='#555555',header_align='center',table_align='center',default_row_height=34,default_header_height=42,frame_bg='#000000')
         sheet.pack(fill='both',expand=True,padx=1,pady=1)
@@ -1022,7 +1022,7 @@ class App(tk.Tk):
                 elif key=='6 MONTH PERIOD':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')])
                 elif key=='CATEGORY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('CATEGORY','')])
                 elif key=='NATIONALITY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
-                elif key=='COMPANY DETAILS':data.append([index,v.get('BADGE',''),v.get('NAME','')])
+                elif key=='COMPANY DETAILS':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
                 else:data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
             current_data=data
             xxx_row_indices=[r for r,item in enumerate(selected) if self._dashboard_is_replaced_refuse(item)]
