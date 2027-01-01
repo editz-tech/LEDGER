@@ -714,19 +714,17 @@ class App(tk.Tk):
             self.dashboard_shortcut_images = []
             self.dashboard_shortcut_tiles = []
             for row, (name, encoded, command) in enumerate(shortcut_specs):
-                tile=tk.Frame(payment,bg="#000000",highlightbackground="#168BFF",
-                              highlightthickness=2,width=104,height=104,bd=0,cursor="hand2")
-                tile.grid(row=row,column=0,padx=8,pady=7,sticky="n")
-                tile.grid_propagate(False)
+                # Artwork sits directly on the dashboard background: no blue tile,
+                # outline, border or surrounding square.
                 icon=Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGBA")
-                icon.thumbnail((88,88),Image.Resampling.LANCZOS)
+                icon.thumbnail((126,126),Image.Resampling.LANCZOS)
                 photo=ImageTk.PhotoImage(icon)
                 self.dashboard_shortcut_images.append(photo)
-                image_label=tk.Label(tile,image=photo,bg="#000000",bd=0,cursor="hand2")
-                image_label.pack(expand=True,fill="both",padx=5,pady=5)
-                for widget in (tile,image_label):
-                    widget.bind("<Button-1>",lambda event,action=command:action())
-                self.dashboard_shortcut_tiles.append(tile)
+                image_label=tk.Label(payment,image=photo,bg="#000000",bd=0,
+                                     highlightthickness=0,cursor="hand2")
+                image_label.grid(row=row,column=0,padx=8,pady=10,sticky="nsew")
+                image_label.bind("<Button-1>",lambda event,action=command:action())
+                self.dashboard_shortcut_tiles.append(image_label)
         except Exception as exc:
             # Keep the dashboard usable if an optional bundled image cannot load.
             fallback_specs = (
@@ -735,15 +733,10 @@ class App(tk.Tk):
                 ("●", self.open_guest_records_placeholder),
             )
             for row,(glyph,command) in enumerate(fallback_specs):
-                tile=tk.Frame(payment,bg="#000000",highlightbackground="#168BFF",
-                              highlightthickness=2,width=104,height=104,bd=0,cursor="hand2")
-                tile.grid(row=row,column=0,padx=8,pady=7,sticky="n")
-                tile.grid_propagate(False)
-                label=tk.Label(tile,text=glyph,bg="#000000",fg="#FFFFFF",
-                               font=(APP_FONT,38,"bold"),cursor="hand2")
-                label.pack(expand=True,fill="both")
-                for widget in (tile,label):
-                    widget.bind("<Button-1>",lambda event,action=command:action())
+                label=tk.Label(payment,text=glyph,bg="#000000",fg="#FFFFFF",
+                               font=(APP_FONT,48,"bold"),bd=0,highlightthickness=0,cursor="hand2")
+                label.grid(row=row,column=0,padx=8,pady=10,sticky="nsew")
+                label.bind("<Button-1>",lambda event,action=command:action())
         self.refresh_dashboard()
 
 
