@@ -624,9 +624,19 @@ class App(tk.Tk):
     def build_dashboard_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="DASHBOARD"); self.pages["DASHBOARD"]=f
         f.configure(padding=(10,10))
-        # Twelve worker KPI cards remain separate from the dedicated Payment Ledger.
-        self._dashboard_cards_frame=tk.Frame(f,bg="#000000")
-        self._dashboard_cards_frame.pack(fill="x",expand=False,anchor="n")
+
+        # Keep every worker statistic visible in a compact three-column grid.
+        # Payment Ledger is a separate, single-icon shortcut at the right.
+        content=tk.Frame(f,bg="#000000")
+        content.pack(fill="both",expand=True)
+        content.grid_columnconfigure(0,weight=1)
+        content.grid_columnconfigure(1,weight=0,minsize=112)
+        content.grid_rowconfigure(0,weight=1)
+
+        cards_area=tk.Frame(content,bg="#000000")
+        cards_area.grid(row=0,column=0,sticky="nsew",padx=(0,10))
+        for column in range(3):
+            cards_area.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
         self._dashboard_count_labels={}
         self._dashboard_card_specs=(
             ("TOTAL","TOTAL","Σ"),("ACTIVE","ACTIVE","✓"),
@@ -637,17 +647,15 @@ class App(tk.Tk):
             ("IMMIGRATION PENDING","IMMIGRATION PENDING","I"),("6 MONTH PERIOD","6 MONTH PERIOD","6"),
             ("CANCELLED","CANCELLED","×"),
         )
-        card_bg="#000000"; icon_bg="#151515"; accent="#58B99A"
-        for column in range(4):
-            self._dashboard_cards_frame.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
-        for row_index in range(4):
-            self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=96,uniform="dashboard_count_rows")
+        card_bg="#000000"; icon_bg="#151515"
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
-            card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
-                          highlightbackground="#777777",highlightthickness=1,height=96,bd=0)
-            card.grid(row=index//4,column=index%4,sticky="nsew",padx=5,pady=5)
+            row_index,column=index//3,index%3
+            card=tk.Frame(cards_area,bg=card_bg,highlightbackground="#777777",
+                          highlightthickness=1,height=96,bd=0)
+            card.grid(row=row_index,column=column,sticky="nsew",padx=5,pady=5)
             card.grid_propagate(False)
-            top=tk.Frame(card,bg=card_bg,bd=0); top.pack(fill="x",padx=15,pady=(7,0))
+            top=tk.Frame(card,bg=card_bg,bd=0)
+            top.pack(fill="x",padx=15,pady=(7,0))
             icon_tile=tk.Frame(top,bg=icon_bg,width=34,height=34,bd=0)
             icon_tile.pack(side="left"); icon_tile.pack_propagate(False)
             tk.Label(icon_tile,text=glyph,bg=icon_bg,fg="#FFFFFF",
@@ -655,58 +663,52 @@ class App(tk.Tk):
             ring=tk.Frame(top,bg=card_bg,width=29,height=29,
                           highlightbackground="#BDBDBD",highlightthickness=1,bd=0)
             ring.pack(side="right",pady=2); ring.pack_propagate(False)
-            ring_action=tk.Label(ring,text='➜',bg=card_bg,fg="#FFFFFF",font=(APP_FONT,11,'bold'),cursor='hand2')
+            ring_action=tk.Label(ring,text="➜",bg=card_bg,fg="#FFFFFF",
+                                 font=(APP_FONT,11,"bold"),cursor="hand2")
             ring_action.pack(expand=True)
-            ring.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
-            ring_action.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
+            ring.bind("<Button-1>",lambda event,k=key:self.open_dashboard_card(k))
+            ring_action.bind("<Button-1>",lambda event,k=key:self.open_dashboard_card(k))
             tk.Label(card,text=label,bg=card_bg,fg="#FFFFFF",
                      font=(APP_FONT,9,"bold"),anchor="w").pack(fill="x",padx=12,pady=(5,0))
             count_color={
-                "TOTAL":"#20BCEB",
-                "ACTIVE":"#35D06A",
-                "RUNAWAY":"#FFD43B",
-                "REPLACED / REFUSE":"#FF4545",
+                "TOTAL":"#20BCEB","ACTIVE":"#35D06A",
+                "RUNAWAY":"#FFD43B","REPLACED / REFUSE":"#FF4545",
             }.get(key,"#F0F2F4")
             number=tk.Label(card,text="0",bg=card_bg,fg=count_color,
                             font=(APP_FONT,20,"bold"),anchor="w")
             number.pack(fill="x",padx=12,pady=(0,2))
-            tk.Frame(card,bg="#3A3A3A",height=1,bd=0).pack(fill="x",side="bottom",padx=12,pady=(0,4))
+            tk.Frame(card,bg="#3A3A3A",height=1,bd=0).pack(
+                fill="x",side="bottom",padx=12,pady=(0,4))
             tk.Label(card,text="LIVE WORKER COUNT",bg=card_bg,fg="#66717D",
-                     font=(APP_FONT,7),anchor="w").pack(fill="x",side="bottom",padx=12,pady=(0,2))
+                     font=(APP_FONT,7),anchor="w").pack(
+                fill="x",side="bottom",padx=12,pady=(0,2))
             self._dashboard_count_labels[key]=number
 
-        # Dedicated wide Payment Ledger tile: uses the user's supplied icon and
-        # opens the existing password-protected payment details page.
-        payment=tk.Frame(self._dashboard_cards_frame,bg="#000000",
-                         highlightbackground="#777777",highlightthickness=1,height=90,bd=0,cursor="hand2")
-        payment.grid(row=3,column=1,columnspan=3,sticky="nsew",padx=7,pady=5)
-        payment.grid_propagate(False)
+        # A compact, icon-only Payment Ledger shortcut on the right side.
+        # Clicking the icon opens the existing protected payment workspace.
+        payment_slot=tk.Frame(content,bg="#000000",width=112,bd=0)
+        payment_slot.grid(row=0,column=1,sticky="nsew")
+        payment_slot.grid_propagate(False)
+        payment_button=tk.Button(
+            payment_slot,text="↔ $",command=self.open_payment_details,
+            bg="#151515",fg="#FFFFFF",activebackground="#292929",
+            activeforeground="#FFFFFF",relief="solid",bd=1,
+            highlightthickness=1,highlightbackground="#777777",
+            font=(APP_FONT,23,"bold"),cursor="hand2",width=3,height=2
+        )
+        payment_button.place(relx=0.5,rely=0.5,anchor="center")
         try:
             from PIL import Image, ImageTk
             from payment_ledger_icon import PAYMENT_LEDGER_ICON_B64
-            icon=Image.open(io.BytesIO(base64.b64decode(PAYMENT_LEDGER_ICON_B64))).convert("RGB")
-            icon.thumbnail((50,50),Image.Resampling.LANCZOS)
+            icon=Image.open(io.BytesIO(base64.b64decode(PAYMENT_LEDGER_ICON_B64))).convert("RGBA")
+            icon.thumbnail((76,76),Image.Resampling.LANCZOS)
             self.payment_dashboard_icon=ImageTk.PhotoImage(icon)
-            payment_icon=tk.Label(payment,image=self.payment_dashboard_icon,bg="#000000",bd=0,cursor="hand2")
-            payment_icon.pack(side="left",padx=(12,14),pady=3)
+            payment_button.configure(
+                image=self.payment_dashboard_icon,text="",compound="center",
+                width=88,height=88,padx=0,pady=0
+            )
         except Exception:
-            payment_icon=tk.Label(payment,text="↔ $",bg="#111820",fg="#D7E2EA",
-                                  font=(APP_FONT,22,"bold"),cursor="hand2")
-            payment_icon.pack(side="left",padx=22)
-        copy=tk.Frame(payment,bg="#000000"); copy.pack(side="left",fill="both",expand=True,pady=8)
-        tk.Label(copy,text="PAYMENT LEDGER",bg="#000000",fg="#F0F2F4",
-                 font=(APP_FONT,11,"bold"),anchor="w").pack(anchor="w")
-        tk.Label(copy,text="OPEN THE EXISTING PAYMENT DETAILS WORKSPACE",
-                 bg="#000000",fg="#B0B0B0",font=(APP_FONT,7),anchor="w").pack(anchor="w",pady=(3,0))
-        action=tk.Label(payment,text="OPEN LEDGER  →",bg="#FFFFFF",fg="#000000",
-                        font=(APP_FONT,8,"bold"),padx=13,pady=7,cursor="hand2")
-        action.pack(side="right",padx=12)
-        def open_ledger(_event=None):
-            self.open_payment_details()
-        for widget in (payment,payment_icon,copy,action):
-            widget.bind("<Button-1>",open_ledger)
-        for widget in copy.winfo_children():
-            widget.bind("<Button-1>",open_ledger)
+            pass
         self.refresh_dashboard()
 
     def _dashboard_worker_data(self):
