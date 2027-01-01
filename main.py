@@ -726,6 +726,8 @@ class App(tk.Tk):
         columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
         if key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
         elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
+        elif key=='NATIONALITY':columns=('sl','badge','name');titles=('SL','BADGE','NAME')
+        elif key=='COMPANY DETAILS':columns=('sl','badge','name');titles=('SL','BADGE','NAME')
         elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
         holder=tk.Frame(body,bg='#0B0D10');holder.pack(fill='both',expand=True)
         tree=ttk.Treeview(holder,columns=columns,show='headings')
@@ -752,6 +754,8 @@ class App(tk.Tk):
                     tree.insert('','end',values=vals,tags=(tag,))
                 elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):tree.insert('','end',values=(sl,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY','')))
                 elif key=='6 MONTH PERIOD':tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')))
+                elif key=='NATIONALITY':tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME','')))
+                elif key=='COMPANY DETAILS':tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME','')))
                 else:tree.insert('','end',values=(sl,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')))
             count.configure(text=f'{len(selected):,} WORKERS')
         if key in ('CATEGORY','NATIONALITY','COMPANY DETAILS'):
