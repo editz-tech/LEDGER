@@ -1328,7 +1328,7 @@ class App(tk.Tk):
             cell.grid(row=row,column=col,columnspan=span,rowspan=rowspan,sticky="nsew",ipady=7)
             self._payment_group_labels[key]=cell
         for col in range(8):
-            groupbar.grid_columnconfigure(col,weight=0,minsize=(58,105,190,165,135,120,150,120)[col])
+            groupbar.grid_columnconfigure(col,weight=1,minsize=(58,105,190,165,135,120,150,120)[col])
         groupbar.grid_rowconfigure(0,minsize=31)
         groupbar.grid_rowconfigure(1,minsize=29)
 
@@ -1337,7 +1337,7 @@ class App(tk.Tk):
                   ("paid_by","",135),("received_amount","",120),("agent_name","",150),("paid_amount","",120))
         for key,label,width in headings:
             self.payment_tree.heading(key,text=label)
-            self.payment_tree.column(key,width=width,minwidth=55,anchor="center",stretch=True)
+            self.payment_tree.column(key,width=width,minwidth=55,anchor="center",stretch=False)
         self.payment_tree.pack(fill="both",expand=True,padx=4,pady=(0,8))
         self.payment_tree.bind("<Configure>",lambda _event:self._autosize_payment_columns())
         self._payment_default_anchors={key:"center" for key in columns}
@@ -1394,16 +1394,25 @@ class App(tk.Tk):
                 "paid_by":"PAID BY","received_amount":"AMOUNT",
                 "agent_name":"AGENT NAME","paid_amount":"AMOUNT"
             }
-            widths=[]
+            base=[]
             for key in self._payment_column_keys:
                 values=[str(tree.set(item,key) or "") for item in tree.get_children("")]
                 sample=max([heading_font.measure(header_text[key])]+[font.measure(v) for v in values]+[45])
-                width=min(420,max(65,sample+34))
-                tree.column(key,width=width)
-                widths.append(width)
+                base.append(min(420,max(65,sample+34)))
+
+            # Allocate the full available table width across all columns so
+            # the grouped header and data columns remain exactly aligned.
+            available=max(sum(base),tree.winfo_width()-4)
+            extra=max(0,available-sum(base))
+            widths=[w+(extra//len(base)) for w in base]
+            for index in range(extra % len(base)):
+                widths[index]+=1
+            for key,width in zip(self._payment_column_keys,widths):
+                tree.column(key,width=width,stretch=False)
             if hasattr(self,"payment_groupbar") and self.payment_groupbar.winfo_exists():
                 for index,width in enumerate(widths):
                     self.payment_groupbar.grid_columnconfigure(index,minsize=width,weight=0)
+                self.payment_groupbar.configure(width=sum(widths))
         except (tk.TclError,AttributeError):
             pass
 
