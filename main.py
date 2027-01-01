@@ -1288,10 +1288,12 @@ class App(tk.Tk):
 
         tk.Label(controls,text="ALIGNMENT",bg="#000000",fg="#FFFFFF",font=(APP_FONT,9,"bold")).pack(side="left",padx=(0,6))
         self.payment_alignment_var=tk.StringVar(value="center")
+        self.payment_alignment_column_var=tk.StringVar(value="ALL COLUMNS")
+        ttk.Combobox(controls,textvariable=self.payment_alignment_column_var,state="readonly",width=15,
+                     values=("ALL COLUMNS","SL","BADGE","NAME","COMPANY","PAID BY","RECEIVED AMOUNT","AGENT NAME","PAID AMOUNT")).pack(side="left",padx=(0,6))
         for label,value in (("LEFT","w"),("CENTER","center"),("RIGHT","e")):
             ttk.Radiobutton(controls,text=label,variable=self.payment_alignment_var,value=value).pack(side="left",padx=2)
-        ttk.Button(controls,text="APPLY TO SELECTED",command=self.apply_payment_alignment).pack(side="left",padx=(8,4))
-        ttk.Button(controls,text="APPLY TO ALL",command=lambda:self.apply_payment_alignment(all_rows=True)).pack(side="left",padx=4)
+        ttk.Button(controls,text="APPLY ALIGNMENT",command=self.apply_payment_alignment).pack(side="left",padx=(8,4))
 
         # Group labels form the two-level PAYMENT RECEIVED / PAID column header.
         groupbar=tk.Frame(f,bg="#292929",highlightbackground="#555555",highlightthickness=1)
@@ -1329,18 +1331,16 @@ class App(tk.Tk):
         except (tk.TclError,AttributeError):
             pass
 
-    def apply_payment_alignment(self,all_rows=False):
+    def apply_payment_alignment(self):
         if not hasattr(self,"payment_tree"): return
-        selected=self.payment_tree.get_children("") if all_rows else self.payment_tree.selection()
-        if not selected:
-            messagebox.showinfo("Select rows","Select one or more payment rows, or choose APPLY TO ALL.",parent=self)
-            return
         anchor=self.payment_alignment_var.get()
-        for key in self._payment_column_keys:
-            self.payment_tree.column(key,anchor=anchor)
-        # Persist the chosen default for this ledger view.
+        selected_label=self.payment_alignment_column_var.get()
+        labels={"SL":"sl","BADGE":"badge","NAME":"name","COMPANY":"company","PAID BY":"paid_by",
+                "RECEIVED AMOUNT":"received_amount","AGENT NAME":"agent_name","PAID AMOUNT":"paid_amount"}
+        keys=self._payment_column_keys if selected_label=="ALL COLUMNS" else (labels[selected_label],)
         self.c.execute("CREATE TABLE IF NOT EXISTS column_styles (view_name TEXT NOT NULL,column_key TEXT NOT NULL,anchor TEXT NOT NULL DEFAULT 'center',style_json TEXT NOT NULL DEFAULT '{}',PRIMARY KEY(view_name,column_key))")
-        for key in self._payment_column_keys:
+        for key in keys:
+            self.payment_tree.column(key,anchor=anchor)
             self.c.execute("INSERT OR REPLACE INTO column_styles(view_name,column_key,anchor,style_json) VALUES('PAYMENT DETAILS',?,?, '{}')",(key,anchor))
         self.c.commit()
 
