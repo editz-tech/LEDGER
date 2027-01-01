@@ -134,6 +134,17 @@ def setv(c,wid,fid,val):
     c.execute("INSERT INTO values_store(worker_id,field_id,value) VALUES(?,?,?) ON CONFLICT(worker_id,field_id) DO UPDATE SET value=excluded.value",(wid,fid,str(val)))
 def add_audit(c,action,detail):
     c.execute("INSERT INTO audit(at,action,detail) VALUES(?,?,?)",(datetime.now().isoformat(timespec="seconds"),action,detail))
+def is_countable_value(value):
+    """Treat the standalone XXX marker as an empty placeholder in every count."""
+    cleaned=str(value or "").strip()
+    return bool(cleaned) and cleaned.casefold()!="xxx"
+
+
+def normalized_count_value(value):
+    """Normalized value for dashboard status and distinct-value counting."""
+    return str(value or "").strip().casefold() if is_countable_value(value) else ""
+
+
 def purge_empty_worker_records(c):
     """Permanently remove worker rows with no populated fields or linked documents."""
     empty_ids=[row["id"] for row in c.execute(
@@ -770,8 +781,8 @@ class App(tk.Tk):
         all_rows=self._dashboard_card_rows(key,self._dashboard_worker_data())
         def has_assigned_data(item):
             values=item.get('all_values',{})
-            return (any(str(value or '').strip() for value in values.values())
-                    or bool(str(item.get('values',{}).get('TICKET DETAILS','') or '').strip()))
+            return (any(is_countable_value(value) for value in values.values())
+                    or is_countable_value(item.get('values',{}).get('TICKET DETAILS','')))
         rows=[item for item in all_rows if has_assigned_data(item)]
         incomplete=len(all_rows)-len(rows)
         win=tk.Toplevel(self);win.title(key+' | WORKER DETAILS');win.geometry('1180x720');win.minsize(850,520);win.configure(bg='#000000');win.transient(self)
@@ -800,7 +811,7 @@ class App(tk.Tk):
             initial_values={str(item['values'].get(field_name,'') or '').strip().casefold()
                             for item in rows
                             for field_name in [{'CATEGORY':'CATEGORY','NATIONALITY':'NATIONALITY','COMPANY DETAILS':'COMPANY NAME'}[key]]
-                            if str(item['values'].get(field_name,'') or '').strip()}
+                            if is_countable_value(item['values'].get(field_name,''))}
             initial_metric=f'{len(initial_values):,} {metric_units[key]}'
         else:
             initial_metric=f'{len(rows):,} RECORDS'
@@ -817,7 +828,7 @@ class App(tk.Tk):
             counts_by={}
             for item in rows:
                 value=str(item['values'].get(field,'') or '').strip()
-                if value:counts_by[value]=counts_by.get(value,0)+1
+                if is_countable_value(value):counts_by[value]=counts_by.get(value,0)+1
             options=['ALL CATEGORIES' if key=='CATEGORY' else ('ALL NATIONALITIES' if key=='NATIONALITY' else 'ALL COMPANIES')]
             options += [f'{value}  |  {number} WORKERS' for value,number in sorted(counts_by.items(),key=lambda pair:pair[0].casefold())]
             category_var.set(options[0])
@@ -986,7 +997,7 @@ class App(tk.Tk):
             query=searchvar.get().strip().casefold();selected=rows
             if field and category_var.get()!=options[0]:
                 wanted=category_var.get().rsplit('  |  ',1)[0]
-                selected=[item for item in selected if str(item['values'].get(field,'') or '').strip()==wanted]
+                selected=[item for item in selected if is_countable_value(item['values'].get(field,'')) and str(item['values'].get(field,'') or '').strip()==wanted]
             if query:selected=[item for item in selected if query in ' '.join([str(v or '') for v in item['values'].values()]+list(item.get('all_values',{}).values())).casefold()]
             return selected
         def populate(*_):
@@ -1019,7 +1030,7 @@ class App(tk.Tk):
             if field:
                 unique_values={str(item['values'].get(field,'') or '').strip().casefold()
                                for item in rows
-                               if str(item['values'].get(field,'') or '').strip()}
+                               if is_countable_value(item['values'].get(field,''))}
                 unit={'CATEGORY':'CATEGORIES','NATIONALITY':'NATIONALITIES','COMPANY DETAILS':'COMPANIES'}[key]
                 count.configure(text=f'{len(unique_values):,} {unit}')
             else:
@@ -1045,7 +1056,7 @@ class App(tk.Tk):
                 counts_by={}
                 for item in rows:
                     value=str(item['values'].get(field,'') or '').strip()
-                    if value:counts_by[value]=counts_by.get(value,0)+1
+                    if is_countable_value(value):counts_by[value]=counts_by.get(value,0)+1
                 options[:]=[
                     'ALL CATEGORIES' if key=='CATEGORY' else
                     ('ALL NATIONALITIES' if key=='NATIONALITY' else 'ALL COMPANIES')
@@ -1079,11 +1090,11 @@ class App(tk.Tk):
     def refresh_dashboard(self):
         if not hasattr(self,"_dashboard_count_labels"):return
         rows=self._dashboard_worker_data()
-        def norm(value):return str(value or "").strip().casefold()
+        def norm(value):return normalized_count_value(value)
         def has_status(item,*terms):
             value=norm(item["values"].get("WORKER STATUS",""))
             return any(term in value for term in terms)
-        def present(item,key):return bool(str(item["values"].get(key,"") or "").strip())
+        def present(item,key):return is_countable_value(item["values"].get(key,""))
         counts={
             "TOTAL":len(rows),
             "ACTIVE":sum(1 for item in rows if norm(item["values"].get("WORKER STATUS"))=="active"),
