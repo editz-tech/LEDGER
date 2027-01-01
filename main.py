@@ -134,6 +134,25 @@ def setv(c,wid,fid,val):
     c.execute("INSERT INTO values_store(worker_id,field_id,value) VALUES(?,?,?) ON CONFLICT(worker_id,field_id) DO UPDATE SET value=excluded.value",(wid,fid,str(val)))
 def add_audit(c,action,detail):
     c.execute("INSERT INTO audit(at,action,detail) VALUES(?,?,?)",(datetime.now().isoformat(timespec="seconds"),action,detail))
+def purge_empty_worker_records(c):
+    """Permanently remove worker rows with no populated fields or linked documents."""
+    empty_ids=[row["id"] for row in c.execute(
+        "SELECT w.id FROM workers w "
+        "WHERE NOT EXISTS (SELECT 1 FROM values_store v WHERE v.worker_id=w.id "
+        "AND TRIM(COALESCE(v.value,''))<>'') "
+        "AND NOT EXISTS (SELECT 1 FROM resumes r WHERE r.worker_id=w.id) "
+        "AND NOT EXISTS (SELECT 1 FROM worker_tickets t WHERE t.worker_id=w.id) "
+        "AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.worker_id=w.id)"
+    ).fetchall()]
+    if empty_ids:
+        c.executemany("DELETE FROM workers WHERE id=?",[(wid,) for wid in empty_ids])
+        c.commit()
+    # Blank value rows are not meaningful saved data; remove them as well.
+    c.execute("DELETE FROM values_store WHERE TRIM(COALESCE(value,''))=''")
+    c.commit()
+    return len(empty_ids)
+
+
 def plus_months(d,months=6):
     m=d.month-1+months; y=d.year+m//12; m=m%12+1
     return date(y,m,min(d.day,calendar.monthrange(y,m)[1]))
@@ -277,7 +296,7 @@ class App(tk.Tk):
             except tk.TclError:
                 pass
         self.bind("<Map>", self._keep_main_window_maximized, add="+")
-        self.configure(bg="#000000"); self._bundled_font_files=register_bundled_fonts(); apply_default_tk_fonts(self); self.c=connect(); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
+        self.configure(bg="#000000"); self._bundled_font_files=register_bundled_fonts(); apply_default_tk_fonts(self); self.c=connect(); purge_empty_worker_records(self.c); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
         self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
         self.style.configure(".",font=(APP_FONT,10),background=self.colors["bg"],foreground=self.colors["ink"])
@@ -3652,6 +3671,8 @@ class App(tk.Tk):
         sheet.after_idle(lambda n=name,s=sheet:self._schedule_sheet_fit(n,s))
         self.refresh_summary_cards(name)
     def refresh_all(self):
+        # Enforce the no-empty-worker rule before rebuilding any section.
+        purge_empty_worker_records(self.c)
         # Refresh every page backed by the local database. Auxiliary widgets
         # are refreshed through their owning page to preserve layout, searches
         # and saved column widths.
@@ -3852,6 +3873,16 @@ class App(tk.Tk):
             messagebox.showerror("Undo failed", str(exc), parent=self)
         return "break"
 
+    @staticmethod
+    def _remove_managed_worker_file(path,managed_dir):
+        if not path:return
+        try:
+            candidate=Path(path).resolve(); root=Path(managed_dir).resolve()
+            if candidate!=root and root in candidate.parents and candidate.is_file():
+                candidate.unlink()
+        except (OSError,RuntimeError,ValueError):
+            pass
+
     def delete_selected_workers(self,name):
         sheet=self.pages.get(name+"_tree")
         if sheet is None:return
@@ -3866,24 +3897,32 @@ class App(tk.Tk):
         ids=[row_ids[r] for r in rows if r<len(row_ids)]
         if not ids:
             messagebox.showinfo("Delete","Select one or more worker rows first.",parent=self);return
-        if not messagebox.askyesno("Confirm delete",
-                f"Delete {len(ids)} selected worker record(s)?\n\nLinked resume records will also be removed from the list. Press Ctrl+Z to undo this deletion before closing the app.",
-                parent=self):return
-        snapshots=[]
+        if not messagebox.askyesno("Confirm permanent delete",
+                f"Permanently delete {len(ids)} selected worker record(s), including their saved resumes, photos, tickets and worker details?\n\nThis cannot be undone.",
+                icon="warning",parent=self):return
         try:
             for wid in ids:
-                worker=self.c.execute("SELECT * FROM workers WHERE id=?",(wid,)).fetchone()
-                if not worker:continue
-                values={row["field_id"]:row["value"] for row in self.c.execute("SELECT field_id,value FROM values_store WHERE worker_id=?",(wid,)).fetchall()}
-                resumes=[dict(row) for row in self.c.execute("SELECT * FROM resumes WHERE worker_id=?",(wid,)).fetchall()]
-                photo_row=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(wid,)).fetchone()
-                snapshots.append({"id":wid,"archived":worker["archived"],"created_at":worker["created_at"],"values":values,"resumes":resumes,"photo":dict(photo_row) if photo_row else None})
+                for table in ("resumes","worker_tickets","photos"):
+                    if table=="resumes":
+                        paths=[row["stored_path"] for row in self.c.execute(
+                            "SELECT stored_path FROM resumes WHERE worker_id=?",(wid,)).fetchall()]
+                        for path in paths:
+                            self._remove_managed_worker_file(path,RESUMES)
+                    elif table=="worker_tickets":
+                        row=self.c.execute("SELECT stored_path FROM worker_tickets WHERE worker_id=?",(wid,)).fetchone()
+                        if row:self._remove_managed_worker_file(row["stored_path"],TICKETS)
+                    else:
+                        row=self.c.execute("SELECT path FROM photos WHERE worker_id=?",(wid,)).fetchone()
+                        if row:self._remove_managed_worker_file(row["path"],PHOTOS)
                 self.c.execute("DELETE FROM resumes WHERE worker_id=?",(wid,))
                 self.c.execute("DELETE FROM workers WHERE id=?",(wid,))
             self.c.commit()
-            if snapshots:self.undo_stack.append({"type":"delete","workers":snapshots})
-            self.selected_id=None;self.refresh_all()
-            messagebox.showinfo("Deleted",f"Deleted {len(snapshots)} worker record(s). Use Ctrl+Z to undo.",parent=self)
+            self.selected_id=None
+            self.undo_stack=[action for action in self.undo_stack
+                             if not (action.get("type")=="delete" and
+                                     any(worker.get("id") in ids for worker in action.get("workers",[])))]
+            self.refresh_all()
+            messagebox.showinfo("Permanently deleted",f"Permanently deleted {len(ids)} worker record(s).",parent=self)
         except Exception as exc:
             self.c.rollback();messagebox.showerror("Delete failed",str(exc),parent=self)
     def active_fields(self): return field_rows(self.c,False)
@@ -4864,8 +4903,21 @@ class App(tk.Tk):
         self.worker_form(self.selected_id)
     def archive_worker(self):
         if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
-        if messagebox.askyesno("Archive","Archive selected worker?"):
-            self.c.execute("UPDATE workers SET archived=1 WHERE id=?",(self.selected_id,)); self.c.commit(); self.selected_id=None; self.refresh_all()
+        wid=self.selected_id
+        if not messagebox.askyesno("Permanently delete worker",
+                "Permanently delete this worker and all linked resumes, photos, tickets and saved details? This cannot be undone.",
+                icon="warning",parent=self):return
+        try:
+            for table,directory,column in (("resumes",RESUMES,"stored_path"),
+                                           ("worker_tickets",TICKETS,"stored_path"),
+                                           ("photos",PHOTOS,"path")):
+                for row in self.c.execute(f"SELECT {column} AS path FROM {table} WHERE worker_id=?",(wid,)).fetchall():
+                    self._remove_managed_worker_file(row["path"],directory)
+            self.c.execute("DELETE FROM resumes WHERE worker_id=?",(wid,))
+            self.c.execute("DELETE FROM workers WHERE id=?",(wid,))
+            self.c.commit();self.selected_id=None;self.refresh_all()
+        except Exception as exc:
+            self.c.rollback();messagebox.showerror("Delete failed",str(exc),parent=self)
     def copy_details(self,excel):
         if not self.selected_id: messagebox.showinfo("Select worker","Select a worker row first."); return
         fs=field_rows(self.c,True); pairs=[(f["name"],getv(self.c,self.selected_id,f["id"])) for f in fs]
@@ -5253,8 +5305,18 @@ class App(tk.Tk):
         except Exception as e: messagebox.showerror("Replace failed",str(e))
     def remove_resume(self):
         r=self.resume_selected()
-        if r and messagebox.askyesno("Archive resume","Archive this resume? Its local PDF will be retained."):
-            self.c.execute("UPDATE resumes SET archived=1 WHERE id=?",(r["id"],)); self.c.commit(); self.search_resumes()
+        if not r:return
+        if messagebox.askyesno("Permanently delete resume",
+                "Permanently remove this resume from the software and its managed storage? This cannot be undone.",
+                icon="warning",parent=self):
+            try:
+                self.c.execute("DELETE FROM resumes WHERE id=?",(r["id"],))
+                self.c.commit()
+                self._remove_managed_worker_file(r["stored_path"],RESUMES)
+                self.search_resumes()
+                self.refresh_all()
+            except Exception as exc:
+                self.c.rollback();messagebox.showerror("Delete failed",str(exc),parent=self)
     def build_countdown_page(self):
         f=ttk.Frame(self.nb); self.nb.add(f,text="SIX-MONTH COUNTDOWN"); self.pages["SIX-MONTH COUNTDOWN"]=f
         ttk.Label(f,text="Workers approaching or completing six months from their company joining date.",font=(APP_FONT,12)).pack(anchor="w",padx=12,pady=10)
