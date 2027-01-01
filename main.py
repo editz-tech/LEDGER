@@ -764,20 +764,31 @@ class App(tk.Tk):
         elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
         elif key in ('NATIONALITY','COMPANY DETAILS'):columns=('sl','badge','name');titles=('SL','BADGE','NAME')
         elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
-        sheet=Sheet(content,headers=list(titles),show_row_index=False,theme='dark',font=(APP_FONT,10,'normal'),header_font=(APP_FONT,9,'bold'),default_column_width=160,show_vertical_grid=True,show_horizontal_grid=True,table_bg='#000000',table_fg='#F2F2F2',table_grid_fg='#383838',header_bg='#171717',header_fg='#FFFFFF',header_grid_fg='#555555',header_align='w',table_align='left',default_row_height=34,default_header_height=42,frame_bg='#000000')
+        sheet=Sheet(content,headers=list(titles),show_row_index=False,theme='dark',font=(APP_FONT,10,'normal'),header_font=(APP_FONT,9,'bold'),default_column_width=160,show_vertical_grid=True,show_horizontal_grid=True,table_bg='#000000',table_fg='#F2F2F2',table_grid_fg='#383838',header_bg='#171717',header_fg='#FFFFFF',header_grid_fg='#555555',header_align='center',table_align='center',default_row_height=34,default_header_height=42,frame_bg='#000000')
         sheet.pack(fill='both',expand=True,padx=1,pady=1)
         sheet.enable_bindings('single_select','drag_select','row_select','column_select','ctrl_select','copy')
         widths={'sl':58,'badge':130,'name':270,'nationality':165,'passport':175,'arrival_date':145,'arrival_time':135,'airport':190,'terminal':130,'milestone':155}
         try:sheet.set_column_widths([widths.get(col,160) for col in columns])
+        except Exception:pass
+        # Default alignment: all headings centered; worker data centered except names, which stay left aligned.
+        try:
+            sheet.align_header(columns=list(range(len(columns))),align='center',redraw=False)
+            sheet.align_columns(columns=[c for c,col in enumerate(columns) if col!='name'],align='center',redraw=False)
+            if 'name' in columns:sheet.align_columns(columns=[columns.index('name')],align='w',redraw=False)
         except Exception:pass
         alignbar=tk.Frame(outer,bg='#080808',highlightbackground='#303030',highlightthickness=1);alignbar.pack(fill='x',pady=(0,10))
         hgroup=tk.Frame(alignbar,bg='#080808');hgroup.pack(side='left',padx=(10,5),pady=5)
         tk.Label(hgroup,text='HORIZONTAL:',bg='#080808',fg='#D0D0D0',font=(APP_FONT,8,'bold')).pack(side='left',padx=(0,6))
         vgroup=tk.Frame(alignbar,bg='#080808');vgroup.pack(side='left',padx=8,pady=5)
         tk.Label(vgroup,text='VERTICAL:',bg='#080808',fg='#D0D0D0',font=(APP_FONT,8,'bold')).pack(side='left',padx=(0,6))
-        alignment_status=tk.Label(alignbar,text='Select cells, rows or columns',bg='#080808',fg='#A5A5A5',font=(APP_FONT,8))
+        alignment_status=tk.Label(alignbar,text='Select a heading or worker cells',bg='#080808',fg='#A5A5A5',font=(APP_FONT,8))
         alignment_status.pack(side='right',padx=12)
         vertical_modes={}
+        header_vertical_modes={c:'middle' for c in range(len(columns))}
+        current_data=[]
+        def selected_columns():
+            try:return {int(c) for c in sheet.get_selected_columns()}
+            except Exception:return set()
         def selected_targets():
             targets=set()
             try:targets.update((int(r),int(c)) for r,c in sheet.get_selected_cells())
@@ -787,7 +798,7 @@ class App(tk.Tk):
                     targets.update((int(r),c) for c in range(len(columns)))
             except Exception:pass
             try:
-                for c in sheet.get_selected_columns():
+                for c in selected_columns():
                     targets.update((r,int(c)) for r in range(len(current_data)))
             except Exception:pass
             if not targets:
@@ -798,56 +809,64 @@ class App(tk.Tk):
                 except Exception:pass
             return {(r,c) for r,c in targets if 0<=r<len(current_data) and 0<=c<len(columns)}
         def apply_horizontal(anchor):
-            targets=selected_targets()
-            if not targets:
-                alignment_status.configure(text='Select cells, rows or columns first',fg='#E3B66D');return
+            targets=selected_targets();cols=selected_columns()
+            if not targets and not cols:
+                alignment_status.configure(text='Select a heading, cell, row or column first',fg='#E3B66D');return
             try:
-                sheet.align_cells(cells=sorted(targets),align=anchor,redraw=True)
-                alignment_status.configure(text='Horizontal alignment applied',fg='#70D9B4')
+                if cols:sheet.align_columns(columns=sorted(cols),align=anchor,align_header=True,redraw=False)
+                if targets:sheet.align_cells(cells=sorted(targets),align=anchor,redraw=False)
+                sheet.refresh()
+                alignment_status.configure(text='Horizontal alignment applied to selection',fg='#70D9B4')
             except Exception as exc:
                 alignment_status.configure(text='Alignment failed: '+str(exc)[:70],fg='#FF8585')
         def apply_vertical(mode):
-            targets=selected_targets()
-            if not targets:
-                alignment_status.configure(text='Select cells, rows or columns first',fg='#E3B66D');return
+            targets=selected_targets();cols=selected_columns()
+            if not targets and not cols:
+                alignment_status.configure(text='Select a heading, cell, row or column first',fg='#E3B66D');return
             for cell in targets:vertical_modes[cell]=mode
+            for col in cols:header_vertical_modes[col]=mode
             try:
                 sheet.refresh()
-                alignment_status.configure(text='Vertical alignment applied',fg='#70D9B4')
+                alignment_status.configure(text='Vertical alignment applied to selection',fg='#70D9B4')
             except Exception as exc:
                 alignment_status.configure(text='Alignment failed: '+str(exc)[:70],fg='#FF8585')
         for label,anchor in (('LEFT','w'),('CENTER','center'),('RIGHT','e')):
             tk.Button(hgroup,text=label,command=lambda a=anchor:apply_horizontal(a),bg='#292929',fg='#FFFFFF',activebackground='#444444',activeforeground='#FFFFFF',relief='solid',bd=1,font=(APP_FONT,9,'bold'),padx=11,pady=5).pack(side='left',padx=3)
         for label,mode in (('TOP ALIGN','top'),('MIDDLE ALIGN','middle'),('BOTTOM ALIGN','bottom')):
             tk.Button(vgroup,text=label,command=lambda m=mode:apply_vertical(m),bg='#292929',fg='#FFFFFF',activebackground='#444444',activeforeground='#FFFFFF',relief='solid',bd=1,font=(APP_FONT,9,'bold'),padx=10,pady=5).pack(side='left',padx=3)
-        current_data=[]
+        def move_text_items(canvas,items,mode_for_item,top_for_item,bottom_for_item):
+            for iid in list(items):
+                try:
+                    box=canvas.bbox(iid)
+                    if not box:continue
+                    mode=mode_for_item(iid,box)
+                    if not mode:continue
+                    top,bottom=top_for_item(iid,box),bottom_for_item(iid,box)
+                    text_height=box[3]-box[1];cell_height=bottom-top
+                    target=top+3 if mode=='top' else (bottom-3-text_height if mode=='bottom' else top+(cell_height-text_height)/2)
+                    delta=target-box[1]
+                    if abs(delta)>0.5:
+                        coords=canvas.coords(iid)
+                        if len(coords)>=2:canvas.coords(iid,coords[0],coords[1]+delta)
+                except Exception:pass
         def draw_vertical_alignment(*args,**kwargs):
             result=original_redraw(*args,**kwargs)
             try:
-                cell_items={}
-                for iid in list(getattr(sheet.MT,'disp_text',{}).keys()):
-                    for tag in sheet.MT.gettags(iid):
-                        if '_' in tag:
-                            left,right=tag.split('_',1)
-                            if left.isdigit() and right.isdigit():
-                                cell=(int(left),int(right))
-                                if cell in vertical_modes:cell_items.setdefault(cell,[]).append(iid)
-                                break
-                for (r,c),mode in vertical_modes.items():
-                    if r+1>=len(sheet.MT.row_positions):continue
-                    items=cell_items.get((r,c),[])
-                    boxes=[sheet.MT.bbox(iid) for iid in items]
-                    boxes=[box for box in boxes if box]
-                    if not boxes:continue
-                    top=float(sheet.MT.row_positions[r]);bottom=float(sheet.MT.row_positions[r+1])
-                    text_top=min(box[1] for box in boxes);text_bottom=max(box[3] for box in boxes)
-                    text_height=text_bottom-text_top;cell_height=bottom-top
-                    target=top+3 if mode=='top' else (bottom-3-text_height if mode=='bottom' else top+(cell_height-text_height)/2)
-                    delta=target-text_top
-                    if abs(delta)>0.5:
-                        for iid in items:
-                            coords=sheet.MT.coords(iid)
-                            if len(coords)>=2:sheet.MT.coords(iid,coords[0],coords[1]+delta)
+                def body_mode(iid,box):
+                    x=(box[0]+box[2])/2;y=(box[1]+box[3])/2
+                    r=next((n for n in range(len(sheet.MT.row_positions)-1) if sheet.MT.row_positions[n]<=y<sheet.MT.row_positions[n+1]),None)
+                    c=next((n for n in range(len(sheet.MT.col_positions)-1) if sheet.MT.col_positions[n]<=x<sheet.MT.col_positions[n+1]),None)
+                    return vertical_modes.get((r,c)) if r is not None and c is not None else None
+                move_text_items(sheet.MT,sheet.MT.disp_text,body_mode,
+                    lambda iid,box:sheet.MT.row_positions[next(n for n in range(len(sheet.MT.row_positions)-1) if sheet.MT.row_positions[n]<=(box[1]+box[3])/2<sheet.MT.row_positions[n+1])],
+                    lambda iid,box:sheet.MT.row_positions[next(n+1 for n in range(len(sheet.MT.row_positions)-1) if sheet.MT.row_positions[n]<=(box[1]+box[3])/2<sheet.MT.row_positions[n+1])])
+                def header_mode(iid,box):
+                    x=(box[0]+box[2])/2
+                    c=next((n for n in range(len(sheet.MT.col_positions)-1) if sheet.MT.col_positions[n]<=x<sheet.MT.col_positions[n+1]),None)
+                    return header_vertical_modes.get(c) if c is not None else None
+                move_text_items(sheet.CH,sheet.CH.disp_text,header_mode,
+                    lambda iid,box:0,
+                    lambda iid,box:sheet.CH.current_height)
             except Exception:pass
             return result
         original_redraw=sheet.MT.main_table_redraw_grid_and_text
@@ -880,7 +899,14 @@ class App(tk.Tk):
                 else:data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
             current_data=data
             vertical_modes.clear()
+            vertical_modes.update({(r,c):'middle' for r in range(len(data)) for c in range(len(columns))})
+            header_vertical_modes.clear();header_vertical_modes.update({c:'middle' for c in range(len(columns))})
             sheet.set_sheet_data(data,redraw=True,reset_row_positions=True)
+            try:
+                sheet.align_columns(columns=[c for c,col in enumerate(columns) if col!='name'],align='center',redraw=False)
+                if 'name' in columns:sheet.align_columns(columns=[columns.index('name')],align='w',redraw=False)
+                sheet.align_header(columns=list(range(len(columns))),align='center',redraw=False)
+            except Exception:pass
             count.configure(text=f'{len(data):,} RECORDS')
         searchvar.trace_add('write',populate)
         if chooser:chooser.bind('<<ComboboxSelected>>',populate)
