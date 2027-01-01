@@ -701,9 +701,9 @@ class App(tk.Tk):
 
         try:
             from PIL import Image, ImageTk
-            from payment_ledger_icon import PAYMENT_LEDGER_ICON_B64
-            from mail_icon import MAIL_ICON_B64
-            from guest_icon import GUEST_ICON_B64
+            from dashboard_icon_art import (
+                PAYMENT_LEDGER_ICON_B64, MAIL_ICON_B64, GUEST_ICON_B64
+            )
 
             shortcut_specs = (
                 ("MAIL", MAIL_ICON_B64, self.open_mail_compose),
