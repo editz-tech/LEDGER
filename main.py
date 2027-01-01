@@ -1382,12 +1382,23 @@ class App(tk.Tk):
         if not hasattr(self,"payment_tree") or not self.payment_tree.winfo_exists(): return
         tree=self.payment_tree
         try:
-            font=tkfont.Font(font=self.style.lookup("Treeview","font") or (APP_FONT,10))
-            heading_font=tkfont.Font(font=self.style.lookup("Treeview.Heading","font") or (APP_FONT,10))
+            font=tkfont.Font(font=(APP_FONT,10))
+            heading_font=tkfont.Font(font=(APP_FONT,10,"bold"))
+            header_text={
+                "sl":"SL","badge":"BADGE","name":"NAME","company":"COMPANY",
+                "paid_by":"PAID BY","received_amount":"AMOUNT",
+                "agent_name":"AGENT NAME","paid_amount":"AMOUNT"
+            }
+            widths=[]
             for key in self._payment_column_keys:
                 values=[str(tree.set(item,key) or "") for item in tree.get_children("")]
-                sample=max([heading_font.measure(str(tree.heading(key,"text") or ""))]+[font.measure(v) for v in values]+[45])
-                tree.column(key,width=min(420,max(65,sample+34)))
+                sample=max([heading_font.measure(header_text[key])]+[font.measure(v) for v in values]+[45])
+                width=min(420,max(65,sample+34))
+                tree.column(key,width=width)
+                widths.append(width)
+            if hasattr(self,"payment_groupbar") and self.payment_groupbar.winfo_exists():
+                for index,width in enumerate(widths):
+                    self.payment_groupbar.grid_columnconfigure(index,minsize=width,weight=0)
         except (tk.TclError,AttributeError):
             pass
 
