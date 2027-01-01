@@ -767,9 +767,29 @@ class App(tk.Tk):
         sheet=Sheet(content,headers=list(titles),show_row_index=False,theme='dark',font=(APP_FONT,10,'normal'),header_font=(APP_FONT,9,'bold'),default_column_width=160,show_vertical_grid=True,show_horizontal_grid=True,table_bg='#000000',table_fg='#F2F2F2',table_grid_fg='#383838',header_bg='#171717',header_fg='#FFFFFF',header_grid_fg='#555555',header_align='center',table_align='center',default_row_height=34,default_header_height=42,frame_bg='#000000')
         sheet.pack(fill='both',expand=True,padx=1,pady=1)
         sheet.enable_bindings('single_select','drag_select','row_select','column_select','ctrl_select','copy')
-        widths={'sl':58,'badge':130,'name':270,'nationality':165,'passport':175,'arrival_date':145,'arrival_time':135,'airport':190,'terminal':130,'milestone':155}
-        try:sheet.set_column_widths([widths.get(col,160) for col in columns])
-        except Exception:pass
+        # Use the full available table width instead of leaving unused space on the right.
+        # Column proportions keep identifiers compact and give worker names the most room.
+        column_weights={
+            'sl':0.08,'badge':0.20,'name':0.42,'nationality':0.30,
+            'passport':0.30,'arrival_date':0.16,'arrival_time':0.15,
+            'airport':0.22,'terminal':0.13,'milestone':0.20,
+        }
+        def resize_worker_table(_event=None):
+            try:
+                available=max(520,content.winfo_width()-28)
+                weights=[column_weights.get(col,0.18) for col in columns]
+                total=sum(weights) or 1
+                widths=[max(58,int(available*weight/total)) for weight in weights]
+                # Correct rounding/minimum-width overflow while keeping the right edge filled.
+                if sum(widths)>available:
+                    widths[-1]=max(58,widths[-1]-(sum(widths)-available))
+                else:
+                    widths[-1]+=available-sum(widths)
+                sheet.set_column_widths(widths)
+            except (tk.TclError,ValueError,AttributeError):
+                pass
+        content.bind('<Configure>',resize_worker_table)
+        win.after_idle(resize_worker_table)
         # Default alignment: all headings centered; worker data centered except names, which stay left aligned.
         try:
             sheet.align_header(columns=list(range(len(columns))),align='center',redraw=False)
