@@ -1250,15 +1250,15 @@ class App(tk.Tk):
         try:
             webbrowser.open("mailto:")
         except Exception as exc:
-            messagebox.showerror("Mail", f"Unable to open the default mail application.\\n{exc}")
+            messagebox.showerror("Mail", f"Unable to open the default mail application.\\n{exc}", parent=self)
 
     def open_guest_records_placeholder(self):
         """Guest records are intentionally left unconfigured until the user supplies fields."""
-        window=tk.Toplevel(self.root)
+        window=tk.Toplevel(self)
         window.title("GUEST RECORDS")
         window.configure(bg="#000000")
         window.geometry("520x240")
-        window.transient(self.root)
+        window.transient(self)
         window.grab_set()
         tk.Label(window,text="GUEST RECORDS",bg="#000000",fg="#FFFFFF",
                  font=(APP_FONT,16,"bold")).pack(pady=(38,12))
