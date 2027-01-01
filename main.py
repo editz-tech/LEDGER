@@ -325,6 +325,17 @@ class App(tk.Tk):
         self.admin_button.pack(fill="both",expand=True)
         self.nav=tk.Frame(self.header,bg="#000000")
         self.nav.pack(side="right",fill="y",padx=(0,12))
+        refresh_slot=tk.Frame(right,bg="#000000",width=46,height=42)
+        refresh_slot.pack(side="right",anchor="e",pady=(25,0),padx=(0,8))
+        refresh_slot.pack_propagate(False)
+        self.global_refresh_button=tk.Button(
+            refresh_slot,text="↻",command=self.refresh_everything,
+            bg="#292929",fg="#FFFFFF",activebackground="#505050",
+            activeforeground="#FFFFFF",relief="raised",bd=2,
+            highlightbackground="#858585",highlightthickness=1,
+            font=("Segoe UI Symbol",17,"bold"),cursor="hand2",takefocus=True
+        )
+        self.global_refresh_button.pack(fill="both",expand=True)
         self.nav_buttons={}
         tk.Frame(self,bg="#444444",height=1).pack(fill="x",padx=26)
         # Keep only a compact action strip here; reclaim the unused vertical space
@@ -790,7 +801,15 @@ class App(tk.Tk):
                 chooser.configure(text=value.rsplit('  |  ',1)[0])
                 populate()
             chooser.configure(command=open_category_options)
-            tk.Label(toolsbar,text='CATEGORY FILTER' if key=='CATEGORY' else 'FILTER',bg='#080808',fg='#E4E8EC',font=(APP_FONT,8,'bold')).pack(side='right')
+            filter_label='FILTER BY CATEGORY' if key=='CATEGORY' else ('FILTER BY NATIONALITY' if key=='NATIONALITY' else 'FILTER BY COMPANY')
+            filter_button=tk.Button(
+                toolsbar,text='⚲  '+filter_label,command=open_category_options,
+                bg='#242424',fg='#FFFFFF',activebackground='#3A3A3A',
+                activeforeground='#FFFFFF',relief='raised',bd=2,
+                highlightthickness=1,highlightbackground='#858585',
+                font=(APP_FONT,9,'bold'),padx=12,pady=6,cursor='hand2'
+            )
+            filter_button.pack(side='right',padx=(8,8),pady=6)
         else:field=None;counts_by={};chooser=None
         content=tk.Frame(outer,bg='#000000',highlightbackground='#3A3A3A',highlightthickness=1);content.pack(fill='both',expand=True)
         columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
@@ -966,6 +985,36 @@ class App(tk.Tk):
                 sheet.align_header(columns=list(range(len(columns))),align='center',redraw=False)
             except Exception:pass
             count.configure(text=f'{len(data):,} RECORDS')
+        def refresh_dashboard_popup():
+            nonlocal rows, options, counts_by
+            self.refresh_everything()
+            fresh=self._dashboard_card_rows(key,self._dashboard_worker_data())
+            rows[:]=[item for item in fresh if has_identity(item)]
+            if field:
+                counts_by={}
+                for item in rows:
+                    value=str(item['values'].get(field,'') or '').strip()
+                    if value:counts_by[value]=counts_by.get(value,0)+1
+                options[:]=[
+                    'ALL CATEGORIES' if key=='CATEGORY' else
+                    ('ALL NATIONALITIES' if key=='NATIONALITY' else 'ALL COMPANIES')
+                ]
+                options.extend(
+                    f'{value}  |  {number} WORKERS'
+                    for value,number in sorted(counts_by.items(),key=lambda pair:pair[0].casefold())
+                )
+                current=category_var.get()
+                if current not in options:category_var.set(options[0])
+                chooser.configure(text=category_var.get().rsplit('  |  ',1)[0])
+            populate()
+        refresh_button=tk.Button(
+            toolsbar,text='↻',command=refresh_dashboard_popup,
+            bg='#292929',fg='#FFFFFF',activebackground='#505050',
+            activeforeground='#FFFFFF',relief='raised',bd=2,
+            highlightthickness=1,highlightbackground='#858585',
+            font=('Segoe UI Symbol',15,'bold'),width=3,pady=2,cursor='hand2'
+        )
+        refresh_button.pack(side='right',padx=(4,10),pady=5)
         searchvar.trace_add('write',populate)
         if chooser:chooser.bind('<<ComboboxSelected>>',populate)
         populate()
@@ -3585,20 +3634,43 @@ class App(tk.Tk):
         sheet.after_idle(lambda n=name,s=sheet:self._schedule_sheet_fit(n,s))
         self.refresh_summary_cards(name)
     def refresh_all(self):
-        # self.pages also stores auxiliary widgets such as *_cards, *_tree and
-        # *_search. Refresh only actual ledger pages with their paired widgets.
+        # Refresh every page backed by the local database. Auxiliary widgets
+        # are refreshed through their owning page to preserve layout, searches
+        # and saved column widths.
         ledger_pages = [
-            n for n, page in self.pages.items()
-            if not n.endswith(("_cards", "_tree", "_search"))
-            and n + "_tree" in self.pages
-            and n + "_search" in self.pages
+            n for n in self.pages
+            if not n.endswith(("_cards", "_tree", "_search", "_format_toolbar",
+                               "_header_canvas", "_header_spacer", "_header_right_spacer",
+                               "_letter_spacer", "_letter_right_spacer",
+                               "_select_all_corner", "_letter_select_all_corner",
+                               "_tablewrap"))
+            and n + "_tree" in self.pages and n + "_search" in self.pages
         ]
         for name in ledger_pages:
             self.refresh_page(name)
         if hasattr(self,"resume_tree"): self.search_resumes()
         if hasattr(self,"count_tree"): self.refresh_countdown()
         if hasattr(self,"payment_tree"): self.refresh_payment_details()
-        if hasattr(self,"_dashboard_tree"): self.refresh_dashboard()
+        self.refresh_dashboard()
+        agent_refresh=getattr(self,"_refresh_agent_directory_view",None)
+        if callable(agent_refresh):
+            try:agent_refresh()
+            except (tk.TclError,sqlite3.Error):pass
+
+    def refresh_everything(self):
+        """Refresh all database-backed sections without changing saved data."""
+        try:
+            self.c.commit()
+            self.refresh_all()
+            if hasattr(self,"field_tree"):self.refresh_field_tree()
+            try:self._highlight_active_navigation(self.current_view)
+            except (AttributeError,tk.TclError):pass
+            if hasattr(self,"global_refresh_button"):
+                self.global_refresh_button.configure(fg="#70D9B4")
+                self.after(650,lambda:self.global_refresh_button.configure(fg="#FFFFFF")
+                           if self.global_refresh_button.winfo_exists() else None)
+        except (sqlite3.Error,tk.TclError,RuntimeError) as exc:
+            messagebox.showerror("Refresh failed",str(exc),parent=self)
     def ensure_agent_name(self, raw_name, imported=False):
         """Register an agent name, restoring it when explicitly imported."""
         name = (raw_name or "").strip()
