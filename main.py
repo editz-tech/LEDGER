@@ -664,7 +664,7 @@ class App(tk.Tk):
                 line([(int(size*.64),int(size*.59)),(int(size*.78),int(size*.79)),(int(size*.94),int(size*.82))],w+1)
             elif kind=="replaced":
                 circle((int(size*.12),int(size*.12),int(size*.88),int(size*.88)),w+1)
-                line([(int(size*.23),int(size*.77)),(int(size*.77),int(size*.23)],w+2)
+                line([(int(size*.23),int(size*.77)),(int(size*.77),int(size*.23))],w+2)
             elif kind in ("ticket","notification"):
                 draw.rounded_rectangle((size*.15,size*.28,size*.85,size*.72),radius=size*.07,outline=white,width=w+1)
                 line([(int(size*.3),int(size*.39)),(int(size*.7),int(size*.39))])
