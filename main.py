@@ -760,7 +760,8 @@ class App(tk.Tk):
         else:field=None;counts_by={};chooser=None
         content=tk.Frame(outer,bg='#000000',highlightbackground='#3A3A3A',highlightthickness=1);content.pack(fill='both',expand=True)
         columns=('sl','badge','name','nationality');titles=('SL','BADGE','NAME','NATIONALITY')
-        if key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
+        if key=='CATEGORY':columns=('sl','badge','name','nationality','category');titles=('SL','BADGE','NAME','NATIONALITY','CATEGORY')
+        elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):columns=('sl','name','passport','nationality');titles=('SL','NAME','PASSPORT NUMBER','NATIONALITY')
         elif key=='TICKET NOTIFICATION':columns=('sl','name','arrival_date','arrival_time','airport','terminal');titles=('SL','NAME','ARRIVAL DATE','ARRIVAL TIME','AIRPORT','TERMINAL')
         elif key in ('NATIONALITY','COMPANY DETAILS'):columns=('sl','badge','name');titles=('SL','BADGE','NAME')
         elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
@@ -772,7 +773,7 @@ class App(tk.Tk):
         column_weights={
             'sl':0.08,'badge':0.20,'name':0.42,'nationality':0.30,
             'passport':0.30,'arrival_date':0.16,'arrival_time':0.15,
-            'airport':0.22,'terminal':0.13,'milestone':0.20,
+            'airport':0.22,'terminal':0.13,'milestone':0.20,'category':0.22,
         }
         def resize_worker_table(_event=None):
             try:
@@ -914,6 +915,7 @@ class App(tk.Tk):
                     data.append([index,v.get('NAME',''),arrival.strftime('%d-%m-%Y'),raw(item,'TICKET TIME','ARRIVAL TIME'),raw(item,'AIRPORT'),raw(item,'TERMINAL')])
                 elif key in ('WAITING FOR MOL','WAITING FOR E-VISA'):data.append([index,v.get('NAME',''),v.get('PASSPORT NUMBER',''),v.get('NATIONALITY','')])
                 elif key=='6 MONTH PERIOD':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('6 MONTH MILE STONE','')])
+                elif key=='CATEGORY':data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY',''),v.get('CATEGORY','')])
                 elif key=='NATIONALITY':data.append([index,v.get('BADGE',''),v.get('NAME','')])
                 elif key=='COMPANY DETAILS':data.append([index,v.get('BADGE',''),v.get('NAME','')])
                 else:data.append([index,v.get('BADGE',''),v.get('NAME',''),v.get('NATIONALITY','')])
