@@ -763,6 +763,14 @@ class App(tk.Tk):
         titlebox=tk.Frame(top,bg='#080808');titlebox.pack(side='left',fill='x',expand=True,padx=18,pady=13)
         tk.Label(titlebox,text=key,bg='#080808',fg='#FFFFFF',font=(APP_FONT,15,'bold')).pack(anchor='w')
         tk.Label(titlebox,text='WORKER RECORDS  /  LIVE DATABASE VIEW',bg='#080808',fg='#A6A6A6',font=(APP_FONT,8,'bold')).pack(anchor='w',pady=(4,0))
+        active_filter_box=tk.Frame(top,bg='#080808')
+        active_filter_box.pack(side='left',fill='y',expand=True,padx=(20,8),pady=9)
+        active_filter_name=tk.Label(active_filter_box,text='',bg='#080808',fg='#FFFFFF',
+                                    font=(APP_FONT,10,'bold'))
+        active_filter_name.pack(anchor='center')
+        active_filter_count=tk.Label(active_filter_box,text='',bg='#080808',fg='#70D9B4',
+                                     font=(APP_FONT,9,'bold'))
+        active_filter_count.pack(anchor='center',pady=(4,0))
         metric=tk.Frame(top,bg='#080808');metric.pack(side='right',padx=18,pady=11)
         count=tk.Label(metric,text=f'{len(rows):,} RECORDS',bg='#101010',fg='#70D9B4',font=(APP_FONT,10,'bold'),padx=12,pady=7,highlightbackground='#343434',highlightthickness=1);count.pack(anchor='e')
         if incomplete:tk.Label(metric,text=f'{incomplete} incomplete record(s) not shown',bg='#080808',fg='#E2B96F',font=(APP_FONT,8)).pack(anchor='e',pady=(5,0))
@@ -781,12 +789,6 @@ class App(tk.Tk):
             options=['ALL CATEGORIES' if key=='CATEGORY' else ('ALL NATIONALITIES' if key=='NATIONALITY' else 'ALL COMPANIES')]
             options += [f'{value}  |  {number} WORKERS' for value,number in sorted(counts_by.items(),key=lambda pair:pair[0].casefold())]
             category_var.set(options[0])
-            chooser=tk.Button(toolsbar,text=options[0],anchor='w',command=lambda:None,
-                              bg='#101010',fg='#F5F7FA',activebackground='#202020',
-                              activeforeground='#FFFFFF',relief='solid',bd=1,
-                              highlightthickness=1,highlightbackground='#3B4248',
-                              font=(APP_FONT,9,'bold'),padx=10,pady=6,cursor='hand2')
-            chooser.pack(side='right',padx=(8,14),pady=7,fill='x')
             def open_category_options():
                 menu_items=[]
                 for option in options:
@@ -795,12 +797,10 @@ class App(tk.Tk):
                     else:
                         name,number=option.rsplit('  |  ',1)
                         menu_items.append((name,lambda value=option:select_category(value),number))
-                self.show_popup_menu(menu_items,chooser.winfo_rootx(),chooser.winfo_rooty()+chooser.winfo_height()+3)
+                self.show_popup_menu(menu_items,filter_button.winfo_rootx(),filter_button.winfo_rooty()+filter_button.winfo_height()+3)
             def select_category(value):
                 category_var.set(value)
-                chooser.configure(text=value.rsplit('  |  ',1)[0])
                 populate()
-            chooser.configure(command=open_category_options)
             filter_label='FILTER BY CATEGORY' if key=='CATEGORY' else ('FILTER BY NATIONALITY' if key=='NATIONALITY' else 'FILTER BY COMPANY')
             filter_button=tk.Button(
                 toolsbar,text='⚲  '+filter_label,command=open_category_options,
@@ -985,6 +985,18 @@ class App(tk.Tk):
                 sheet.align_header(columns=list(range(len(columns))),align='center',redraw=False)
             except Exception:pass
             count.configure(text=f'{len(data):,} RECORDS')
+            if field:
+                chosen=category_var.get()
+                if chosen==options[0]:
+                    active_filter_name.configure(text=filter_label)
+                    active_filter_count.configure(text=f'{len(data):,} WORKERS')
+                else:
+                    chosen_name=chosen.rsplit('  |  ',1)[0]
+                    active_filter_name.configure(text=chosen_name)
+                    active_filter_count.configure(text=f'{len(data):,} WORKERS')
+            else:
+                active_filter_name.configure(text='')
+                active_filter_count.configure(text='')
         def refresh_dashboard_popup():
             nonlocal rows, options, counts_by
             self.refresh_everything()
@@ -1005,7 +1017,6 @@ class App(tk.Tk):
                 )
                 current=category_var.get()
                 if current not in options:category_var.set(options[0])
-                chooser.configure(text=category_var.get().rsplit('  |  ',1)[0])
             populate()
         refresh_button=tk.Button(
             toolsbar,text='↻',command=refresh_dashboard_popup,
