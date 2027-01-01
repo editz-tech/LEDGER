@@ -714,7 +714,7 @@ class App(tk.Tk):
             self.dashboard_shortcut_images = []
             self.dashboard_shortcut_tiles = []
             for row, (name, encoded, command) in enumerate(shortcut_specs):
-                # Artwork sits directly on the dashboard background: no blue tile,
+                # Transparent, borderless artwork is enlarged and centered on dashboard black.
                 # outline, border or surrounding square.
                 icon=Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGBA")
                 icon.thumbnail((126,126),Image.Resampling.LANCZOS)
