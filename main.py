@@ -1361,6 +1361,41 @@ class App(tk.Tk):
             self.payment_sheet.refresh()
             self.payment_alignment_status.configure(text="Vertical alignment applied",fg="#70D9B4")
 
+        def move_payment_text(canvas,items,mode_for_item,top_for_item,bottom_for_item):
+            for iid in list(items):
+                try:
+                    box=canvas.bbox(iid)
+                    if not box:continue
+                    mode=mode_for_item(iid,box)
+                    if not mode:continue
+                    top,bottom=top_for_item(iid,box),bottom_for_item(iid,box)
+                    text_height=box[3]-box[1];cell_height=bottom-top
+                    target=top+3 if mode=="top" else (bottom-3-text_height if mode=="bottom" else top+(cell_height-text_height)/2)
+                    coords=canvas.coords(iid)
+                    if len(coords)>=2 and abs(target-box[1])>0.5:canvas.coords(iid,coords[0],coords[1]+target-box[1])
+                except Exception:pass
+        original_payment_redraw=self.payment_sheet.MT.main_table_redraw_grid_and_text
+        def draw_payment_vertical(*args,**kwargs):
+            result=original_payment_redraw(*args,**kwargs)
+            try:
+                def body_mode(iid,box):
+                    x=(box[0]+box[2])/2;y=(box[1]+box[3])/2
+                    rr=next((n for n in range(len(self.payment_sheet.MT.row_positions)-1) if self.payment_sheet.MT.row_positions[n]<=y<self.payment_sheet.MT.row_positions[n+1]),None)
+                    cc=next((n for n in range(len(self.payment_sheet.MT.col_positions)-1) if self.payment_sheet.MT.col_positions[n]<=x<self.payment_sheet.MT.col_positions[n+1]),None)
+                    return self._payment_vertical_modes.get((rr,cc)) if rr is not None and cc is not None else None
+                move_payment_text(self.payment_sheet.MT,self.payment_sheet.MT.disp_text,body_mode,
+                    lambda iid,box:self.payment_sheet.MT.row_positions[next(n for n in range(len(self.payment_sheet.MT.row_positions)-1) if self.payment_sheet.MT.row_positions[n]<=(box[1]+box[3])/2<self.payment_sheet.MT.row_positions[n+1])],
+                    lambda iid,box:self.payment_sheet.MT.row_positions[next(n+1 for n in range(len(self.payment_sheet.MT.row_positions)-1) if self.payment_sheet.MT.row_positions[n]<=(box[1]+box[3])/2<self.payment_sheet.MT.row_positions[n+1])])
+                def header_mode(iid,box):
+                    x=(box[0]+box[2])/2
+                    cc=next((n for n in range(len(self.payment_sheet.MT.col_positions)-1) if self.payment_sheet.MT.col_positions[n]<=x<self.payment_sheet.MT.col_positions[n+1]),None)
+                    return self._payment_header_vertical.get(cc) if cc is not None else None
+                move_payment_text(self.payment_sheet.CH,self.payment_sheet.CH.disp_text,header_mode,
+                    lambda iid,box:0,lambda iid,box:self.payment_sheet.CH.current_height)
+            except Exception:pass
+            return result
+        self.payment_sheet.MT.main_table_redraw_grid_and_text=draw_payment_vertical
+
         for label,anchor in (("LEFT","w"),("CENTER","center"),("RIGHT","e")):
             tk.Button(hgroup,text=label,command=lambda a=anchor:apply_horizontal(a),
                       bg="#292929",fg="#FFFFFF",activebackground="#444444",
