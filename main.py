@@ -637,30 +637,100 @@ class App(tk.Tk):
             ("IMMIGRATION PENDING","IMMIGRATION PENDING","I"),("6 MONTH PERIOD","6 MONTH PERIOD","6"),
             ("CANCELLED","CANCELLED","×"),
         )
-        card_bg="#000000"; icon_bg="#151515"; accent="#58B99A"
+        card_bg="#000000"; icon_bg="#151515"
+        # Monochrome dashboard pictograms: one icon per section, rendered twice
+        # (compact tile + large decorative mark) without changing count colours.
+        from PIL import Image, ImageDraw
+        def dashboard_icon(kind, size):
+            image=Image.new("RGBA",(size,size),(0,0,0,0))
+            draw=ImageDraw.Draw(image)
+            white=(245,247,249,255); w=max(2,size//18)
+            cx=size//2; cy=size//2
+            def line(points,width=w): draw.line(points,fill=white,width=width,joint="curve")
+            def circle(box,width=w,fill=None): draw.ellipse(box,outline=white,width=width,fill=fill)
+            if kind in ("total","active"):
+                # Three-person group
+                r=size*.105
+                for x,y,scale in ((.5,.31,1),(.27,.38,.82),(.73,.38,.82)):
+                    rr=r*scale; circle((int(size*x-rr),int(size*y-rr),int(size*x+rr),int(size*y+rr)),w)
+                draw.arc((int(size*.12),int(size*.43),int(size*.88),int(size*.94)),180,360,fill=white,width=w+1)
+                draw.arc((int(size*.02),int(size*.48),int(size*.48),int(size*.9)),185,350,fill=white,width=w)
+                draw.arc((int(size*.52),int(size*.48),int(size*.98),int(size*.9)),190,355,fill=white,width=w)
+            elif kind=="runaway":
+                circle((int(size*.57),int(size*.12),int(size*.75),int(size*.30)),w)
+                line([(int(size*.59),int(size*.34)),(int(size*.43),int(size*.52)),(int(size*.65),int(size*.59)),(int(size*.79),int(size*.42))],w+1)
+                line([(int(size*.46),int(size*.5)),(int(size*.25),int(size*.43))])
+                line([(int(size*.55),int(size*.57)),(int(size*.39),int(size*.78)),(int(size*.2),int(size*.84))],w+1)
+                line([(int(size*.64),int(size*.59)),(int(size*.78),int(size*.79)),(int(size*.94),int(size*.82))],w+1)
+            elif kind=="replaced":
+                circle((int(size*.12),int(size*.12),int(size*.88),int(size*.88)),w+1)
+                line([(int(size*.23),int(size*.77)),(int(size*.77),int(size*.23)],w+2)
+            elif kind in ("ticket","notification"):
+                draw.rounded_rectangle((size*.15,size*.28,size*.85,size*.72),radius=size*.07,outline=white,width=w+1)
+                line([(int(size*.3),int(size*.39)),(int(size*.7),int(size*.39))])
+                line([(int(size*.3),int(size*.52)),(int(size*.62),int(size*.52))])
+                if kind=="notification":
+                    circle((int(size*.62),int(size*.58),int(size*.9),int(size*.86)),w)
+            elif kind=="category":
+                for y in (.27,.43,.59):
+                    line([(int(size*.18),int(size*y),),(int(size*.5),int(size*(y-.12))),(int(size*.82),int(size*y)),(int(size*.5),int(size*(y+.12))),(int(size*.18),int(size*y))],w+1)
+            elif kind=="nationality":
+                circle((int(size*.12),int(size*.12),int(size*.88),int(size*.88)),w+1)
+                draw.ellipse((size*.34,size*.12,size*.66,size*.88),outline=white,width=w)
+                line([(int(size*.13),int(size*.5)),(int(size*.87),int(size*.5))])
+                draw.arc((int(size*.17),int(size*.22),int(size*.83),int(size*.78)),0,180,fill=white,width=w)
+                draw.arc((int(size*.17),int(size*.22),int(size*.83),int(size*.78)),180,360,fill=white,width=w)
+            elif kind=="company":
+                draw.rectangle((size*.17,size*.24,size*.48,size*.85),outline=white,width=w)
+                draw.rectangle((size*.53,size*.12,size*.83,size*.85),outline=white,width=w)
+                for x,y in ((.25,.34),(.37,.34),(.25,.49),(.37,.49),(.61,.25),(.73,.25),(.61,.4),(.73,.4),(.61,.55),(.73,.55)):
+                    draw.rectangle((size*x,size*y,size*x+.045*size,size*y+.045*size),fill=white)
+            elif kind in ("waiting_lc","immigration"):
+                circle((int(size*.14),int(size*.14),int(size*.86),int(size*.86)),w+1)
+                line([(int(size*.5),int(size*.27)),(int(size*.5),int(size*.51)),(int(size*.68),int(size*.62))],w+1)
+            elif kind=="evisa":
+                line([(int(size*.1),int(size*.52)),(int(size*.88),int(size*.23)),(int(size*.68),int(size*.53)),(int(size*.88),int(size*.76)),(int(size*.1),int(size*.52))],w+1)
+                line([(int(size*.42),int(size*.4)),(int(size*.49),int(size*.78)),(int(size*.61),int(size*.62))],w)
+            elif kind=="six_month":
+                draw.rounded_rectangle((size*.16,size*.2,size*.84,size*.84),radius=size*.06,outline=white,width=w+1)
+                line([(int(size*.16),int(size*.39)),(int(size*.84),int(size*.39))],w+1)
+                for x in (.34,.5,.66):
+                    for y in (.53,.68): circle((int(size*x-2),int(size*y-2),int(size*x+2),int(size*y+2)),1,white)
+                line([(int(size*.3),int(size*.12)),(int(size*.3),int(size*.3))],w+1)
+                line([(int(size*.7),int(size*.12)),(int(size*.7),int(size*.3))],w+1)
+            elif kind=="cancelled":
+                draw.rounded_rectangle((size*.22,size*.28,size*.78,size*.84),radius=size*.04,outline=white,width=w+1)
+                line([(int(size*.15),int(size*.23)),(int(size*.85),int(size*.23))],w+1)
+                line([(int(size*.39),int(size*.4)),(int(size*.39),int(size*.72))])
+                line([(int(size*.61),int(size*.4)),(int(size*.61),int(size*.72))])
+            return ImageTk.PhotoImage(image.resize((size,size),Image.Resampling.LANCZOS))
+
+        icon_kinds=("total","active","runaway","replaced","ticket","category","nationality","company",
+                    "waiting_lc","evisa","immigration","six_month","cancelled")
+        self._dashboard_icon_images=[]
         for column in range(4):
             self._dashboard_cards_frame.grid_columnconfigure(column,weight=1,uniform="dashboard_count_cards")
         for row_index in range(4):
             self._dashboard_cards_frame.grid_rowconfigure(row_index,weight=0,minsize=96,uniform="dashboard_count_rows")
         for index,(key,label,glyph) in enumerate(self._dashboard_card_specs):
+            kind=icon_kinds[index]
             card=tk.Frame(self._dashboard_cards_frame,bg=card_bg,
-                          highlightbackground="#777777",highlightthickness=1,height=96,bd=0)
+                          highlightbackground="#A7A7A7",highlightthickness=1,height=96,bd=0)
             card.grid(row=index//4,column=index%4,sticky="nsew",padx=5,pady=5)
             card.grid_propagate(False)
-            top=tk.Frame(card,bg=card_bg,bd=0); top.pack(fill="x",padx=15,pady=(7,0))
-            icon_tile=tk.Frame(top,bg=icon_bg,width=34,height=34,bd=0)
-            icon_tile.pack(side="left"); icon_tile.pack_propagate(False)
-            tk.Label(icon_tile,text=glyph,bg=icon_bg,fg="#FFFFFF",
-                     font=(APP_FONT,13,"bold")).pack(expand=True)
-            ring=tk.Frame(top,bg=card_bg,width=29,height=29,
+            # Title row: compact icon, section name and arrow, matching the reference.
+            top=tk.Frame(card,bg=card_bg,bd=0); top.pack(fill="x",padx=10,pady=(7,0))
+            small=dashboard_icon(kind,26); self._dashboard_icon_images.append(small)
+            tk.Label(top,image=small,bg=card_bg,bd=0).pack(side="left",padx=(0,9))
+            tk.Label(top,text=label,bg=card_bg,fg="#FFFFFF",
+                     font=(APP_FONT,9,"bold"),anchor="w").pack(side="left",fill="x",expand=True)
+            ring=tk.Frame(top,bg=card_bg,width=23,height=23,
                           highlightbackground="#BDBDBD",highlightthickness=1,bd=0)
-            ring.pack(side="right",pady=2); ring.pack_propagate(False)
-            ring_action=tk.Label(ring,text='➜',bg=card_bg,fg="#FFFFFF",font=(APP_FONT,11,'bold'),cursor='hand2')
+            ring.pack(side="right",pady=1); ring.pack_propagate(False)
+            ring_action=tk.Label(ring,text='➜',bg=card_bg,fg="#FFFFFF",font=(APP_FONT,9,'bold'),cursor='hand2')
             ring_action.pack(expand=True)
             ring.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
             ring_action.bind('<Button-1>',lambda event,k=key:self.open_dashboard_card(k))
-            tk.Label(card,text=label,bg=card_bg,fg="#FFFFFF",
-                     font=(APP_FONT,9,"bold"),anchor="w").pack(fill="x",padx=12,pady=(5,0))
             count_color={
                 "TOTAL":"#20BCEB",
                 "ACTIVE":"#35D06A",
@@ -669,10 +739,12 @@ class App(tk.Tk):
             }.get(key,"#F0F2F4")
             number=tk.Label(card,text="0",bg=card_bg,fg=count_color,
                             font=(APP_FONT,20,"bold"),anchor="w")
-            number.pack(fill="x",padx=12,pady=(0,2))
-            tk.Frame(card,bg="#3A3A3A",height=1,bd=0).pack(fill="x",side="bottom",padx=12,pady=(0,4))
-            tk.Label(card,text="LIVE WORKER COUNT",bg=card_bg,fg="#66717D",
-                     font=(APP_FONT,7),anchor="w").pack(fill="x",side="bottom",padx=12,pady=(0,2))
+            number.place(x=12,y=37)
+            tk.Label(card,text="LIVE WORKER COUNT",bg=card_bg,fg="#A0A0A0",
+                     font=(APP_FONT,7),anchor="w").place(x=12,y=72)
+            # Large white matching pictogram on the right side of each card.
+            large=dashboard_icon(kind,54); self._dashboard_icon_images.append(large)
+            tk.Label(card,image=large,bg=card_bg,bd=0).place(relx=0.88,rely=0.56,anchor="center")
             self._dashboard_count_labels[key]=number
 
         # Dedicated wide Payment Ledger tile: uses the user's supplied icon and
