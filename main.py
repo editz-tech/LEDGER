@@ -119,6 +119,14 @@ def connect():
     if "contact_numbers" not in agent_columns: c.execute("ALTER TABLE agents ADD COLUMN contact_numbers TEXT NOT NULL DEFAULT '[]'")
     if not c.execute("SELECT 1 FROM fields LIMIT 1").fetchone():
         for i,(n,k) in enumerate(STANDARD): c.execute("INSERT INTO fields(name,kind,position,standard) VALUES(?,?,?,1)",(n,k,i))
+    # Add payment fields to older databases without changing existing worker data.
+    existing_fields={str(row["name"]).strip().upper() for row in c.execute("SELECT name FROM fields").fetchall()}
+    next_position=int(c.execute("SELECT COALESCE(MAX(position),-1)+1 FROM fields").fetchone()[0])
+    for field_name,field_kind in (("PAID BY","text"),("PAYMENT","number"),("COMP","number")):
+        if field_name not in existing_fields:
+            c.execute("INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,1)",
+                      (field_name,field_kind,next_position))
+            next_position+=1
     # IMPORTANT: Startup must never reset or delete user data. Database upgrades
     # are additive and preserve workers, values, resumes, photos, agents, audit
     # history, custom fields, and settings. Destructive maintenance belongs in
@@ -1421,6 +1429,58 @@ class App(tk.Tk):
 
         self.payment_sheet.enable_bindings("single_select","drag_select","row_select",
                                            "column_select","ctrl_select","copy")
+        def edit_payment_cell(event=None):
+            # Only the four payment-detail columns are editable. Worker identity
+            # columns remain linked/read-only.
+            def open_editor():
+                try:
+                    selected=self.payment_sheet.get_currently_selected()
+                    if selected is None:return
+                    row=getattr(selected,"row",None); col=getattr(selected,"column",None)
+                    if row is None or col not in (4,5,6,7):return
+                    row=int(row); col=int(col)
+                    if not (0<=row<len(self._payment_worker_ids)):return
+                    wid=self._payment_worker_ids[row]
+                    field_rows_now=field_rows(self.c)
+                    field_map={str(item["name"]).strip().upper():int(item["id"]) for item in field_rows_now}
+                    field_name={4:"PAID BY",5:"PAYMENT",6:"AGENT",7:"COMP"}[col]
+                    field_id=field_map.get(field_name)
+                    if field_id is None:
+                        messagebox.showerror("Payment details",
+                            f"The {field_name} field is missing from the worker database.",parent=self)
+                        return
+                    old_value=getv(self.c,wid,field_id)
+                    prompts={
+                        4:"Enter the person or company who made the payment:",
+                        5:"Enter the amount received:",
+                        6:"Enter the agent name:",
+                        7:"Enter the amount paid:"
+                    }
+                    new_value=simpledialog.askstring("EDIT PAYMENT DETAILS",prompts[col],
+                        initialvalue=str(old_value or ""),parent=self)
+                    if new_value is None:return
+                    new_value=new_value.strip()
+                    if col in (5,7) and new_value:
+                        numeric=new_value.upper().replace("AED","").replace("USD","").replace("$","").replace(",","").strip()
+                        try: amount=float(numeric)
+                        except (TypeError,ValueError):
+                            messagebox.showwarning("Invalid amount",
+                                "Enter a valid numeric amount, for example 1250 or 1250.50.",parent=self)
+                            return
+                        if amount<0:
+                            messagebox.showwarning("Invalid amount","Amount cannot be negative.",parent=self)
+                            return
+                        new_value=f"{amount:.2f}"
+                    setv(self.c,wid,field_id,new_value)
+                    add_audit(self.c,"PAYMENT UPDATED",
+                              f"Worker ID {wid}: {field_name} updated from Payment Ledger")
+                    self.c.commit()
+                    self.refresh_payment_details()
+                except (tk.TclError,sqlite3.Error,AttributeError,TypeError,ValueError) as exc:
+                    messagebox.showerror("Payment details",
+                        f"Unable to save this payment entry.\\n{exc}",parent=self)
+            self.after_idle(open_editor)
+        self.payment_sheet.MT.bind("<Double-Button-1>",edit_payment_cell,add="+")
         self._payment_vertical_modes={}
         self._payment_header_vertical={i:"middle" for i in range(len(columns))}
         self._payment_data=[]
