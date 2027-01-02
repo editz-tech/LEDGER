@@ -1337,7 +1337,9 @@ class App(tk.Tk):
                 for left,right,label,var in groups:
                     if right<=left:continue
                     summary_canvas.create_rectangle(left,1,right-1,40,
-                        fill="#171717",outline="#454545",width=1,tags="payment_summary")
+                        fill="#171717",outline="#171717",width=0,tags="payment_summary")
+                    summary_canvas.create_line(left,6,left,35,fill="#4A4A4A",width=1,tags="payment_summary")
+                    summary_canvas.create_line(right-1,6,right-1,35,fill="#4A4A4A",width=1,tags="payment_summary")
                     summary_canvas.create_text(left+14,21,text=label,anchor="w",
                         fill="#F0F0F0",font=(APP_FONT,11,"bold"),tags="payment_summary")
                     summary_canvas.create_text(right-14,21,text=var.get(),anchor="e",
