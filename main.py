@@ -1336,10 +1336,11 @@ class App(tk.Tk):
                 ]
                 for left,right,label,var in groups:
                     if right<=left:continue
+                    panel_fill="#1C2C38" if label=="PMT. REC'D" else "#302727"
                     summary_canvas.create_rectangle(left,1,right-1,40,
-                        fill="#171717",outline="#171717",width=0,tags="payment_summary")
-                    summary_canvas.create_line(left,6,left,35,fill="#4A4A4A",width=1,tags="payment_summary")
-                    summary_canvas.create_line(right-1,6,right-1,35,fill="#4A4A4A",width=1,tags="payment_summary")
+                        fill=panel_fill,outline=panel_fill,width=0,tags="payment_summary")
+                    summary_canvas.create_line(left,5,left,36,fill="#647987" if label=="PMT. REC'D" else "#806060",width=2,tags="payment_summary")
+                    summary_canvas.create_line(right-1,5,right-1,36,fill="#647987" if label=="PMT. REC'D" else "#806060",width=2,tags="payment_summary")
                     summary_canvas.create_text(left+14,21,text=label,anchor="w",
                         fill="#F0F0F0",font=(APP_FONT,11,"bold"),tags="payment_summary")
                     summary_canvas.create_text(right-14,21,text=var.get(),anchor="e",
@@ -1506,6 +1507,10 @@ class App(tk.Tk):
         self._payment_data=data
         self.payment_sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=True)
         try:
+            # Visually connect each pair of payment-detail columns to its
+            # matching summary panel above the table.
+            self.payment_sheet.highlight_columns([4,5],bg="#1C2C38",fg="#F2F2F2",redraw=False)
+            self.payment_sheet.highlight_columns([6,7],bg="#302727",fg="#F2F2F2",redraw=False)
             self.payment_sheet.align_header(columns=list(range(len(self._payment_columns))),align="center",redraw=False)
             self.payment_sheet.align_columns(columns=list(range(len(self._payment_columns))),align="center",redraw=False)
             self.payment_sheet.align_columns(columns=[2,3,4,6],align="w",redraw=False)
