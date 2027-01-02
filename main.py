@@ -1848,29 +1848,39 @@ class App(tk.Tk):
         win=tk.Toplevel(self)
         win.title("PASSWORD LIST")
         win.configure(bg="#000000")
-        win.geometry("900x500")
-        win.minsize(700,380)
-        tk.Label(win,text="PASSWORD LIST",bg="#292929",fg="#FFFFFF",
-                 font=(APP_FONT,12,"bold"),pady=12).pack(fill="x",padx=10,pady=(10,6))
-        tk.Label(win,text="Each protected section has its own password unless you choose to use one shared password.",
-                 bg="#000000",fg="#FFFFFF",font=(APP_FONT,9)).pack(anchor="w",padx=12,pady=(3,8))
-        table=tk.Frame(win,bg="#000000",highlightbackground="#777777",highlightthickness=1)
-        table.pack(fill="both",expand=True,padx=10,pady=5)
-        columns=("id","section","status","action")
-        tree=ttk.Treeview(table,columns=columns,show="headings",selectmode="browse")
-        for key,label,width in (("id","ID",70),("section","SECTION",300),
-                                ("status","PASSWORD STATUS",230),("action","ACTION",200)):
+        win.geometry("1050x560")
+        win.minsize(760,420)
+
+        shell=tk.Frame(win,bg="#000000",highlightbackground="#777777",highlightthickness=1)
+        shell.pack(fill="both",expand=True,padx=12,pady=12)
+        tk.Label(shell,text="PASSWORD LIST",bg="#292929",fg="#FFFFFF",
+                 font=(APP_FONT,12,"bold"),pady=12).pack(fill="x",padx=1,pady=1)
+        tk.Label(shell,text="PASSWORDS ASSIGNED TO SOFTWARE SECTIONS",
+                 bg="#000000",fg="#FFFFFF",font=(APP_FONT,9,"bold")).pack(anchor="w",padx=14,pady=(14,8))
+
+        table_wrap=tk.Frame(shell,bg="#000000",highlightbackground="#777777",highlightthickness=1)
+        table_wrap.pack(fill="both",expand=True,padx=10,pady=(0,8))
+        columns=("sl","section","status","action")
+        tree=ttk.Treeview(table_wrap,columns=columns,show="headings",selectmode="browse")
+        headings=(("sl","SL",75),("section","SECTION",420),
+                  ("status","PASSWORD STATUS",260),("action","PASSWORD ACTION",240))
+        for key,label,width in headings:
             tree.heading(key,text=label)
             tree.column(key,width=width,anchor="center",stretch=True)
-        tree.pack(fill="both",expand=True,padx=2,pady=2)
-        sections=(("admin","ADMIN"),("received","PMT. REC'D"),("paid","PAID AMT"))
+        tree.pack(side="left",fill="both",expand=True,padx=2,pady=2)
+        scroll=ttk.Scrollbar(table_wrap,orient="vertical",command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y")
+
+        sections=(("admin","ADMIN PASSWORD"),("received","PMT. REC'D"),
+                  ("paid","PAID AMT"))
         def refresh():
             tree.delete(*tree.get_children())
             for index,(section,label) in enumerate(sections,1):
                 key=self.section_password_key(section)
                 saved=self.c.execute("SELECT 1 FROM settings WHERE key=?",(key,)).fetchone()
-                tree.insert("","end",iid=section,values=(index,label,
-                    "PASSWORD SAVED" if saved else "NOT SET","RESET PASSWORD"))
+                tree.insert("","end",iid=section,values=(
+                    index,label,"PASSWORD SET" if saved else "NOT SET","RESET PASSWORD"))
         def reset_selected(_event=None):
             selected=tree.selection()
             if not selected:return
@@ -1878,29 +1888,44 @@ class App(tk.Tk):
             label=dict(sections)[section]
             self.reset_section_password_from_admin(section,label)
             if win.winfo_exists():refresh()
-        tree.bind("<Double-1>",lambda event:reset_selected() if tree.identify_column(event.x)=="#4" else None)
-        bottom=tk.Frame(win,bg="#000000")
-        bottom.pack(fill="x",padx=10,pady=(5,10))
+        tree.bind("<Double-1>",lambda event:reset_selected()
+                  if tree.identify_column(event.x)=="#4" else None)
+
+        bottom=tk.Frame(shell,bg="#000000")
+        bottom.pack(fill="x",padx=10,pady=(0,10))
         tk.Button(bottom,text="RESET SELECTED PASSWORD",command=reset_selected,
                   bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
                   activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9,"bold"),
-                  padx=14,pady=8).pack(side="left")
+                  padx=14,pady=9).pack(side="left")
         tk.Button(bottom,text="CLOSE",command=win.destroy,
                   bg="#303030",fg="#FFFFFF",activebackground="#444444",
                   activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),
-                  padx=20,pady=8).pack(side="right")
+                  padx=20,pady=9).pack(side="right")
         refresh()
 
     def build_password_management(self, parent):
-        panel=ttk.LabelFrame(parent,text="PASSWORD MANAGEMENT",padding=10)
-        panel.pack(fill="x",pady=(0,10))
-        ttk.Label(panel,text="Manage the administrator password or view/reset passwords assigned to protected sections.").pack(anchor="w",pady=(0,9))
-        actions=ttk.Frame(panel)
-        actions.pack(fill="x")
-        ttk.Button(actions,text="ADMIN PASSWORD",
-                   command=self.open_admin_password_manager).pack(side="left",padx=(0,6))
-        ttk.Button(actions,text="PASSWORD LIST",
-                   command=self.open_password_list).pack(side="left",padx=6)
+        # A distinct display-card style panel, kept above the existing field controls.
+        card=tk.Frame(parent,bg="#171717",highlightbackground="#A0A0A0",
+                      highlightthickness=1,bd=0)
+        card.pack(fill="x",pady=(0,14),padx=2)
+        tk.Label(card,text="PASSWORD MANAGEMENT",bg="#292929",fg="#FFFFFF",
+                 font=(APP_FONT,10,"bold"),anchor="w",padx=14,pady=9).pack(fill="x",padx=1,pady=1)
+        body=tk.Frame(card,bg="#171717")
+        body.pack(fill="x",padx=14,pady=12)
+        tk.Label(body,
+                 text="Manage the administrator password and view or reset passwords assigned to protected sections.",
+                 bg="#171717",fg="#FFFFFF",font=(APP_FONT,9),anchor="w",
+                 justify="left").pack(anchor="w",fill="x",pady=(0,10))
+        actions=tk.Frame(body,bg="#171717")
+        actions.pack(anchor="w",fill="x")
+        tk.Button(actions,text="ADMIN PASSWORD",command=self.open_admin_password_manager,
+                  bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                  activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9,"bold"),
+                  padx=16,pady=9).pack(side="left",padx=(0,8))
+        tk.Button(actions,text="PASSWORD LIST",command=self.open_password_list,
+                  bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                  activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9,"bold"),
+                  padx=16,pady=9).pack(side="left")
 
     def open_protected_payment_window(self, section):
         """Password-gated editor with an independent password for each payment section."""
