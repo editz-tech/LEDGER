@@ -407,6 +407,10 @@ class App(tk.Tk):
         # agent/options tab strip can appear under the main navigation.
         self.nb=PageStack(self); self.nb.pack(fill="both",expand=True,padx=26,pady=(0,18))
         self.pages={}
+        # Track every tksheet so a click elsewhere in the application clears
+        # stale blue cell/column selection outlines consistently.
+        self._selection_sheets=[]
+        self.bind_all("<Button-1>",self._dismiss_other_sheet_selections,add="+")
         self.global_search_var=tk.StringVar()
         self.sync_agent_directory()
         self.build_dashboard_page()
@@ -418,6 +422,42 @@ class App(tk.Tk):
         self.build_navigation()
         self.refresh_all()
         self.show_page("DASHBOARD")
+
+    def _register_selection_sheet(self, sheet):
+        """Register a table for application-wide stale-selection dismissal."""
+        if sheet not in self._selection_sheets:
+            self._selection_sheets.append(sheet)
+
+    def _dismiss_other_sheet_selections(self, event=None):
+        """Clear table selection when the user clicks outside that table."""
+        widget=getattr(event,"widget",None)
+        clicked_sheet=None
+        try:
+            current=widget
+            while current is not None:
+                for candidate in tuple(self._selection_sheets):
+                    try:
+                        if current is candidate:
+                            clicked_sheet=candidate
+                            break
+                    except Exception:
+                        continue
+                if clicked_sheet is not None:
+                    break
+                current=getattr(current,"master",None)
+        except Exception:
+            clicked_sheet=None
+        for sheet in tuple(self._selection_sheets):
+            if sheet is clicked_sheet:
+                continue
+            try:
+                sheet.deselect("all")
+            except (tk.TclError,AttributeError,TypeError):
+                try:
+                    sheet.deselect()
+                except Exception:
+                    pass
+        return None
 
     def show_popup_menu(self, items, x, y):
         """Show a shared Windows 11-inspired popup menu for every application dropdown."""
@@ -952,6 +992,7 @@ class App(tk.Tk):
         elif key=='6 MONTH PERIOD':columns=('sl','badge','name','nationality','milestone');titles=('SL','BADGE','NAME','NATIONALITY','6 MONTH STATUS')
         sheet=Sheet(content,headers=list(titles),show_row_index=False,theme='dark',font=(APP_FONT,10,'normal'),header_font=(APP_FONT,9,'bold'),default_column_width=160,show_vertical_grid=True,show_horizontal_grid=True,table_bg='#000000',table_fg='#F2F2F2',table_grid_fg='#383838',header_bg='#171717',header_fg='#FFFFFF',header_grid_fg='#555555',header_align='center',table_align='center',default_row_height=34,default_header_height=42,frame_bg='#000000')
         sheet.pack(fill='both',expand=True,padx=1,pady=1)
+        self._register_selection_sheet(sheet)
         sheet.enable_bindings('single_select','drag_select','row_select','column_select','ctrl_select','copy')
         # Use the full available table width instead of leaving unused space on the right.
         # Column proportions keep identifiers compact and give worker names the most room.
@@ -1316,6 +1357,7 @@ class App(tk.Tk):
             default_header_height=42,frame_bg="#000000"
         )
         self.payment_sheet.pack(fill="both",expand=True,padx=1,pady=1)
+        self._register_selection_sheet(self.payment_sheet)
 
         # Amount-only panels share the exact column boundaries of their
         # corresponding payment groups. Borders use one consistent stroke.
@@ -1632,6 +1674,7 @@ class App(tk.Tk):
         self.pages[name+"_letter_spacer"]=letter_spacer
         self.pages[name+"_letter_right_spacer"]=letter_right_spacer
         self.pages[name+"_tablewrap"]=tablewrap
+        self._register_selection_sheet(sheet)
         self._bind_custom_header_canvas(header_canvas,sheet,name)
         self._install_column_letter_band(sheet,letter_canvas,letter_spacer,name,header_canvas)
         sheet.enable_bindings("single_select","drag_select","row_select",
@@ -5892,6 +5935,7 @@ class App(tk.Tk):
                       table_align="left", default_row_height=42,
                       default_header_height=60)
         sheet.pack(fill="both", expand=True, padx=2, pady=2)
+        self._register_selection_sheet(sheet)
 
         # Apply the raised metallic-charcoal treatment to Agent Directory
         # headings only. It is redrawn for every visible heading, including
