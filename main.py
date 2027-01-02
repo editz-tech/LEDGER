@@ -1426,61 +1426,22 @@ class App(tk.Tk):
         self.payment_sheet.MT.bind("<Configure>",draw_payment_group_header,add="+")
         self.payment_sheet.bind("<Configure>",draw_payment_group_header,add="+")
         self.after_idle(draw_payment_group_header)
+        def open_payment_group_from_panel(event):
+            try:
+                positions=list(self.payment_sheet.MT.col_positions)
+                x=group_header.canvasx(event.x)
+                if len(positions)>=9:
+                    if positions[4] <= x < positions[6]:
+                        self.open_protected_payment_window("received")
+                    elif positions[6] <= x < positions[8]:
+                        self.open_protected_payment_window("paid")
+            except (tk.TclError,AttributeError,IndexError,TypeError):
+                pass
+        group_header.bind("<Button-1>",open_payment_group_from_panel,add="+")
+        summary_canvas.bind("<Button-1>",open_payment_group_from_panel,add="+")
 
         self.payment_sheet.enable_bindings("single_select","drag_select","row_select",
                                            "column_select","ctrl_select","copy")
-        def edit_payment_cell(event=None):
-            # Only the four payment-detail columns are editable. Worker identity
-            # columns remain linked/read-only.
-            def open_editor():
-                try:
-                    selected=self.payment_sheet.get_currently_selected()
-                    if selected is None:return
-                    row=getattr(selected,"row",None); col=getattr(selected,"column",None)
-                    if row is None or col not in (4,5,6,7):return
-                    row=int(row); col=int(col)
-                    if not (0<=row<len(self._payment_worker_ids)):return
-                    wid=self._payment_worker_ids[row]
-                    field_rows_now=field_rows(self.c)
-                    field_map={str(item["name"]).strip().upper():int(item["id"]) for item in field_rows_now}
-                    field_name={4:"PAID BY",5:"PAYMENT",6:"AGENT",7:"COMP"}[col]
-                    field_id=field_map.get(field_name)
-                    if field_id is None:
-                        messagebox.showerror("Payment details",
-                            f"The {field_name} field is missing from the worker database.",parent=self)
-                        return
-                    old_value=getv(self.c,wid,field_id)
-                    prompts={
-                        4:"Enter the person or company who made the payment:",
-                        5:"Enter the amount received:",
-                        6:"Enter the agent name:",
-                        7:"Enter the amount paid:"
-                    }
-                    new_value=simpledialog.askstring("EDIT PAYMENT DETAILS",prompts[col],
-                        initialvalue=str(old_value or ""),parent=self)
-                    if new_value is None:return
-                    new_value=new_value.strip()
-                    if col in (5,7) and new_value:
-                        numeric=new_value.upper().replace("AED","").replace("USD","").replace("$","").replace(",","").strip()
-                        try: amount=float(numeric)
-                        except (TypeError,ValueError):
-                            messagebox.showwarning("Invalid amount",
-                                "Enter a valid numeric amount, for example 1250 or 1250.50.",parent=self)
-                            return
-                        if amount<0:
-                            messagebox.showwarning("Invalid amount","Amount cannot be negative.",parent=self)
-                            return
-                        new_value=f"{amount:.2f}"
-                    setv(self.c,wid,field_id,new_value)
-                    add_audit(self.c,"PAYMENT UPDATED",
-                              f"Worker ID {wid}: {field_name} updated from Payment Ledger")
-                    self.c.commit()
-                    self.refresh_payment_details()
-                except (tk.TclError,sqlite3.Error,AttributeError,TypeError,ValueError) as exc:
-                    messagebox.showerror("Payment details",
-                        f"Unable to save this payment entry.\\n{exc}",parent=self)
-            self.after_idle(open_editor)
-        self.payment_sheet.MT.bind("<Double-Button-1>",edit_payment_cell,add="+")
         self._payment_vertical_modes={}
         self._payment_header_vertical={i:"middle" for i in range(len(columns))}
         self._payment_data=[]
@@ -1651,6 +1612,143 @@ class App(tk.Tk):
                 for r in range(len(self._payment_data)) for c in range(len(self._payment_columns))}
             self.payment_sheet.refresh()
         except Exception:pass
+    def open_protected_payment_window(self, section):
+        """Password-gated, dedicated editor for one payment section."""
+        setting=self.c.execute("SELECT value FROM settings WHERE key='payment_access_hash'").fetchone()
+        if not setting:
+            password=simpledialog.askstring("Create payment password",
+                "Create a password to protect payment details:",show="*",parent=self)
+            if password is None:return
+            if len(password)<8:
+                messagebox.showwarning("Password too short",
+                    "Use at least 8 characters for the payment password.",parent=self)
+                return
+            confirm=simpledialog.askstring("Confirm payment password",
+                "Enter the payment password again:",show="*",parent=self)
+            if confirm is None:return
+            if password!=confirm:
+                messagebox.showerror("Password mismatch","The passwords do not match.",parent=self)
+                return
+            self.c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('payment_access_hash',?)",
+                           (password_hash(password),))
+            add_audit(self.c,"PAYMENT ACCESS PASSWORD CREATED","Payment details password was created")
+            self.c.commit()
+        else:
+            password=simpledialog.askstring("Payment details password",
+                "Enter password to open payment details:",show="*",parent=self)
+            if password is None:return
+            if not verify_password(password,setting["value"]):
+                messagebox.showerror("Access denied","Incorrect payment password.",parent=self)
+                return
+
+        from tksheet import Sheet
+        received=section=="received"
+        title="PAYMENT RECEIVED DETAILS" if received else "PAYMENT PAID DETAILS"
+        win=tk.Toplevel(self)
+        win.title(title)
+        win.configure(bg="#080808")
+        win.geometry("1120x650")
+        win.minsize(760,420)
+        header="#102B43" if received else "#34383E"
+        border="#31516D" if received else "#62666C"
+        tk.Label(win,text=title,bg=header,fg="#FFFFFF",
+                 font=(APP_FONT,13,"bold"),pady=12).pack(fill="x",padx=8,pady=(8,4))
+        fields=field_rows(self.c)
+        by={str(item["name"]).strip().upper():int(item["id"]) for item in fields}
+        if received:
+            keys=("PAID BY","PAYMENT")
+            labels=("PAID BY","RECEIVED AMOUNT")
+        else:
+            keys=("AGENT","COMP")
+            labels=("AGENT NAME","PAID AMOUNT")
+        missing=[key for key in keys if key not in by]
+        if missing:
+            messagebox.showerror("Payment fields missing",
+                "Required payment fields are missing: "+", ".join(missing),parent=win)
+            win.destroy()
+            return
+        cols=("SL","BADGE","NAME")+labels
+        sheet=Sheet(win,headers=cols,show_x_scrollbar=True,show_y_scrollbar=True,
+                    theme="dark")
+        sheet.pack(fill="both",expand=True,padx=8,pady=8)
+        sheet.enable_bindings("single_select","drag_select","row_select","column_select","copy")
+        worker_ids=[]
+        def amount_text(value):
+            raw=str(value or "").strip()
+            if not raw:return "—"
+            cleaned="".join(ch for ch in raw.replace(",","") if ch.isdigit() or ch in ".-")
+            try:return "AED "+format(float(cleaned),",.2f")
+            except (TypeError,ValueError):return raw
+        def load_rows():
+            data=[]
+            worker_ids.clear()
+            rows=self.c.execute("SELECT id FROM workers WHERE archived=0 ORDER BY id").fetchall()
+            for serial,row in enumerate(rows,1):
+                wid=int(row["id"])
+                badge=getv(self.c,wid,by.get("BADGE",-1)) or "—"
+                name=getv(self.c,wid,by.get("NAME",-1)) or "—"
+                values=[str(serial),badge,name]
+                for key in keys:
+                    value=getv(self.c,wid,by[key])
+                    values.append(amount_text(value) if key in ("PAYMENT","COMP") else (value or "—"))
+                data.append(values);worker_ids.append(wid)
+            sheet.set_sheet_data(data,reset_col_positions=True,reset_row_positions=True)
+            sheet.set_all_column_widths()
+            try:
+                sheet.set_options(table_bg="#000000",table_fg="#F2F2F2",
+                    table_grid_fg="#626A73",header_bg=header,header_fg="#FFFFFF",
+                    header_grid_fg=border)
+                sheet.align_columns(columns=list(range(len(cols))),align="center")
+                sheet.align_header(columns=list(range(len(cols))),align="center")
+                sheet.refresh()
+            except Exception:pass
+        def edit_payment_detail(event=None):
+            try:
+                selected=sheet.get_currently_selected()
+                if selected is None:return
+                row=getattr(selected,"row",None); col=getattr(selected,"column",None)
+                if row is None or col not in (3,4):return
+                row=int(row); col=int(col)
+                if not 0<=row<len(worker_ids):return
+                wid=worker_ids[row]
+                key=keys[col-3]
+                old=getv(self.c,wid,by[key])
+                prompt=("Person or company who made the payment:" if key=="PAID BY"
+                        else "Enter received amount:" if key=="PAYMENT"
+                        else "Enter agent name:" if key=="AGENT" else "Enter paid amount:")
+                value=simpledialog.askstring("EDIT "+labels[col-3],prompt,
+                    initialvalue=str(old or ""),parent=win)
+                if value is None:return
+                value=value.strip()
+                if key in ("PAYMENT","COMP") and value:
+                    cleaned=value.upper().replace("AED","").replace("USD","").replace("$","").replace(",","").strip()
+                    try: numeric=float(cleaned)
+                    except (TypeError,ValueError):
+                        messagebox.showwarning("Invalid amount",
+                            "Enter a valid amount, for example 1250 or 1250.50.",parent=win)
+                        return
+                    if numeric<0:
+                        messagebox.showwarning("Invalid amount","Amount cannot be negative.",parent=win)
+                        return
+                    value=f"{numeric:.2f}"
+                setv(self.c,wid,by[key],value)
+                add_audit(self.c,"PAYMENT UPDATED",
+                    f"Worker ID {wid}: {key} updated in protected payment window")
+                self.c.commit()
+                load_rows()
+                self.refresh_payment_details()
+            except (tk.TclError,sqlite3.Error,AttributeError,TypeError,ValueError) as exc:
+                messagebox.showerror("Payment details",f"Unable to save payment entry.\\n{exc}",parent=win)
+        sheet.MT.bind("<Double-Button-1>",edit_payment_detail,add="+")
+        load_rows()
+        bottom=tk.Frame(win,bg="#080808")
+        bottom.pack(fill="x",padx=8,pady=(0,8))
+        tk.Button(bottom,text="CLOSE",command=win.destroy,bg="#292929",fg="#FFFFFF",
+                  activebackground="#3A3A3A",activeforeground="#FFFFFF",
+                  relief="flat",padx=20,pady=7).pack(side="right")
+        tk.Label(bottom,text="Double-click a payment cell to edit. Changes save automatically.",
+                 bg="#080808",fg="#BFC5CC",font=(APP_FONT,9)).pack(side="left")
+
     def open_payment_details(self):
         self.refresh_payment_details()
         self.show_page("PAYMENT DETAILS")
