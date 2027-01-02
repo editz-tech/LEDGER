@@ -1613,7 +1613,7 @@ class App(tk.Tk):
             self.payment_sheet.refresh()
         except Exception:pass
     def user_login_password_dialog(self, prompt="Enter password:", title="USER LOGIN"):
-        """Unified password-only USER LOGIN dialog used throughout the software."""
+        """Compact shared USER LOGIN password dialog."""
         result={"value":None}
         win=tk.Toplevel(self)
         win.title("USER LOGIN")
@@ -1623,20 +1623,44 @@ class App(tk.Tk):
         win.grab_set()
         outer=tk.Frame(win,bg="#30343D",highlightthickness=1,
                        highlightbackground="#555B66")
-        outer.pack(fill="both",expand=True,padx=12,pady=12)
+        outer.pack(fill="both",expand=True,padx=8,pady=8)
         tk.Label(outer,text="USER LOGIN",bg="#30343D",fg="#FFFFFF",
-                 font=(APP_FONT,16,"bold"),pady=14).pack(fill="x")
+                 font=(APP_FONT,14,"bold"),pady=8).pack(fill="x")
         tk.Label(outer,text=prompt,bg="#30343D",fg="#D8DCE3",
-                 font=(APP_FONT,10),anchor="w").pack(fill="x",padx=20,pady=(4,8))
+                 font=(APP_FONT,9),anchor="w").pack(fill="x",padx=14,pady=(2,5))
         entry_frame=tk.Frame(outer,bg="#242831",highlightthickness=1,
                              highlightbackground="#606773")
-        entry_frame.pack(fill="x",padx=20,pady=(0,16))
+        entry_frame.pack(fill="x",padx=14,pady=(0,7))
         entry=tk.Entry(entry_frame,show="*",bg="#242831",fg="#FFFFFF",
                        insertbackground="#FFFFFF",relief="flat",
-                       font=(APP_FONT,11),bd=0)
-        entry.pack(fill="x",padx=10,pady=11)
+                       font=(APP_FONT,10),bd=0)
+        entry.pack(fill="x",padx=8,pady=7)
+
+        options=tk.Frame(outer,bg="#30343D")
+        options.pack(fill="x",padx=14,pady=(0,8))
+        show_var=tk.BooleanVar(value=False)
+        def toggle_password():
+            entry.configure(show="" if show_var.get() else "*")
+        show_check=tk.Checkbutton(options,text="Show password",
+            variable=show_var,command=toggle_password,bg="#30343D",fg="#D8DCE3",
+            activebackground="#30343D",activeforeground="#FFFFFF",
+            selectcolor="#242831",font=(APP_FONT,8),bd=0,
+            highlightthickness=0,padx=0)
+        show_check.pack(side="left")
+        def forgot_password():
+            messagebox.showinfo("Password recovery",
+                "Password recovery has not been configured for this software. "
+                "For security, an existing password cannot be displayed or bypassed. "
+                "Use the authorised administrator password-change process.",
+                parent=win)
+        forgot=tk.Button(options,text="Forgot password?",command=forgot_password,
+            bg="#30343D",fg="#AEB7C5",activebackground="#30343D",
+            activeforeground="#FFFFFF",relief="flat",bd=0,
+            font=(APP_FONT,8,"underline"),padx=0,pady=0,cursor="hand2")
+        forgot.pack(side="right")
+
         buttons=tk.Frame(outer,bg="#30343D")
-        buttons.pack(fill="x",padx=20,pady=(0,18))
+        buttons.pack(fill="x",padx=14,pady=(0,10))
         def submit(event=None):
             result["value"]=entry.get()
             win.destroy()
@@ -1646,13 +1670,13 @@ class App(tk.Tk):
         login=tk.Button(buttons,text="LOGIN",command=submit,bg="#555B66",
                         fg="#FFFFFF",activebackground="#69717D",
                         activeforeground="#FFFFFF",relief="flat",
-                        font=(APP_FONT,10,"bold"),padx=24,pady=8)
+                        font=(APP_FONT,9,"bold"),padx=20,pady=5)
         login.pack()
         win.protocol("WM_DELETE_WINDOW",cancel)
         win.bind("<Return>",submit)
         win.bind("<Escape>",lambda _event:cancel())
         win.update_idletasks()
-        width=max(360,win.winfo_reqwidth())
+        width=max(330,win.winfo_reqwidth())
         height=win.winfo_reqheight()
         x=max(0,(win.winfo_screenwidth()-width)//2)
         y=max(0,(win.winfo_screenheight()-height)//2)
