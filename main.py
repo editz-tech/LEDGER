@@ -1770,9 +1770,6 @@ class App(tk.Tk):
         if not self.admin:return
         password=self.user_login_password_dialog("Create a password for "+label+":")
         if password is None:return
-        if len(password)<8:
-            messagebox.showwarning("Password too short","Use at least 8 characters.",parent=self)
-            return
         confirm=self.user_login_password_dialog("Confirm password for "+label+":")
         if confirm is None:return
         if password!=confirm:
@@ -1786,9 +1783,6 @@ class App(tk.Tk):
         if not self.admin:return
         password=self.user_login_password_dialog("Create one password for all protected sections:")
         if password is None:return
-        if len(password)<8:
-            messagebox.showwarning("Password too short","Use at least 8 characters.",parent=self)
-            return
         confirm=self.user_login_password_dialog("Confirm the password for all sections:")
         if confirm is None:return
         if password!=confirm:
@@ -1837,9 +1831,6 @@ class App(tk.Tk):
         if not setting:
             password=self.user_login_password_dialog("Create a password for "+label+":")
             if password is None:return
-            if len(password)<8:
-                messagebox.showwarning("Password too short","Use at least 8 characters.",parent=self)
-                return
             confirm=self.user_login_password_dialog("Confirm password for "+label+":")
             if confirm is None:return
             if password!=confirm:
@@ -6172,9 +6163,6 @@ class App(tk.Tk):
         else:
             password=self.user_login_password_dialog("Create an administrator password:")
             if password is None:return
-            if len(password)<8:
-                messagebox.showwarning("Password too short","Use at least 8 characters.",parent=self)
-                return
             confirm=self.user_login_password_dialog("Confirm administrator password:")
             if confirm is None:return
             if password!=confirm:
