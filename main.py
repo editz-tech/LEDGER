@@ -1648,28 +1648,28 @@ class App(tk.Tk):
         tk.Frame(shell,bg="#555B66",height=1).pack(fill="x")
 
         body=tk.Frame(shell,bg="#30333F")
-        body.pack(fill="both",expand=True,padx=15,pady=(27,13))
+        body.pack(fill="both",expand=True,padx=13,pady=(16,10))
         tk.Label(body,text="USER LOGIN",bg="#30333F",fg="#FFFFFF",
-                 font=(APP_FONT,12,"bold")).pack(pady=(0,19))
+                 font=(APP_FONT,11,"bold")).pack(pady=(0,12))
         tk.Label(body,text=prompt,bg="#30333F",fg="#D8DCE3",
-                 font=(APP_FONT,9),anchor="w").pack(fill="x",pady=(0,12))
+                 font=(APP_FONT,8),anchor="w").pack(fill="x",pady=(0,7))
         entry_frame=tk.Frame(body,bg="#242731",highlightthickness=1,
                              highlightbackground="#454A57")
-        entry_frame.pack(fill="x",pady=(0,14),ipady=7)
+        entry_frame.pack(fill="x",pady=(0,9),ipady=4)
         entry=tk.Entry(entry_frame,show="*",bg="#242731",fg="#E1E3E8",
                        insertbackground="#FFFFFF",relief="flat",
-                       font=(APP_FONT,10),bd=0)
-        entry.pack(fill="x",padx=12,pady=5)
+                       font=(APP_FONT,9),bd=0)
+        entry.pack(fill="x",padx=10,pady=3)
 
         options=tk.Frame(body,bg="#30333F")
-        options.pack(fill="x",pady=(0,22))
+        options.pack(fill="x",pady=(0,13))
         show_var=tk.BooleanVar(value=False)
         def toggle_password():
             entry.configure(show="" if show_var.get() else "*")
         show_check=tk.Checkbutton(options,text="Show password",
             variable=show_var,command=toggle_password,bg="#30333F",fg="#D8DCE3",
             activebackground="#30333F",activeforeground="#FFFFFF",
-            selectcolor="#242731",font=(APP_FONT,8),bd=0,
+            selectcolor="#242731",font=(APP_FONT,7),bd=0,
             highlightthickness=0,padx=0)
         show_check.pack(side="left")
         def forgot_password():
@@ -1681,7 +1681,7 @@ class App(tk.Tk):
         forgot=tk.Button(options,text="Forgot password?",command=forgot_password,
             bg="#30333F",fg="#AEB7C5",activebackground="#30333F",
             activeforeground="#FFFFFF",relief="flat",bd=0,
-            font=(APP_FONT,8,"underline"),padx=0,pady=0,cursor="hand2")
+            font=(APP_FONT,7,"underline"),padx=0,pady=0,cursor="hand2")
         forgot.pack(side="right")
 
         buttons=tk.Frame(body,bg="#30333F")
@@ -1696,7 +1696,7 @@ class App(tk.Tk):
         login=tk.Button(buttons,text="LOGIN",command=submit,bg="#555B66",
                         fg="#FFFFFF",activebackground="#69717D",
                         activeforeground="#FFFFFF",relief="flat",
-                        font=(APP_FONT,9,"bold"),padx=18,pady=5,
+                        font=(APP_FONT,8,"bold"),padx=16,pady=4,
                         highlightthickness=0,bd=0,cursor="hand2")
         login.pack()
         win.bind("<Return>",submit)
@@ -1717,8 +1717,8 @@ class App(tk.Tk):
                 widget.bind("<B1-Motion>",drag_move)
 
         win.update_idletasks()
-        width=500
-        height=360
+        width=400
+        height=300
         x=max(0,(win.winfo_screenwidth()-width)//2)
         y=max(0,(win.winfo_screenheight()-height)//2)
         win.geometry(f"{width}x{height}+{x}+{y}")
