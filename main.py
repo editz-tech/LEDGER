@@ -315,7 +315,17 @@ class App(tk.Tk):
             except tk.TclError:
                 pass
         self.bind("<Map>", self._keep_main_window_maximized, add="+")
-        self.configure(bg="#000000"); self._bundled_font_files=register_bundled_fonts(); apply_default_tk_fonts(self); self.c=connect(); purge_empty_worker_records(self.c); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
+        self.configure(bg="#000000"); self._bundled_font_files=register_bundled_fonts(); apply_default_tk_fonts(self); self.c=connect()
+        # One-time owner-requested ADMIN password reset. Preserve PMT. REC'D and
+        # PAID AMT passwords and all worker/payment data; only clear admin_hash.
+        admin_reset_marker="admin_password_reset_completed_v1"
+        reset_done=self.c.execute("SELECT 1 FROM settings WHERE key=?",(admin_reset_marker,)).fetchone()
+        if not reset_done:
+            self.c.execute("DELETE FROM settings WHERE key='admin_hash'")
+            self.c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",(admin_reset_marker,"1"))
+            add_audit(self.c,"ADMIN PASSWORD RESET","ADMIN password cleared at owner's request; payment passwords and business data preserved")
+            self.c.commit()
+        purge_empty_worker_records(self.c); self.admin=False; self.current_view="ALL"; self.selected_id=None; self.undo_stack=[]; self.entry_undo_history={}
         self.colors={"navy":"#000000","navy2":"#000000","teal":"#242424","bg":"#000000","panel":"#000000","ink":"#FFFFFF","muted":"#FFFFFF","line":"#333333","soft":"#202020"}
         self.style=ttk.Style(self); self.style.theme_use("clam")
         self.style.configure(".",font=(APP_FONT,10),background=self.colors["bg"],foreground=self.colors["ink"])
