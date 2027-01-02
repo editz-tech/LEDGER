@@ -1369,9 +1369,8 @@ class App(tk.Tk):
                     group_header.create_text((left+right)/2,15,text=label,
                         anchor="center",fill="#FFFFFF",font=(APP_FONT,10,"bold"),
                         tags="payment_group_header")
-                # Explicit shared divider at AGENT NAME / PAID AMOUNT.
-                group_header.create_line(positions[7],0,positions[7],29,
-                    fill="#89919A",width=1,tags="payment_group_header")
+                # Keep the PAID AMT group title uninterrupted; the native
+                # table header below retains the AGENT NAME / PAID AMOUNT divider.
             except (tk.TclError,AttributeError,IndexError,TypeError):pass
         self._draw_payment_group_header=draw_payment_group_header
         self.payment_sheet.MT.bind("<Configure>",draw_payment_group_header,add="+")
