@@ -1796,22 +1796,111 @@ class App(tk.Tk):
         messagebox.showinfo("Passwords saved","The same password is now saved for ADMIN, PMT. REC'D and PAID AMT.",parent=self)
         self.show_admin_controls()
 
+    def reset_section_password_from_admin(self, section, label):
+        """Administrator-authorized reset; the owner chooses any password text."""
+        if not self.admin:return
+        password=self.user_login_password_dialog("Enter the new password for "+label+":")
+        if password is None:return
+        confirm=self.user_login_password_dialog("Confirm the new password for "+label+":")
+        if confirm is None:return
+        if password!=confirm:
+            messagebox.showerror("Password mismatch","The passwords do not match.",parent=self)
+            return
+        self.save_section_password(section,password)
+        messagebox.showinfo("Password reset",label+" password has been reset.",parent=self)
+        self.show_admin_controls()
+
+    def open_admin_password_manager(self):
+        if not self.admin:return
+        win=tk.Toplevel(self)
+        win.title("ADMIN PASSWORD")
+        win.configure(bg="#000000")
+        win.geometry("620x330")
+        win.minsize(520,280)
+        shell=tk.Frame(win,bg="#000000",highlightbackground="#777777",highlightthickness=1)
+        shell.pack(fill="both",expand=True,padx=12,pady=12)
+        tk.Label(shell,text="ADMIN PASSWORD",bg="#292929",fg="#FFFFFF",
+                 font=(APP_FONT,12,"bold"),pady=12).pack(fill="x",padx=1,pady=1)
+        tk.Label(shell,text="Change or reset the administrator password.",
+                 bg="#000000",fg="#FFFFFF",font=(APP_FONT,10)).pack(anchor="w",padx=18,pady=(18,12))
+        actions=tk.Frame(shell,bg="#000000")
+        actions.pack(fill="x",padx=18,pady=5)
+        tk.Button(actions,text="CHANGE ADMIN PASSWORD",
+                  command=lambda:self.set_section_password_from_admin("admin","ADMIN"),
+                  bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                  activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9,"bold"),
+                  padx=12,pady=10).pack(fill="x",pady=4)
+        tk.Button(actions,text="RESET ADMIN PASSWORD",
+                  command=lambda:self.reset_section_password_from_admin("admin","ADMIN"),
+                  bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                  activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9,"bold"),
+                  padx=12,pady=10).pack(fill="x",pady=4)
+        tk.Button(actions,text="USE THE SAME PASSWORD IN ALL SECTIONS",
+                  command=self.set_same_password_all_sections,
+                  bg="#303030",fg="#FFFFFF",activebackground="#444444",
+                  activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),
+                  padx=12,pady=9).pack(fill="x",pady=4)
+        tk.Label(shell,text="No character-type or minimum-length rules are applied.",
+                 bg="#000000",fg="#BFC5CC",font=(APP_FONT,8)).pack(anchor="w",padx=18,pady=(8,12))
+
+    def open_password_list(self):
+        if not self.admin:return
+        win=tk.Toplevel(self)
+        win.title("PASSWORD LIST")
+        win.configure(bg="#000000")
+        win.geometry("900x500")
+        win.minsize(700,380)
+        tk.Label(win,text="PASSWORD LIST",bg="#292929",fg="#FFFFFF",
+                 font=(APP_FONT,12,"bold"),pady=12).pack(fill="x",padx=10,pady=(10,6))
+        tk.Label(win,text="Each protected section has its own password unless you choose to use one shared password.",
+                 bg="#000000",fg="#FFFFFF",font=(APP_FONT,9)).pack(anchor="w",padx=12,pady=(3,8))
+        table=tk.Frame(win,bg="#000000",highlightbackground="#777777",highlightthickness=1)
+        table.pack(fill="both",expand=True,padx=10,pady=5)
+        columns=("id","section","status","action")
+        tree=ttk.Treeview(table,columns=columns,show="headings",selectmode="browse")
+        for key,label,width in (("id","ID",70),("section","SECTION",300),
+                                ("status","PASSWORD STATUS",230),("action","ACTION",200)):
+            tree.heading(key,text=label)
+            tree.column(key,width=width,anchor="center",stretch=True)
+        tree.pack(fill="both",expand=True,padx=2,pady=2)
+        sections=(("admin","ADMIN"),("received","PMT. REC'D"),("paid","PAID AMT"))
+        def refresh():
+            tree.delete(*tree.get_children())
+            for index,(section,label) in enumerate(sections,1):
+                key=self.section_password_key(section)
+                saved=self.c.execute("SELECT 1 FROM settings WHERE key=?",(key,)).fetchone()
+                tree.insert("","end",iid=section,values=(index,label,
+                    "PASSWORD SAVED" if saved else "NOT SET","RESET PASSWORD"))
+        def reset_selected(_event=None):
+            selected=tree.selection()
+            if not selected:return
+            section=selected[0]
+            label=dict(sections)[section]
+            self.reset_section_password_from_admin(section,label)
+            if win.winfo_exists():refresh()
+        tree.bind("<Double-1>",lambda event:reset_selected() if tree.identify_column(event.x)=="#4" else None)
+        bottom=tk.Frame(win,bg="#000000")
+        bottom.pack(fill="x",padx=10,pady=(5,10))
+        tk.Button(bottom,text="RESET SELECTED PASSWORD",command=reset_selected,
+                  bg="#242424",fg="#FFFFFF",activebackground="#3A3A3A",
+                  activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9,"bold"),
+                  padx=14,pady=8).pack(side="left")
+        tk.Button(bottom,text="CLOSE",command=win.destroy,
+                  bg="#303030",fg="#FFFFFF",activebackground="#444444",
+                  activeforeground="#FFFFFF",relief="flat",font=(APP_FONT,9),
+                  padx=20,pady=8).pack(side="right")
+        refresh()
+
     def build_password_management(self, parent):
         panel=ttk.LabelFrame(parent,text="PASSWORD MANAGEMENT",padding=10)
         panel.pack(fill="x",pady=(0,10))
-        ttk.Label(panel,text="Set a different password for each section, or use one password everywhere.").pack(anchor="w",pady=(0,7))
-        rows=ttk.Frame(panel); rows.pack(fill="x")
-        for section,label in (("admin","ADMIN"),("received","PMT. REC'D"),("paid","PAID AMT")):
-            row=ttk.Frame(rows); row.pack(fill="x",pady=2)
-            ttk.Label(row,text=label,width=18).pack(side="left")
-            key=self.section_password_key(section)
-            saved=self.c.execute("SELECT 1 FROM settings WHERE key=?",(key,)).fetchone()
-            ttk.Label(row,text="PASSWORD SAVED" if saved else "NOT SET",
-                      foreground="#23864B" if saved else "#B07825").pack(side="left",padx=8)
-            ttk.Button(row,text="SET / CHANGE PASSWORD",
-                       command=lambda sec=section,lab=label:self.set_section_password_from_admin(sec,lab)).pack(side="right")
-        ttk.Button(panel,text="USE THE SAME PASSWORD IN ALL SECTIONS",
-                   command=self.set_same_password_all_sections).pack(anchor="e",pady=(8,0))
+        ttk.Label(panel,text="Manage the administrator password or view/reset passwords assigned to protected sections.").pack(anchor="w",pady=(0,9))
+        actions=ttk.Frame(panel)
+        actions.pack(fill="x")
+        ttk.Button(actions,text="ADMIN PASSWORD",
+                   command=self.open_admin_password_manager).pack(side="left",padx=(0,6))
+        ttk.Button(actions,text="PASSWORD LIST",
+                   command=self.open_password_list).pack(side="left",padx=6)
 
     def open_protected_payment_window(self, section):
         """Password-gated editor with an independent password for each payment section."""
@@ -6937,11 +7026,17 @@ class App(tk.Tk):
     def change_password(self):
         old=self.user_login_password_dialog("Enter your current password:")
         row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
-        if not row or not verify_password(old or "",row["value"]): messagebox.showerror("Error","Current password is incorrect."); return
-        new=self.user_login_password_dialog("Enter your new password (minimum 12 characters):")
-        if not new:return
-        if len(new)<12:messagebox.showerror("Weak password","Use at least 12 characters.");return
-        self.c.execute("UPDATE settings SET value=? WHERE key='admin_hash'",(password_hash(new),)); add_audit(self.c,"CHANGE ADMIN PASSWORD","Password changed"); self.c.commit()
+        if old is None:return
+        if not row or not verify_password(old,row["value"]):
+            messagebox.showerror("Error","Current password is incorrect."); return
+        new=self.user_login_password_dialog("Enter your new password:")
+        if new is None:return
+        confirm=self.user_login_password_dialog("Confirm your new password:")
+        if confirm is None:return
+        if new!=confirm:
+            messagebox.showerror("Password mismatch","The passwords do not match.");return
+        self.c.execute("UPDATE settings SET value=? WHERE key='admin_hash'",(password_hash(new),))
+        add_audit(self.c,"CHANGE ADMIN PASSWORD","Password changed"); self.c.commit()
     def backup(self):
         dest=filedialog.askdirectory(title="Choose backup folder")
         if not dest:return
