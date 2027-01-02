@@ -1,5 +1,6 @@
 name: Build Windows Portable App
 # Personal-use distribution: build unsigned portable Windows ZIP; no certificate required.
+# Payment summary toolbar layout updates are validated by this workflow.
 
 on:
   workflow_dispatch:
