@@ -1618,20 +1618,20 @@ class App(tk.Tk):
         win=tk.Toplevel(self)
         win.withdraw()
         win.overrideredirect(True)
-        win.configure(bg="#30333F")
+        win.configure(bg="#000000")
         win.resizable(False,False)
         win.transient(self)
 
         # Fixed-size custom dark title bar: no native white Windows title area.
-        shell=tk.Frame(win,bg="#30333F",highlightthickness=1,
-                       highlightbackground="#555B66")
+        shell=tk.Frame(win,bg="#000000",highlightthickness=1,
+                       highlightbackground="#383838")
         shell.pack(fill="both",expand=True)
-        header=tk.Frame(shell,bg="#242731",height=44)
+        header=tk.Frame(shell,bg="#080808",height=44)
         header.pack(fill="x")
         header.pack_propagate(False)
-        tk.Label(header,text="♙",bg="#242731",fg="#E5E7EB",
+        tk.Label(header,text="♙",bg="#080808",fg="#E5E7EB",
                  font=(APP_FONT,11),width=3).pack(side="left",padx=(7,0))
-        tk.Label(header,text="USER LOGIN",bg="#242731",fg="#FFFFFF",
+        tk.Label(header,text="USER LOGIN",bg="#080808",fg="#FFFFFF",
                  font=(APP_FONT,10,"bold")).pack(side="left")
         def cancel():
             result["value"]=None
@@ -1640,36 +1640,36 @@ class App(tk.Tk):
             except tk.TclError:
                 pass
             win.destroy()
-        close=tk.Button(header,text="×",command=cancel,bg="#242731",fg="#FFFFFF",
-                        activebackground="#3A3E49",activeforeground="#FFFFFF",
+        close=tk.Button(header,text="×",command=cancel,bg="#080808",fg="#FFFFFF",
+                        activebackground="#292929",activeforeground="#FFFFFF",
                         relief="flat",bd=0,font=(APP_FONT,17),width=3,
                         cursor="hand2",highlightthickness=0)
         close.pack(side="right",padx=8,pady=5)
-        tk.Frame(shell,bg="#555B66",height=1).pack(fill="x")
+        tk.Frame(shell,bg="#383838",height=1).pack(fill="x")
 
-        body=tk.Frame(shell,bg="#30333F")
+        body=tk.Frame(shell,bg="#000000")
         body.pack(fill="both",expand=True,padx=12,pady=(12,8))
-        tk.Label(body,text="USER LOGIN",bg="#30333F",fg="#FFFFFF",
+        tk.Label(body,text="USER LOGIN",bg="#000000",fg="#FFFFFF",
                  font=(APP_FONT,10,"bold")).pack(pady=(0,9))
-        tk.Label(body,text=prompt,bg="#30333F",fg="#D8DCE3",
+        tk.Label(body,text=prompt,bg="#000000",fg="#D8DCE3",
                  font=(APP_FONT,8),anchor="w").pack(fill="x",pady=(0,5))
-        entry_frame=tk.Frame(body,bg="#242731",highlightthickness=1,
-                             highlightbackground="#454A57")
+        entry_frame=tk.Frame(body,bg="#080808",highlightthickness=1,
+                             highlightbackground="#3A3A3A")
         entry_frame.pack(fill="x",pady=(0,7),ipady=3)
-        entry=tk.Entry(entry_frame,show="*",bg="#242731",fg="#E1E3E8",
+        entry=tk.Entry(entry_frame,show="*",bg="#080808",fg="#E1E3E8",
                        insertbackground="#FFFFFF",relief="flat",
                        font=(APP_FONT,9),bd=0)
         entry.pack(fill="x",padx=9,pady=2)
 
-        options=tk.Frame(body,bg="#30333F")
+        options=tk.Frame(body,bg="#000000")
         options.pack(fill="x",pady=(0,10))
         show_var=tk.BooleanVar(value=False)
         def toggle_password():
             entry.configure(show="" if show_var.get() else "*")
         show_check=tk.Checkbutton(options,text="Show password",
-            variable=show_var,command=toggle_password,bg="#30333F",fg="#D8DCE3",
-            activebackground="#30333F",activeforeground="#FFFFFF",
-            selectcolor="#242731",font=(APP_FONT,7),bd=0,
+            variable=show_var,command=toggle_password,bg="#000000",fg="#D8DCE3",
+            activebackground="#000000",activeforeground="#FFFFFF",
+            selectcolor="#080808",font=(APP_FONT,7),bd=0,
             highlightthickness=0,padx=0)
         show_check.pack(side="left")
         def forgot_password():
@@ -1679,12 +1679,12 @@ class App(tk.Tk):
                 "Use the authorised administrator password-change process.",
                 parent=win)
         forgot=tk.Button(options,text="Forgot password?",command=forgot_password,
-            bg="#30333F",fg="#AEB7C5",activebackground="#30333F",
+            bg="#000000",fg="#B8B8B8",activebackground="#000000",
             activeforeground="#FFFFFF",relief="flat",bd=0,
             font=(APP_FONT,7,"underline"),padx=0,pady=0,cursor="hand2")
         forgot.pack(side="right")
 
-        buttons=tk.Frame(body,bg="#30333F")
+        buttons=tk.Frame(body,bg="#000000")
         buttons.pack(fill="x")
         def submit(event=None):
             result["value"]=entry.get()
@@ -1693,8 +1693,8 @@ class App(tk.Tk):
             except tk.TclError:
                 pass
             win.destroy()
-        login=tk.Button(buttons,text="LOGIN",command=submit,bg="#555B66",
-                        fg="#FFFFFF",activebackground="#69717D",
+        login=tk.Button(buttons,text="LOGIN",command=submit,bg="#383838",
+                        fg="#FFFFFF",activebackground="#505050",
                         activeforeground="#FFFFFF",relief="flat",
                         font=(APP_FONT,8,"bold"),padx=14,pady=3,
                         highlightthickness=0,bd=0,cursor="hand2")
@@ -1717,7 +1717,7 @@ class App(tk.Tk):
                 widget.bind("<B1-Motion>",drag_move)
 
         win.update_idletasks()
-        width=370
+        width=475
         height=275
         x=max(0,(win.winfo_screenwidth()-width)//2)
         y=max(0,(win.winfo_screenheight()-height)//2)
