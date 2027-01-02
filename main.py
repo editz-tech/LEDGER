@@ -1626,7 +1626,7 @@ class App(tk.Tk):
         shell=tk.Frame(win,bg="#30333F",highlightthickness=1,
                        highlightbackground="#555B66")
         shell.pack(fill="both",expand=True)
-        header=tk.Frame(shell,bg="#242731",height=52)
+        header=tk.Frame(shell,bg="#242731",height=44)
         header.pack(fill="x")
         header.pack_propagate(False)
         tk.Label(header,text="♙",bg="#242731",fg="#E5E7EB",
@@ -1648,21 +1648,21 @@ class App(tk.Tk):
         tk.Frame(shell,bg="#555B66",height=1).pack(fill="x")
 
         body=tk.Frame(shell,bg="#30333F")
-        body.pack(fill="both",expand=True,padx=13,pady=(16,10))
+        body.pack(fill="both",expand=True,padx=12,pady=(12,8))
         tk.Label(body,text="USER LOGIN",bg="#30333F",fg="#FFFFFF",
-                 font=(APP_FONT,11,"bold")).pack(pady=(0,12))
+                 font=(APP_FONT,10,"bold")).pack(pady=(0,9))
         tk.Label(body,text=prompt,bg="#30333F",fg="#D8DCE3",
-                 font=(APP_FONT,8),anchor="w").pack(fill="x",pady=(0,7))
+                 font=(APP_FONT,8),anchor="w").pack(fill="x",pady=(0,5))
         entry_frame=tk.Frame(body,bg="#242731",highlightthickness=1,
                              highlightbackground="#454A57")
-        entry_frame.pack(fill="x",pady=(0,9),ipady=4)
+        entry_frame.pack(fill="x",pady=(0,7),ipady=3)
         entry=tk.Entry(entry_frame,show="*",bg="#242731",fg="#E1E3E8",
                        insertbackground="#FFFFFF",relief="flat",
                        font=(APP_FONT,9),bd=0)
-        entry.pack(fill="x",padx=10,pady=3)
+        entry.pack(fill="x",padx=9,pady=2)
 
         options=tk.Frame(body,bg="#30333F")
-        options.pack(fill="x",pady=(0,13))
+        options.pack(fill="x",pady=(0,10))
         show_var=tk.BooleanVar(value=False)
         def toggle_password():
             entry.configure(show="" if show_var.get() else "*")
@@ -1696,7 +1696,7 @@ class App(tk.Tk):
         login=tk.Button(buttons,text="LOGIN",command=submit,bg="#555B66",
                         fg="#FFFFFF",activebackground="#69717D",
                         activeforeground="#FFFFFF",relief="flat",
-                        font=(APP_FONT,8,"bold"),padx=16,pady=4,
+                        font=(APP_FONT,8,"bold"),padx=14,pady=3,
                         highlightthickness=0,bd=0,cursor="hand2")
         login.pack()
         win.bind("<Return>",submit)
@@ -1717,14 +1717,31 @@ class App(tk.Tk):
                 widget.bind("<B1-Motion>",drag_move)
 
         win.update_idletasks()
-        width=400
-        height=300
+        width=370
+        height=275
         x=max(0,(win.winfo_screenwidth()-width)//2)
         y=max(0,(win.winfo_screenheight()-height)//2)
         win.geometry(f"{width}x{height}+{x}+{y}")
         win.deiconify()
+        win.lift()
         win.grab_set()
-        entry.focus_set()
+
+        # Re-assert keyboard focus after the custom undecorated window is mapped.
+        # This prevents the password entry from reopening without a text cursor.
+        def focus_password_entry():
+            try:
+                if win.winfo_exists():
+                    win.lift()
+                    win.focus_force()
+                    entry.focus_force()
+                    entry.icursor("end")
+                else:
+                    return
+            except tk.TclError:
+                pass
+        win.after(120,focus_password_entry)
+        entry_frame.bind("<Button-1>",lambda _event:entry.focus_force(),add="+")
+        entry.bind("<Button-1>",lambda _event:win.after_idle(entry.focus_force),add="+")
         self.wait_window(win)
         return result["value"]
 
