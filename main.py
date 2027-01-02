@@ -1297,10 +1297,10 @@ class App(tk.Tk):
         # Two persistent currency summaries, matching the highlighted grouped
         # header treatment requested for Payment Received and Paid Amount.
         self.payment_received_total_var=tk.StringVar(value="$0.00")
-        self.payment_paid_total_var=tk.StringVar(value="AED 0.00")
-        self.payment_alignment_status=tk.Label(alignbar,text="Select cells, rows or columns",
-                 bg="#080808",fg="#A5A5A5",font=(APP_FONT,8))
-        self.payment_alignment_status.pack(side="left",padx=12)
+        self.payment_paid_total_var=tk.StringVar(value="$0.00")
+        self.payment_alignment_status=tk.Label(alignbar,text="",
+                 bg="#080808",fg="#A5A5A5",font=(APP_FONT,7),anchor="w")
+        self.payment_alignment_status.pack(side="left",padx=(5,2))
         summary=tk.Frame(alignbar,bg="#080808")
         summary.pack(side="right",padx=(8,2),pady=3)
         for caption,var in (("PMT. REC'D",self.payment_received_total_var),
@@ -1309,10 +1309,10 @@ class App(tk.Tk):
                            highlightcolor="#66D36E",highlightthickness=3)
             panel.pack(side="left",padx=2)
             tk.Label(panel,text=caption,bg="#080808",fg="#FFFFFF",
-                     font=(APP_FONT,14,"bold"),padx=10,pady=5).pack(side="left")
+                     font=(APP_FONT,11,"bold"),padx=7,pady=5).pack(side="left")
             tk.Label(panel,textvariable=var,bg="#555515",fg="#F4F0B2",
-                     font=(APP_FONT,11,"bold"),width=18,anchor="center",
-                     padx=8,pady=5).pack(side="left",padx=(2,0))
+                     font=(APP_FONT,9,"bold"),width=12,anchor="center",
+                     padx=5,pady=5).pack(side="left",padx=(2,0))
 
         columns=("SL","BADGE","NAME","COMPANY","PAID BY","RECEIVED AMOUNT","AGENT NAME","PAID AMOUNT")
         self._payment_columns=columns
