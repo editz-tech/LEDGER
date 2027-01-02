@@ -1299,7 +1299,7 @@ class App(tk.Tk):
         self.payment_paid_total_var=tk.StringVar(value="AED 0.00")
         self.payment_alignment_status=tk.Label(alignbar,text="Select cells, rows or columns",
                  bg="#080808",fg="#A5A5A5",font=(APP_FONT,8))
-        self.payment_alignment_status.pack(side="right",padx=12)
+        self.payment_alignment_status.pack(side="left",padx=12)
         summary=tk.Frame(alignbar,bg="#080808")
         summary.pack(side="right",padx=(8,2),pady=3)
         for caption,var in (("PMT. REC'D",self.payment_received_total_var),
