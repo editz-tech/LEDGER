@@ -1310,8 +1310,8 @@ class App(tk.Tk):
             content,headers=list(columns),show_row_index=False,theme="dark",
             font=(APP_FONT,10,"normal"),header_font=(APP_FONT,9,"bold"),
             default_column_width=150,show_vertical_grid=True,show_horizontal_grid=True,
-            table_bg="#000000",table_fg="#F2F2F2",table_grid_fg="#383838",
-            header_bg="#171717",header_fg="#FFFFFF",header_grid_fg="#555555",
+            table_bg="#000000",table_fg="#F2F2F2",table_grid_fg="#626A73",
+            header_bg="#171717",header_fg="#FFFFFF",header_grid_fg="#626A73",
             header_align="center",table_align="center",default_row_height=34,
             default_header_height=42,frame_bg="#000000"
         )
@@ -1346,6 +1346,37 @@ class App(tk.Tk):
         self.payment_sheet.MT.bind("<Configure>",draw_payment_summary,add="+")
         self.payment_sheet.bind("<Configure>",draw_payment_summary,add="+")
         self.after_idle(draw_payment_summary)
+
+        # Dedicated grouped header restores the PMT. REC'D / PAID AMT labels
+        # above the native two-column headers, using the same column geometry.
+        group_header=tk.Canvas(outer,bg="#080808",height=30,bd=0,
+                               highlightthickness=0,relief="flat")
+        group_header.pack(fill="x",before=content,pady=(0,0))
+        def draw_payment_group_header(event=None):
+            try:
+                positions=list(self.payment_sheet.MT.col_positions)
+                if len(positions)<9:return
+                group_header.delete("payment_group_header")
+                group_header.configure(scrollregion=(0,0,max(positions[-1],group_header.winfo_width()),30))
+                groups=[
+                    (positions[4],positions[6],"PMT. REC'D","#102B43","#31516D"),
+                    (positions[6],positions[8],"PAID AMT","#34383E","#62666C")
+                ]
+                for left,right,label,fill,border in groups:
+                    if right<=left:continue
+                    group_header.create_rectangle(left,0,right-1,29,fill=fill,
+                        outline=border,width=1,tags="payment_group_header")
+                    group_header.create_text((left+right)/2,15,text=label,
+                        anchor="center",fill="#FFFFFF",font=(APP_FONT,10,"bold"),
+                        tags="payment_group_header")
+                # Explicit shared divider at AGENT NAME / PAID AMOUNT.
+                group_header.create_line(positions[7],0,positions[7],29,
+                    fill="#89919A",width=1,tags="payment_group_header")
+            except (tk.TclError,AttributeError,IndexError,TypeError):pass
+        self._draw_payment_group_header=draw_payment_group_header
+        self.payment_sheet.MT.bind("<Configure>",draw_payment_group_header,add="+")
+        self.payment_sheet.bind("<Configure>",draw_payment_group_header,add="+")
+        self.after_idle(draw_payment_group_header)
 
         self.payment_sheet.enable_bindings("single_select","drag_select","row_select",
                                            "column_select","ctrl_select","copy")
