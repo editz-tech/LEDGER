@@ -1317,10 +1317,8 @@ class App(tk.Tk):
         )
         self.payment_sheet.pack(fill="both",expand=True,padx=1,pady=1)
 
-        # Grouped totals sit directly above the matching table columns:
-        # PMT. REC'D spans PAID BY + RECEIVED AMOUNT; PAID AMT spans
-        # AGENT NAME + PAID AMOUNT. Subtle charcoal fills and fine separators
-        # blend with the table header without bright borders or boxed totals.
+        # Amount-only panels share the exact column boundaries of their
+        # corresponding payment groups. Borders use one consistent stroke.
         summary_canvas=tk.Canvas(outer,bg="#080808",height=42,bd=0,
                                  highlightthickness=0,relief="flat")
         summary_canvas.pack(fill="x",before=content,pady=(0,2))
@@ -1331,22 +1329,16 @@ class App(tk.Tk):
                 summary_canvas.delete("payment_summary")
                 summary_canvas.configure(scrollregion=(0,0,max(positions[-1],summary_canvas.winfo_width()),42))
                 groups=[
-                    (positions[4],positions[6],"PMT. REC'D",self.payment_received_total_var),
-                    (positions[6],positions[8],"PAID AMT",self.payment_paid_total_var)
+                    (positions[4],positions[6],"#102B43","#31516D",self.payment_received_total_var),
+                    (positions[6],positions[8],"#34383E","#62666C",self.payment_paid_total_var)
                 ]
-                for left,right,label,var in groups:
+                for left,right,panel_fill,border,var in groups:
                     if right<=left:continue
-                    panel_fill="#1C2C38" if label=="PMT. REC'D" else "#302727"
                     summary_canvas.create_rectangle(left,1,right-1,40,
-                        fill=panel_fill,outline=panel_fill,width=0,tags="payment_summary")
-                    summary_canvas.create_line(left,5,left,36,fill="#647987" if label=="PMT. REC'D" else "#806060",width=2,tags="payment_summary")
-                    summary_canvas.create_line(right-1,5,right-1,36,fill="#647987" if label=="PMT. REC'D" else "#806060",width=2,tags="payment_summary")
-                    summary_canvas.create_text(left+14,21,text=label,anchor="w",
-                        fill="#F0F0F0",font=(APP_FONT,11,"bold"),tags="payment_summary")
-                    summary_canvas.create_text(right-14,21,text=var.get(),anchor="e",
-                        fill="#E2E2E2",font=(APP_FONT,10,"bold"),tags="payment_summary")
-                summary_canvas.create_line(positions[4],40,positions[8],40,
-                    fill="#555555",width=1,tags="payment_summary")
+                        fill=panel_fill,outline=border,width=1,tags="payment_summary")
+                    summary_canvas.create_text((left+right)/2,21,text=var.get(),
+                        anchor="center",fill="#FFFFFF",font=(APP_FONT,12,"bold"),
+                        tags="payment_summary")
             except (tk.TclError,AttributeError,IndexError,TypeError):pass
         self._draw_payment_summary=draw_payment_summary
         self.payment_received_total_var.trace_add("write",lambda *_:draw_payment_summary())
@@ -1384,6 +1376,13 @@ class App(tk.Tk):
                 except Exception:pass
             return {(r,c) for r,c in targets if 0<=r<len(self._payment_data) and 0<=c<len(columns)}
 
+        def clear_payment_column_highlight(event=None):
+            # A body click should dismiss the previous full-column blue
+            # selection. Header clicks remain available for selecting columns.
+            if selected_columns():
+                try:self.after_idle(lambda:self.payment_sheet.deselect(redraw=True))
+                except (tk.TclError,AttributeError):pass
+        self.payment_sheet.MT.bind("<Button-1>",clear_payment_column_highlight,add="+")
         def apply_horizontal(anchor):
             targets=selected_targets(); cols=selected_columns()
             if not targets and not cols:
@@ -1509,11 +1508,15 @@ class App(tk.Tk):
         try:
             # Visually connect each pair of payment-detail columns to its
             # matching summary panel above the table.
-            self.payment_sheet.highlight_columns([4,5],bg="#1C2C38",fg="#F2F2F2",redraw=False)
-            self.payment_sheet.highlight_columns([6,7],bg="#302727",fg="#F2F2F2",redraw=False)
+            self.payment_sheet.highlight_columns([4,5],bg="#102B43",fg="#FFFFFF",redraw=False)
+            self.payment_sheet.highlight_columns([6,7],bg="#34383E",fg="#FFFFFF",redraw=False)
             self.payment_sheet.align_header(columns=list(range(len(self._payment_columns))),align="center",redraw=False)
             self.payment_sheet.align_columns(columns=list(range(len(self._payment_columns))),align="center",redraw=False)
-            self.payment_sheet.align_columns(columns=[2,3,4,6],align="w",redraw=False)
+            # NAME is the only left-aligned body column; all payment columns
+            # remain horizontally centered. Every cell is vertically middle-aligned.
+            self.payment_sheet.align_columns(columns=[2],align="w",redraw=False)
+            self._payment_vertical_modes={(r,c):"middle"
+                for r in range(len(self._payment_data)) for c in range(len(self._payment_columns))}
             self.payment_sheet.refresh()
         except Exception:pass
     def open_payment_details(self):
