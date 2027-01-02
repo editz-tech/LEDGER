@@ -1434,7 +1434,12 @@ class App(tk.Tk):
             wid=row["id"]
             badge=getv(self.c,wid,by.get("BADGE",-1))
             name=getv(self.c,wid,by.get("NAME",-1))
-            company=getv(self.c,wid,by.get("COMPANY",-1))
+            # Older/imported databases may store the same visible field under
+            # either COMPANY or COMPANY NAME. Prefer the populated value so
+            # Payment Ledger always reflects the worker detail card.
+            company_ids=[by[k] for k in ("COMPANY","COMPANY NAME") if k in by]
+            company=next((getv(self.c,wid,fid).strip() for fid in company_ids
+                          if getv(self.c,wid,fid).strip()),"")
             paid_by=getv(self.c,wid,by.get("PAID BY",-1))
             received=getv(self.c,wid,by.get("PAYMENT",-1))
             agent=getv(self.c,wid,by.get("AGENT",-1))
@@ -3999,7 +4004,7 @@ class App(tk.Tk):
             self.refresh_page(name)
         if hasattr(self,"resume_tree"): self.search_resumes()
         if hasattr(self,"count_tree"): self.refresh_countdown()
-        if hasattr(self,"payment_tree"): self.refresh_payment_details()
+        if hasattr(self,"payment_sheet"): self.refresh_payment_details()
         self.refresh_dashboard()
         agent_refresh=getattr(self,"_refresh_agent_directory_view",None)
         if callable(agent_refresh):
