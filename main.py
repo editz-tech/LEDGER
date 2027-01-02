@@ -1293,9 +1293,25 @@ class App(tk.Tk):
         vgroup=tk.Frame(alignbar,bg="#080808");vgroup.pack(side="left",padx=8,pady=5)
         tk.Label(vgroup,text="VERTICAL:",bg="#080808",fg="#D0D0D0",
                  font=(APP_FONT,8,"bold")).pack(side="left",padx=(0,6))
+        # Two persistent currency summaries, matching the highlighted grouped
+        # header treatment requested for Payment Received and Paid Amount.
+        self.payment_received_total_var=tk.StringVar(value="AED 0.00")
+        self.payment_paid_total_var=tk.StringVar(value="AED 0.00")
         self.payment_alignment_status=tk.Label(alignbar,text="Select cells, rows or columns",
                  bg="#080808",fg="#A5A5A5",font=(APP_FONT,8))
         self.payment_alignment_status.pack(side="right",padx=12)
+        summary=tk.Frame(alignbar,bg="#080808")
+        summary.pack(side="right",padx=(8,2),pady=3)
+        for caption,var in (("PMT. REC'D",self.payment_received_total_var),
+                            ("PAID AMT",self.payment_paid_total_var)):
+            panel=tk.Frame(summary,bg="#080808",highlightbackground="#66D36E",
+                           highlightcolor="#66D36E",highlightthickness=3)
+            panel.pack(side="left",padx=2)
+            tk.Label(panel,text=caption,bg="#080808",fg="#FFFFFF",
+                     font=(APP_FONT,14,"bold"),padx=10,pady=5).pack(side="left")
+            tk.Label(panel,textvariable=var,bg="#555515",fg="#F4F0B2",
+                     font=(APP_FONT,11,"bold"),width=13,anchor="center",
+                     padx=8,pady=5).pack(side="left",padx=(2,0))
 
         columns=("SL","BADGE","NAME","COMPANY","PAID BY","RECEIVED AMOUNT","AGENT NAME","PAID AMOUNT")
         self._payment_columns=columns
@@ -1424,11 +1440,19 @@ class App(tk.Tk):
         if not hasattr(self,"payment_sheet"):return
         fields=field_rows(self.c); by={str(x["name"]).strip().upper():x["id"] for x in fields}
         search=str(self.payment_search_var.get() or "").strip().casefold()
-        def dollars(value):
-            value=str(value or "").strip()
-            if not value:return "—"
-            return value if value.startswith("$") else "$"+value
+        def amount_number(value):
+            raw=str(value or "").strip()
+            if not raw:return 0.0
+            # Accept imported values such as "AED 1,250.00", "$1250", or
+            # plain numeric strings without changing the stored worker value.
+            cleaned="".join(ch for ch in raw.replace(",", "") if ch.isdigit() or ch in ".-")
+            try:return float(cleaned) if cleaned and cleaned not in ("-",".","-.") else 0.0
+            except (TypeError,ValueError):return 0.0
+        def currency(value):
+            raw=str(value or "").strip()
+            return "—" if not raw else "AED "+format(amount_number(raw),",.2f")
         data=[]; self._payment_worker_ids=[]
+        received_total=0.0; paid_total=0.0
         rows=self.c.execute("SELECT id FROM workers WHERE archived=0 ORDER BY id").fetchall()
         for serial,row in enumerate(rows,1):
             wid=row["id"]
@@ -1444,10 +1468,14 @@ class App(tk.Tk):
             received=getv(self.c,wid,by.get("PAYMENT",-1))
             agent=getv(self.c,wid,by.get("AGENT",-1))
             paid=getv(self.c,wid,by.get("COMP",-1))
+            received_total+=amount_number(received)
+            paid_total+=amount_number(paid)
             values=[str(serial),badge or "—",name or "—",company or "—",paid_by or "—",
-                    dollars(received),agent or "—",dollars(paid)]
+                    currency(received),agent or "—",currency(paid)]
             if search and search not in " ".join(values).casefold():continue
             data.append(values);self._payment_worker_ids.append(wid)
+        self.payment_received_total_var.set("AED "+format(received_total,",.2f"))
+        self.payment_paid_total_var.set("AED "+format(paid_total,",.2f"))
         self._payment_data=data
         self.payment_sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=True)
         try:
