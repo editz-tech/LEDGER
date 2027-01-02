@@ -4,7 +4,7 @@ name: Build Windows Portable App
 on:
   workflow_dispatch:
   push:
-    branches: [main, "feature/ledger-complete-roadmap", "feature/jetbrains-mono-default"]
+    branches: [main, "feature/ledger-complete-roadmap", "feature/jetbrains-mono-default", "feature/payment-ledger-summary-totals"]
     paths:
       - "main.py"
       - "requirements.txt"
