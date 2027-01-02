@@ -1310,7 +1310,7 @@ class App(tk.Tk):
             tk.Label(panel,text=caption,bg="#080808",fg="#FFFFFF",
                      font=(APP_FONT,14,"bold"),padx=10,pady=5).pack(side="left")
             tk.Label(panel,textvariable=var,bg="#555515",fg="#F4F0B2",
-                     font=(APP_FONT,11,"bold"),width=13,anchor="center",
+                     font=(APP_FONT,11,"bold"),width=18,anchor="center",
                      padx=8,pady=5).pack(side="left",padx=(2,0))
 
         columns=("SL","BADGE","NAME","COMPANY","PAID BY","RECEIVED AMOUNT","AGENT NAME","PAID AMOUNT")
