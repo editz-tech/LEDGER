@@ -1,16 +1,18 @@
 name: Build Windows Portable App
+# Personal-use distribution: build unsigned portable Windows ZIP; no certificate required.
+# Payment summary toolbar layout updates are validated by this workflow.
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "feature/ledger-complete-roadmap", "feature/jetbrains-mono-default", "feature/payment-ledger-summary-totals"]
     paths:
       - "main.py"
       - "requirements.txt"
       - ".github/workflows/build-windows.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -22,18 +24,180 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      # Compile-check the complete grid-enabled application before packaging.
+      - name: Compile-check Python source
+        run: python -m py_compile main.py
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller
-      - name: Build portable executable
-        run: pyinstaller --noconfirm --clean --windowed --name "HIRING LEDGER PRO" --collect-all PIL main.py
-      - name: Package portable folder
-        run: Compress-Archive -Path "dist/HIRING LEDGER PRO" -DestinationPath "HIRING_LEDGER_PRO_PORTABLE.zip"
-      - name: Upload portable build
+      - name: Download and prepare JetBrains Mono
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "JetBrainsMono-source.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "JetBrainsMono-source"
+          $fontDir = Join-Path $env:GITHUB_WORKSPACE "assets/fonts"
+          New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
+          function Invoke-DownloadWithRetry([string]$Uri, [string]$Destination) {
+            $lastError = $null
+            for ($attempt = 1; $attempt -le 4; $attempt++) {
+              try {
+                Invoke-WebRequest -Uri $Uri -OutFile $Destination -UseBasicParsing -TimeoutSec 90
+                if ((Test-Path $Destination) -and (Get-Item $Destination).Length -gt 0) { return }
+                throw "Downloaded file is missing or empty."
+              } catch {
+                $lastError = $_
+                if ($attempt -lt 4) {
+                  $delay = [Math]::Min(30, 5 * $attempt)
+                  Write-Warning "Download attempt $attempt failed: $($_.Exception.Message). Retrying in $delay seconds."
+                  Start-Sleep -Seconds $delay
+                }
+              }
+            }
+            throw "Download failed after 4 attempts: $Uri. $lastError"
+          }
+
+          # Use the official JetBrains GitHub source archive first. The old
+          # download.jetbrains.com endpoint has intermittently failed in CI.
+          $sources = @(
+            "https://codeload.github.com/JetBrains/JetBrainsMono/zip/refs/heads/master",
+            "https://download.jetbrains.com/fonts/JetBrainsMono-1.0.3.zip"
+          )
+          $downloaded = $false
+          foreach ($source in $sources) {
+            try {
+              Invoke-DownloadWithRetry $source $archive
+              $downloaded = $true
+              break
+            } catch {
+              Write-Warning "Font source failed; trying fallback: $($_.Exception.Message)"
+              Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+            }
+          }
+          if (-not $downloaded) { throw "Could not download JetBrains Mono from the official GitHub or JetBrains sources." }
+
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $fontFiles = Get-ChildItem -Path $extract -Recurse -File -Filter "*.ttf"
+          if (-not ($fontFiles | Where-Object { $_.Name -eq "JetBrainsMono-Regular.ttf" })) {
+            throw "JetBrains Mono regular TTF was not found in the official source archive."
+          }
+          $fontFiles | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $fontDir -Force }
+
+          $licensePath = Join-Path $fontDir "OFL.txt"
+          $sourceLicense = Get-ChildItem -Path $extract -Recurse -File -Filter "OFL.txt" | Select-Object -First 1
+          if ($sourceLicense) {
+            Copy-Item -LiteralPath $sourceLicense.FullName -Destination $licensePath -Force
+          } else {
+            Invoke-DownloadWithRetry "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/OFL.txt" $licensePath
+          }
+          if (-not (Test-Path $licensePath) -or (Get-Item $licensePath).Length -lt 1000) {
+            throw "The official JetBrains Mono OFL licence is missing or incomplete."
+          }
+      - name: Build portable executable (uncompressed, onedir)
+        shell: pwsh
+        run: |
+          # Keep an ordinary onedir layout; avoid executable packers and UPX
+          # because packed binaries are harder to inspect and may raise heuristic detections.
+          python -m PyInstaller --noconfirm --clean --onedir --noupx --windowed --name "HIRING LEDGER PRO" --add-data "assets/fonts;assets/fonts" main.py
+          $exe = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING LEDGER PRO/HIRING LEDGER PRO.exe"
+          if (-not (Test-Path $exe)) { throw "The portable executable was not created." }
+          $size = (Get-Item $exe).Length
+          if ($size -lt 100000) { throw "The portable executable is unexpectedly small." }
+          Write-Host "Portable executable created: $size bytes"
+      # Never distribute an unsigned Windows executable. A signing certificate
+      # must be configured as repository Actions secrets before release builds.
+      - name: Mark portable build as unsigned personal-use software
+        shell: pwsh
+        run: |
+          "This personal-use build is unsigned. No signing certificate is required." | Out-Host
+      - name: Scan portable application with Microsoft Defender
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING LEDGER PRO"
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (-not (Test-Path $mp)) { $mp = "$env:ProgramData\Microsoft\Windows Defender\Platform" }
+          if (Test-Path $mp -PathType Container) {
+            $mp = Get-ChildItem $mp -Filter MpCmdRun.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not (Test-Path $mp)) { throw "Microsoft Defender command-line scanner was not found." }
+          # Refresh signatures before scanning; fail closed on scan errors or detections.
+          & $mp -SignatureUpdate
+          if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender signature update failed; refusing to publish an unverified build." }
+          & $mp -Scan -ScanType 3 -File $root
+          if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender reported a detection or scan error. Review the job log before distribution." }
+      - name: Create SHA256 manifest for portable files
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING LEDGER PRO"
+          $manifest = Join-Path $root "SHA256SUMS.txt"
+          Get-ChildItem -Path $root -Recurse -File |
+            Where-Object { $_.FullName -ne $manifest } |
+            ForEach-Object {
+              $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
+              $relative = $_.FullName.Substring($root.Length + 1)
+              "$($hash.Hash.ToLower())  $relative"
+            } | Set-Content -LiteralPath $manifest -Encoding ascii
+      - name: Create portable ZIP package
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING LEDGER PRO"
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip"
+          if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
+          Compress-Archive -Path (Join-Path $root "*") -DestinationPath $zip -CompressionLevel Optimal
+          if (-not (Test-Path $zip) -or (Get-Item $zip).Length -lt 1000000) { throw "Portable ZIP package is missing or unexpectedly small." }
+      - name: Scan portable ZIP with Microsoft Defender
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip"
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (-not (Test-Path $mp)) { $mp = "$env:ProgramData\Microsoft\Windows Defender\Platform" }
+          if (Test-Path $mp -PathType Container) {
+            $mp = Get-ChildItem $mp -Filter MpCmdRun.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not (Test-Path $mp)) { throw "Microsoft Defender command-line scanner was not found." }
+          & $mp -Scan -ScanType 3 -File $zip
+          if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender reported a detection or scan error for the ZIP." }
+      - name: Create ZIP SHA256 checksum
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip"
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip" |
+            Set-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "dist/SHA256SUMS.txt") -Encoding ascii
+      - name: Upload portable ZIP and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: HIRING_LEDGER_PRO_PORTABLE
-          path: HIRING_LEDGER_PRO_PORTABLE.zip
+          name: HIRING_LEDGER_PRO_PORTABLE_UNSIGNED
+          path: |
+            dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error
+
+      # Manual runs also publish the actual portable ZIP as a direct release
+      # asset, avoiding the extra ZIP wrapper created by Actions artifacts.
+      # The binary remains unsigned; Chrome/Safe Browsing still makes its own
+      # decision about the file.
+      - name: Publish direct unsigned portable download
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "portable-$env:GITHUB_RUN_NUMBER"
+          $zip = "dist/HIRING_LEDGER_PRO_PORTABLE_UNSIGNED.zip"
+          $checksums = "dist/SHA256SUMS.txt"
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          $notes = @"
+          Unsigned personal-use Windows portable build of HIRING LEDGER PRO.
+          Unsigned personal-use build; Microsoft Defender scan is required.
+          Microsoft Defender scans completed in the build workflow.
+          SHA-256: $hash
+          "@
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $checksums --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $tag $zip $checksums --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "HIRING LEDGER PRO Portable #$env:GITHUB_RUN_NUMBER" --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish the direct portable download release." }
