@@ -1298,21 +1298,9 @@ class App(tk.Tk):
         # header treatment requested for Payment Received and Paid Amount.
         self.payment_received_total_var=tk.StringVar(value="$0.00")
         self.payment_paid_total_var=tk.StringVar(value="$0.00")
+        # Keep alignment feedback out of the visible toolbar.
         self.payment_alignment_status=tk.Label(alignbar,text="",
                  bg="#080808",fg="#A5A5A5",font=(APP_FONT,7),anchor="w")
-        self.payment_alignment_status.pack(side="left",padx=(5,2))
-        summary=tk.Frame(alignbar,bg="#080808")
-        summary.pack(side="right",padx=(8,2),pady=3)
-        for caption,var in (("PMT. REC'D",self.payment_received_total_var),
-                            ("PAID AMT",self.payment_paid_total_var)):
-            panel=tk.Frame(summary,bg="#080808",highlightbackground="#66D36E",
-                           highlightcolor="#66D36E",highlightthickness=3)
-            panel.pack(side="left",padx=2)
-            tk.Label(panel,text=caption,bg="#080808",fg="#FFFFFF",
-                     font=(APP_FONT,11,"bold"),padx=7,pady=5).pack(side="left")
-            tk.Label(panel,textvariable=var,bg="#555515",fg="#F4F0B2",
-                     font=(APP_FONT,9,"bold"),width=12,anchor="center",
-                     padx=5,pady=5).pack(side="left",padx=(2,0))
 
         columns=("SL","BADGE","NAME","COMPANY","PAID BY","RECEIVED AMOUNT","AGENT NAME","PAID AMOUNT")
         self._payment_columns=columns
@@ -1328,6 +1316,42 @@ class App(tk.Tk):
             default_header_height=42,frame_bg="#000000"
         )
         self.payment_sheet.pack(fill="both",expand=True,padx=1,pady=1)
+
+        # Grouped totals sit directly above the matching table columns:
+        # PMT. REC'D spans PAID BY + RECEIVED AMOUNT; PAID AMT spans
+        # AGENT NAME + PAID AMOUNT. Subtle charcoal fills and fine separators
+        # blend with the table header without bright borders or boxed totals.
+        summary_canvas=tk.Canvas(outer,bg="#080808",height=42,bd=0,
+                                 highlightthickness=0,relief="flat")
+        summary_canvas.pack(fill="x",before=content,pady=(0,2))
+        def draw_payment_summary(event=None):
+            try:
+                positions=list(self.payment_sheet.MT.col_positions)
+                if len(positions)<9:return
+                summary_canvas.delete("payment_summary")
+                summary_canvas.configure(scrollregion=(0,0,max(positions[-1],summary_canvas.winfo_width()),42))
+                groups=[
+                    (positions[4],positions[6],"PMT. REC'D",self.payment_received_total_var),
+                    (positions[6],positions[8],"PAID AMT",self.payment_paid_total_var)
+                ]
+                for left,right,label,var in groups:
+                    if right<=left:continue
+                    summary_canvas.create_rectangle(left,1,right-1,40,
+                        fill="#171717",outline="#454545",width=1,tags="payment_summary")
+                    summary_canvas.create_text(left+14,21,text=label,anchor="w",
+                        fill="#F0F0F0",font=(APP_FONT,11,"bold"),tags="payment_summary")
+                    summary_canvas.create_text(right-14,21,text=var.get(),anchor="e",
+                        fill="#E2E2E2",font=(APP_FONT,10,"bold"),tags="payment_summary")
+                summary_canvas.create_line(positions[4],40,positions[8],40,
+                    fill="#555555",width=1,tags="payment_summary")
+            except (tk.TclError,AttributeError,IndexError,TypeError):pass
+        self._draw_payment_summary=draw_payment_summary
+        self.payment_received_total_var.trace_add("write",lambda *_:draw_payment_summary())
+        self.payment_paid_total_var.trace_add("write",lambda *_:draw_payment_summary())
+        self.payment_sheet.MT.bind("<Configure>",draw_payment_summary,add="+")
+        self.payment_sheet.bind("<Configure>",draw_payment_summary,add="+")
+        self.after_idle(draw_payment_summary)
+
         self.payment_sheet.enable_bindings("single_select","drag_select","row_select",
                                            "column_select","ctrl_select","copy")
         self._payment_vertical_modes={}
