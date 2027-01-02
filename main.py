@@ -1296,7 +1296,7 @@ class App(tk.Tk):
         # Payment summary values cover all non-archived workers, regardless of search filter.
         # Two persistent currency summaries, matching the highlighted grouped
         # header treatment requested for Payment Received and Paid Amount.
-        self.payment_received_total_var=tk.StringVar(value="AED 0.00")
+        self.payment_received_total_var=tk.StringVar(value="$0.00")
         self.payment_paid_total_var=tk.StringVar(value="AED 0.00")
         self.payment_alignment_status=tk.Label(alignbar,text="Select cells, rows or columns",
                  bg="#080808",fg="#A5A5A5",font=(APP_FONT,8))
@@ -1475,8 +1475,8 @@ class App(tk.Tk):
                     currency(received),agent or "—",currency(paid)]
             if search and search not in " ".join(values).casefold():continue
             data.append(values);self._payment_worker_ids.append(wid)
-        self.payment_received_total_var.set("AED "+format(received_total,",.2f"))
-        self.payment_paid_total_var.set("AED "+format(paid_total,",.2f"))
+        self.payment_received_total_var.set("$"+format(received_total,",.2f"))
+        self.payment_paid_total_var.set("$"+format(paid_total,",.2f"))
         self._payment_data=data
         self.payment_sheet.set_sheet_data(data,reset_col_positions=False,reset_row_positions=True)
         try:
