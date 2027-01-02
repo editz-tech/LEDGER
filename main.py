@@ -1293,6 +1293,7 @@ class App(tk.Tk):
         vgroup=tk.Frame(alignbar,bg="#080808");vgroup.pack(side="left",padx=8,pady=5)
         tk.Label(vgroup,text="VERTICAL:",bg="#080808",fg="#D0D0D0",
                  font=(APP_FONT,8,"bold")).pack(side="left",padx=(0,6))
+        # Payment summary values cover all non-archived workers, regardless of search filter.
         # Two persistent currency summaries, matching the highlighted grouped
         # header treatment requested for Payment Received and Paid Amount.
         self.payment_received_total_var=tk.StringVar(value="AED 0.00")
