@@ -1745,30 +1745,102 @@ class App(tk.Tk):
         self.wait_window(win)
         return result["value"]
 
+    def section_password_key(self, section):
+        return {"admin":"admin_hash","received":"payment_received_hash",
+                "paid":"payment_paid_hash"}[section]
+
+    def save_section_password(self, section, password):
+        key=self.section_password_key(section)
+        self.c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                       (key,password_hash(password)))
+        add_audit(self.c,"SECTION PASSWORD UPDATED",section.upper()+" password was saved")
+        self.c.commit()
+
+    def set_section_password_from_admin(self, section, label):
+        if not self.admin:return
+        password=self.user_login_password_dialog("Create a password for "+label+":")
+        if password is None:return
+        if len(password)<8:
+            messagebox.showwarning("Password too short","Use at least 8 characters.",parent=self)
+            return
+        confirm=self.user_login_password_dialog("Confirm password for "+label+":")
+        if confirm is None:return
+        if password!=confirm:
+            messagebox.showerror("Password mismatch","The passwords do not match.",parent=self)
+            return
+        self.save_section_password(section,password)
+        messagebox.showinfo("Password saved",label+" password has been saved.",parent=self)
+        self.show_admin_controls()
+
+    def set_same_password_all_sections(self):
+        if not self.admin:return
+        password=self.user_login_password_dialog("Create one password for all protected sections:")
+        if password is None:return
+        if len(password)<8:
+            messagebox.showwarning("Password too short","Use at least 8 characters.",parent=self)
+            return
+        confirm=self.user_login_password_dialog("Confirm the password for all sections:")
+        if confirm is None:return
+        if password!=confirm:
+            messagebox.showerror("Password mismatch","The passwords do not match.",parent=self)
+            return
+        for section in ("admin","received","paid"):
+            self.c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                           (self.section_password_key(section),password_hash(password)))
+        add_audit(self.c,"ALL SECTION PASSWORDS UPDATED","One password was assigned to ADMIN, PMT. REC'D and PAID AMT")
+        self.c.commit()
+        messagebox.showinfo("Passwords saved","The same password is now saved for ADMIN, PMT. REC'D and PAID AMT.",parent=self)
+        self.show_admin_controls()
+
+    def build_password_management(self, parent):
+        panel=ttk.LabelFrame(parent,text="PASSWORD MANAGEMENT",padding=10)
+        panel.pack(fill="x",pady=(0,10))
+        ttk.Label(panel,text="Set a different password for each section, or use one password everywhere.").pack(anchor="w",pady=(0,7))
+        rows=ttk.Frame(panel); rows.pack(fill="x")
+        for section,label in (("admin","ADMIN"),("received","PMT. REC'D"),("paid","PAID AMT")):
+            row=ttk.Frame(rows); row.pack(fill="x",pady=2)
+            ttk.Label(row,text=label,width=18).pack(side="left")
+            key=self.section_password_key(section)
+            saved=self.c.execute("SELECT 1 FROM settings WHERE key=?",(key,)).fetchone()
+            ttk.Label(row,text="PASSWORD SAVED" if saved else "NOT SET",
+                      foreground="#23864B" if saved else "#B07825").pack(side="left",padx=8)
+            ttk.Button(row,text="SET / CHANGE PASSWORD",
+                       command=lambda sec=section,lab=label:self.set_section_password_from_admin(sec,lab)).pack(side="right")
+        ttk.Button(panel,text="USE THE SAME PASSWORD IN ALL SECTIONS",
+                   command=self.set_same_password_all_sections).pack(anchor="e",pady=(8,0))
+
     def open_protected_payment_window(self, section):
-        """Password-gated, dedicated editor for one payment section."""
-        setting=self.c.execute("SELECT value FROM settings WHERE key='payment_access_hash'").fetchone()
+        """Password-gated editor with an independent password for each payment section."""
+        normalized="received" if section=="received" else "paid"
+        label="PMT. REC'D" if normalized=="received" else "PAID AMT"
+        key=self.section_password_key(normalized)
+        setting=self.c.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
+        # One-time, non-destructive migration: preserve the old shared payment password
+        # as the initial password for both payment sections.
         if not setting:
-            password=self.user_login_password_dialog("Create a password to protect payment details:")
+            legacy=self.c.execute("SELECT value FROM settings WHERE key='payment_access_hash'").fetchone()
+            if legacy:
+                self.c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",
+                               (key,legacy["value"]))
+                self.c.commit()
+                setting=self.c.execute("SELECT value FROM settings WHERE key=?",(key,)).fetchone()
+        if not setting:
+            password=self.user_login_password_dialog("Create a password for "+label+":")
             if password is None:return
             if len(password)<8:
-                messagebox.showwarning("Password too short",
-                    "Use at least 8 characters for the payment password.",parent=self)
+                messagebox.showwarning("Password too short","Use at least 8 characters.",parent=self)
                 return
-            confirm=self.user_login_password_dialog("Confirm your new payment password:")
+            confirm=self.user_login_password_dialog("Confirm password for "+label+":")
             if confirm is None:return
             if password!=confirm:
                 messagebox.showerror("Password mismatch","The passwords do not match.",parent=self)
                 return
-            self.c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('payment_access_hash',?)",
-                           (password_hash(password),))
-            add_audit(self.c,"PAYMENT ACCESS PASSWORD CREATED","Payment details password was created")
-            self.c.commit()
+            self.save_section_password(normalized,password)
         else:
-            password=self.user_login_password_dialog("Enter password to open payment details:")
+            password=self.user_login_password_dialog("Enter password for "+label+":")
             if password is None:return
             if not verify_password(password,setting["value"]):
-                messagebox.showerror("Access denied","Incorrect payment password.",parent=self)
+                messagebox.showerror("Access denied","Incorrect "+label+" password.",parent=self)
                 return
 
         from tksheet import Sheet
@@ -6076,16 +6148,39 @@ class App(tk.Tk):
         f=ttk.Frame(self.nb); self.nb.add(f,text="ADMIN SETTINGS"); self.pages["ADMIN SETTINGS"]=f
         self.admin_frame=f
         ttk.Label(f,text="Administrator settings",font=(APP_FONT,12)).pack(anchor="w",padx=12,pady=12)
-        self.admin_status=ttk.Label(f,text="Password-free access enabled"); self.admin_status.pack(anchor="w",padx=12)
+        self.admin_status=ttk.Label(f,text="Administrator access is password protected")
+        self.admin_status.pack(anchor="w",padx=12)
         self.admin_controls=ttk.Frame(f); self.admin_controls.pack(fill="both",expand=True,padx=12,pady=12)
     def admin_login(self):
-        # Password prompt intentionally disabled at the user's request.
+        row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
+        if row:
+            password=self.user_login_password_dialog("Enter administrator password:")
+            if password is None:return
+            if not verify_password(password,row["value"]):
+                messagebox.showerror("Access denied","Incorrect administrator password.",parent=self)
+                return
+        else:
+            password=self.user_login_password_dialog("Create an administrator password:")
+            if password is None:return
+            if len(password)<8:
+                messagebox.showwarning("Password too short","Use at least 8 characters.",parent=self)
+                return
+            confirm=self.user_login_password_dialog("Confirm administrator password:")
+            if confirm is None:return
+            if password!=confirm:
+                messagebox.showerror("Password mismatch","The passwords do not match.",parent=self)
+                return
+            self.c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_hash',?)",
+                           (password_hash(password),))
+            add_audit(self.c,"ADMIN PASSWORD CREATED","Administrator access password was created")
+            self.c.commit()
         self.admin=True
-        self.admin_status.configure(text="Administrator access enabled — no password")
+        self.admin_status.configure(text="Administrator access enabled")
         self.show_admin_controls()
         self.show_page("ADMIN SETTINGS")
     def show_admin_controls(self):
         for w in self.admin_controls.winfo_children():w.destroy()
+        self.build_password_management(self.admin_controls)
         top=ttk.Frame(self.admin_controls);top.pack(fill="x",pady=6)
         ttk.Button(top,text="ADD COLUMN / FIELD",command=self.add_field).pack(side="left",padx=3)
         ttk.Button(top,text="RENAME SELECTED",command=lambda:self.change_field("rename")).pack(side="left",padx=3)
