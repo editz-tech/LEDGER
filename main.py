@@ -124,8 +124,8 @@ def connect():
     next_position=int(c.execute("SELECT COALESCE(MAX(position),-1)+1 FROM fields").fetchone()[0])
     for field_name,field_kind in (("PAID BY","text"),("PAYMENT","number"),("COMP","number")):
         if field_name not in existing_fields:
-            c.execute("INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,1)",
-                      (field_name,field_kind,next_position))
+            c.execute("INSERT INTO fields(name,kind,position,standard,visible) VALUES(?,?,?,1,?)",
+                      (field_name,field_kind,next_position,0 if field_name=="PAID BY" else 1))
             next_position+=1
     # IMPORTANT: Startup must never reset or delete user data. Database upgrades
     # are additive and preserve workers, values, resumes, photos, agents, audit
