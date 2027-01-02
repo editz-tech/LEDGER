@@ -1612,19 +1612,66 @@ class App(tk.Tk):
                 for r in range(len(self._payment_data)) for c in range(len(self._payment_columns))}
             self.payment_sheet.refresh()
         except Exception:pass
+    def user_login_password_dialog(self, prompt="Enter password:", title="USER LOGIN"):
+        """Unified password-only USER LOGIN dialog used throughout the software."""
+        result={"value":None}
+        win=tk.Toplevel(self)
+        win.title("USER LOGIN")
+        win.configure(bg="#20232A")
+        win.resizable(False,False)
+        win.transient(self)
+        win.grab_set()
+        outer=tk.Frame(win,bg="#30343D",highlightthickness=1,
+                       highlightbackground="#555B66")
+        outer.pack(fill="both",expand=True,padx=12,pady=12)
+        tk.Label(outer,text="USER LOGIN",bg="#30343D",fg="#FFFFFF",
+                 font=(APP_FONT,16,"bold"),pady=14).pack(fill="x")
+        tk.Label(outer,text=prompt,bg="#30343D",fg="#D8DCE3",
+                 font=(APP_FONT,10),anchor="w").pack(fill="x",padx=20,pady=(4,8))
+        entry_frame=tk.Frame(outer,bg="#242831",highlightthickness=1,
+                             highlightbackground="#606773")
+        entry_frame.pack(fill="x",padx=20,pady=(0,16))
+        entry=tk.Entry(entry_frame,show="*",bg="#242831",fg="#FFFFFF",
+                       insertbackground="#FFFFFF",relief="flat",
+                       font=(APP_FONT,11),bd=0)
+        entry.pack(fill="x",padx=10,pady=11)
+        buttons=tk.Frame(outer,bg="#30343D")
+        buttons.pack(fill="x",padx=20,pady=(0,18))
+        def submit(event=None):
+            result["value"]=entry.get()
+            win.destroy()
+        def cancel():
+            result["value"]=None
+            win.destroy()
+        login=tk.Button(buttons,text="LOGIN",command=submit,bg="#555B66",
+                        fg="#FFFFFF",activebackground="#69717D",
+                        activeforeground="#FFFFFF",relief="flat",
+                        font=(APP_FONT,10,"bold"),padx=24,pady=8)
+        login.pack()
+        win.protocol("WM_DELETE_WINDOW",cancel)
+        win.bind("<Return>",submit)
+        win.bind("<Escape>",lambda _event:cancel())
+        win.update_idletasks()
+        width=max(360,win.winfo_reqwidth())
+        height=win.winfo_reqheight()
+        x=max(0,(win.winfo_screenwidth()-width)//2)
+        y=max(0,(win.winfo_screenheight()-height)//2)
+        win.geometry(f"{width}x{height}+{x}+{y}")
+        entry.focus_set()
+        self.wait_window(win)
+        return result["value"]
+
     def open_protected_payment_window(self, section):
         """Password-gated, dedicated editor for one payment section."""
         setting=self.c.execute("SELECT value FROM settings WHERE key='payment_access_hash'").fetchone()
         if not setting:
-            password=simpledialog.askstring("Create payment password",
-                "Create a password to protect payment details:",show="*",parent=self)
+            password=self.user_login_password_dialog("Create a password to protect payment details:")
             if password is None:return
             if len(password)<8:
                 messagebox.showwarning("Password too short",
                     "Use at least 8 characters for the payment password.",parent=self)
                 return
-            confirm=simpledialog.askstring("Confirm payment password",
-                "Enter the payment password again:",show="*",parent=self)
+            confirm=self.user_login_password_dialog("Confirm your new payment password:")
             if confirm is None:return
             if password!=confirm:
                 messagebox.showerror("Password mismatch","The passwords do not match.",parent=self)
@@ -1634,8 +1681,7 @@ class App(tk.Tk):
             add_audit(self.c,"PAYMENT ACCESS PASSWORD CREATED","Payment details password was created")
             self.c.commit()
         else:
-            password=simpledialog.askstring("Payment details password",
-                "Enter password to open payment details:",show="*",parent=self)
+            password=self.user_login_password_dialog("Enter password to open payment details:")
             if password is None:return
             if not verify_password(password,setting["value"]):
                 messagebox.showerror("Access denied","Incorrect payment password.",parent=self)
@@ -6712,10 +6758,10 @@ class App(tk.Tk):
         win.lift(); win.focus_force()
         name_entry.focus_set()
     def change_password(self):
-        old=simpledialog.askstring("Current password","Current password:",show="*",parent=self)
+        old=self.user_login_password_dialog("Enter your current password:")
         row=self.c.execute("SELECT value FROM settings WHERE key='admin_hash'").fetchone()
         if not row or not verify_password(old or "",row["value"]): messagebox.showerror("Error","Current password is incorrect."); return
-        new=simpledialog.askstring("New password","New password (minimum 12 characters):",show="*",parent=self)
+        new=self.user_login_password_dialog("Enter your new password (minimum 12 characters):")
         if not new:return
         if len(new)<12:messagebox.showerror("Weak password","Use at least 12 characters.");return
         self.c.execute("UPDATE settings SET value=? WHERE key='admin_hash'",(password_hash(new),)); add_audit(self.c,"CHANGE ADMIN PASSWORD","Password changed"); self.c.commit()
